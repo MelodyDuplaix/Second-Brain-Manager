@@ -1042,6 +1042,27 @@ export class TaskCalendarView extends ItemView {
 		}
 	}
 
+	/**
+	 * Brouillon d'entrée de journal repris d'un événement : jour cliqué, titre, et heures de
+	 * l'événement quand il commence ce jour-là. Une fin le lendemain reste possible (entrée à
+	 * cheval sur minuit) ; au-delà, ou pour un événement « journée », l'heure reste à choisir.
+	 */
+	private entryDraftFromEvent(ev: GoogleCalendarEvent, day: string): Partial<DailyEntryDraft> {
+		const draft: Partial<DailyEntryDraft> = { date: day, text: (ev.summary || 'Événement').trim() };
+		if (ev.allDay || !ev.start?.dateTime) return draft;
+		const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+		const s = localParts(ev.start.dateTime);
+		if (s.date !== day) return draft;
+		draft.start = toMin(s.time);
+		if (ev.end?.dateTime) {
+			const e = localParts(ev.end.dateTime);
+			const end = toMin(e.time);
+			const diff = CalendarDate.diffDays(s.date, e.date);
+			if ((diff === 0 && end > draft.start) || (diff === 1 && end < draft.start)) draft.end = end;
+		}
+		return draft;
+	}
+
 	private openEventMenu(e: MouseEvent, ev: GoogleCalendarEvent, day: string): void {
 		const menu = new Menu();
 		menu.addItem(i => i.setTitle('Modifier l’événement…').setIcon('pencil').onClick(() => this.openEventModal(ev)));
@@ -1059,8 +1080,10 @@ export class TaskCalendarView extends ItemView {
 			menu.addItem(i => i.setTitle(label).setIcon(icon).onClick(() => this.moveEvent(ev, CalendarDate.diffDays(day, target))));
 		});
 		menu.addSeparator();
-		menu.addItem(i => i.setTitle('Créer une tâche à partir de l’événement').setIcon('check-square').onClick(() => this.promptNewTask(day, ev.summary || 'Événement')));
-		menu.addSeparator();
+		if (this.plugin.settings.dailyEntriesEnabled !== false) {
+			menu.addItem(i => i.setTitle('Créer une entrée de journal à partir de l’événement').setIcon('clock').onClick(() => this.openEntryModal(undefined, this.entryDraftFromEvent(ev, day))));
+			menu.addSeparator();
+		}
 		menu.addItem(i => {
 			i.setTitle('Supprimer l’événement').setIcon('trash-2').onClick(() => {
 				new ConfirmModal(this.app, `Supprimer « ${ev.summary} » ?`, 'L’événement sera supprimé de Google Agenda.', async () => {
