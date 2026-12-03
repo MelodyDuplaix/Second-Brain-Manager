@@ -245,6 +245,8 @@ interface GridDrag {
 	trail: PointerSample[];
 	/** Case du bandeau « Journée » visée : la tâche horodatée y perdra son heure */
 	allDayTarget?: HTMLElement | null;
+	/** Document du calendrier (fenêtre de la barre latérale mobile, fenêtre détachée…) */
+	doc: Document;
 }
 
 interface GridSelection {
@@ -268,6 +270,8 @@ interface GridSelection {
 	scrollRaf?: number;
 	viewLeft: number;
 	box?: HTMLElement;
+	/** Document du calendrier : les écouteurs du geste y sont posés */
+	doc: Document;
 }
 
 interface TaskCalendarState {
@@ -333,6 +337,8 @@ interface DragSession extends DragItem {
 	lastY: number;
 	viewLeft: number;
 	trail: PointerSample[];
+	/** Document du calendrier : les écouteurs du geste y sont posés */
+	doc: Document;
 }
 
 const COMPACT_MAX = 520;
@@ -1117,8 +1123,12 @@ export class TaskCalendarView extends ItemView {
 
 	private showPeek(anchor: HTMLElement, fill: (el: HTMLElement) => void): void {
 		if (this.drag || !anchor.isConnected) return;
+		if (this.peekEl && this.peekEl.doc !== anchor.doc) {
+			this.peekEl.remove();
+			this.peekEl = null;
+		}
 		if (!this.peekEl) {
-			this.peekEl = document.body.createDiv({ cls: 'sbm-tcal-peek' });
+			this.peekEl = anchor.doc.body.createDiv({ cls: 'sbm-tcal-peek' });
 		}
 		const peek = this.peekEl;
 		peek.empty();
@@ -1131,13 +1141,14 @@ export class TaskCalendarView extends ItemView {
 		const ph = peek.offsetHeight;
 		const margin = 8;
 		let left = rect.left;
-		if (left + pw > window.innerWidth - margin) left = window.innerWidth - pw - margin;
+		const win = anchor.win;
+		if (left + pw > win.innerWidth - margin) left = win.innerWidth - pw - margin;
 		left = Math.max(margin, left);
 		let top = rect.bottom + 6;
-		if (top + ph > window.innerHeight - margin) top = rect.top - ph - 6;
+		if (top + ph > win.innerHeight - margin) top = rect.top - ph - 6;
 		peek.style.left = `${Math.round(left)}px`;
 		peek.style.top = `${Math.round(Math.max(margin, top))}px`;
-		window.requestAnimationFrame(() => peek.addClass('is-visible'));
+		win.requestAnimationFrame(() => peek.addClass('is-visible'));
 	}
 
 	private hidePeek(): void {
@@ -1716,9 +1727,11 @@ export class TaskCalendarView extends ItemView {
 	private render(): void {
 		if (!this.rootEl) return;
 		this.pendingRender = false;
-		const hadFocus = this.rootEl.contains(document.activeElement);
-		const searchFocused = document.activeElement instanceof HTMLInputElement && document.activeElement.classList.contains('sbm-tcal-search');
-		const caret = searchFocused ? (document.activeElement as HTMLInputElement).selectionStart : null;
+		// Le focus est cherché dans le document du calendrier (barre latérale mobile, fenêtre détachée)
+		const focused = this.viewDoc().activeElement;
+		const hadFocus = this.rootEl.contains(focused);
+		const searchFocused = !!focused?.instanceOf(HTMLInputElement) && focused.classList.contains('sbm-tcal-search');
+		const caret = searchFocused ? (focused as HTMLInputElement).selectionStart : null;
 
 		this.hidePeek();
 		this.clearGridSelection();
@@ -2027,12 +2040,13 @@ export class TaskCalendarView extends ItemView {
 	}
 
 	private scrollToDay(date: string): void {
-		window.requestAnimationFrame(() => this.scrollAgendaTo(date, true));
+		this.viewWin().requestAnimationFrame(() => this.scrollAgendaTo(date, true));
 	}
 
 	private onKeyDown(e: KeyboardEvent): void {
 		const target = e.target as HTMLElement;
-		if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+		// instanceOf : les éléments d'une autre fenêtre (barre latérale mobile) ont leurs propres classes
+		if (target.instanceOf(HTMLInputElement) || target.instanceOf(HTMLTextAreaElement)) {
 			if (e.key === 'Escape') target.blur();
 			return;
 		}
@@ -2620,7 +2634,8 @@ export class TaskCalendarView extends ItemView {
 			shiftedEls: new Map(),
 			active: false,
 			viewLeft: this.viewLeft(),
-			trail: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }]
+			trail: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }],
+			doc: el.doc
 		};
 		if (e.pointerType !== 'mouse') {
 			if (mode === 'move') {
@@ -2637,11 +2652,12 @@ export class TaskCalendarView extends ItemView {
 				this.startGridDrag();
 			}
 		}
-		document.addEventListener('pointermove', this.onGridPointerMove, { passive: false });
-		document.addEventListener('pointerup', this.onGridPointerUp);
-		document.addEventListener('pointercancel', this.onGridPointerCancel);
-		document.addEventListener('keydown', this.onGridKey, true);
-		document.addEventListener('touchmove', this.onGridTouchMove, { passive: false });
+		const doc = this.gridDrag.doc;
+		doc.addEventListener('pointermove', this.onGridPointerMove, { passive: false });
+		doc.addEventListener('pointerup', this.onGridPointerUp);
+		doc.addEventListener('pointercancel', this.onGridPointerCancel);
+		doc.addEventListener('keydown', this.onGridKey, true);
+		doc.addEventListener('touchmove', this.onGridTouchMove, { passive: false });
 	}
 
 	private onGridTouchMove = (e: TouchEvent): void => {
@@ -2654,7 +2670,7 @@ export class TaskCalendarView extends ItemView {
 		d.active = true;
 		d.el.addClass('is-grid-source');
 		this.rootEl.addClass('is-grid-dragging');
-		document.body.addClass('sbm-tcal-dragging');
+		d.doc.body.addClass('sbm-tcal-dragging');
 		const preview = d.el.cloneNode(true) as HTMLElement;
 		preview.removeClass('is-grid-source', 'is-landed');
 		preview.addClass('is-preview');
@@ -2702,7 +2718,7 @@ export class TaskCalendarView extends ItemView {
 		const sourceCol = d.el.parentElement as HTMLElement;
 		let col = sourceCol;
 		if (d.mode === 'move') {
-			const under = document.elementFromPoint(d.lastX, d.lastY) as HTMLElement | null;
+			const under = d.doc.elementFromPoint(d.lastX, d.lastY) as HTMLElement | null;
 			// Tâche horodatée lâchée dans le bandeau « Journée » : elle y perd son heure
 			const cell = d.item.entry?.statusChar !== undefined
 				? under?.closest<HTMLElement>('.sbm-tcal-tg-allday-cell') ?? null
@@ -2845,6 +2861,7 @@ export class TaskCalendarView extends ItemView {
 		onScroll: () => void
 	): void {
 		if (state.scrollRaf) return;
+		const win = this.viewWin();
 		const step = () => {
 			state.scrollRaf = undefined;
 			if (!isActive()) return;
@@ -2858,10 +2875,24 @@ export class TaskCalendarView extends ItemView {
 			if (dy !== 0) {
 				scroller.scrollTop += dy;
 				onScroll();
-				state.scrollRaf = window.requestAnimationFrame(step);
+				state.scrollRaf = win.requestAnimationFrame(step);
 			}
 		};
-		state.scrollRaf = window.requestAnimationFrame(step);
+		state.scrollRaf = win.requestAnimationFrame(step);
+	}
+
+	/**
+	 * Document qui contient le calendrier. Ce n'est pas toujours le `document` global : sur
+	 * téléphone avec l'interface native d'Obsidian (1.16+), la barre latérale vit dans sa propre
+	 * web view, et sur ordinateur une vue peut être dans une fenêtre détachée. Les gestes doivent
+	 * écouter ce document-là, sinon `pointermove` / `pointerup` n'arrivent jamais.
+	 */
+	private viewDoc(): Document {
+		return this.rootEl?.doc ?? this.containerEl.doc ?? activeDocument;
+	}
+
+	private viewWin(): Window {
+		return this.viewDoc().defaultView ?? window;
 	}
 
 	/** Position horizontale du panneau du calendrier (elle change quand la barre latérale glisse). */
@@ -2966,19 +2997,19 @@ export class TaskCalendarView extends ItemView {
 		const d = this.gridDrag;
 		if (!d) return;
 		if (d.holdTimer) window.clearTimeout(d.holdTimer);
-		if (d.scrollRaf) window.cancelAnimationFrame(d.scrollRaf);
+		if (d.scrollRaf) (d.doc.defaultView ?? window).cancelAnimationFrame(d.scrollRaf);
 		// Les voisins reprennent leur place : le rendu qui suit les repositionnera selon les données
 		this.resetPushPreview(d);
 		d.allDayTarget?.removeClass('is-drop-target');
 		d.preview?.remove();
 		d.el.removeClass('is-grid-source');
 		this.rootEl?.removeClass('is-grid-dragging');
-		document.body.removeClass('sbm-tcal-dragging');
-		document.removeEventListener('pointermove', this.onGridPointerMove);
-		document.removeEventListener('pointerup', this.onGridPointerUp);
-		document.removeEventListener('pointercancel', this.onGridPointerCancel);
-		document.removeEventListener('keydown', this.onGridKey, true);
-		document.removeEventListener('touchmove', this.onGridTouchMove);
+		d.doc.body.removeClass('sbm-tcal-dragging');
+		d.doc.removeEventListener('pointermove', this.onGridPointerMove);
+		d.doc.removeEventListener('pointerup', this.onGridPointerUp);
+		d.doc.removeEventListener('pointercancel', this.onGridPointerCancel);
+		d.doc.removeEventListener('keydown', this.onGridKey, true);
+		d.doc.removeEventListener('touchmove', this.onGridTouchMove);
 		this.gridDrag = null;
 	}
 
@@ -3035,19 +3066,21 @@ export class TaskCalendarView extends ItemView {
 			lastY: e.clientY,
 			moved: false,
 			extended: false,
-			viewLeft: this.viewLeft()
+			viewLeft: this.viewLeft(),
+			doc: col.doc
 		};
 		this.gridSelection = sel;
+		const doc = sel.doc;
 		if (e.pointerType !== 'mouse') {
 			// Au doigt : une touche simple crée au créneau touché ; un appui long commence une
 			// sélection que le glisser étire (la grille cesse alors de défiler).
 			sel.holdTimer = window.setTimeout(() => this.startTouchSelection(sel), TOUCH_HOLD_MS);
-			document.addEventListener('touchmove', this.onGridTouchMove, { passive: false });
+			doc.addEventListener('touchmove', this.onGridTouchMove, { passive: false });
 		}
-		document.addEventListener('pointermove', this.onSelectMove, { passive: false });
-		document.addEventListener('pointerup', this.onSelectUp);
-		document.addEventListener('pointercancel', this.onSelectCancel);
-		document.addEventListener('keydown', this.onGridKey, true);
+		doc.addEventListener('pointermove', this.onSelectMove, { passive: false });
+		doc.addEventListener('pointerup', this.onSelectUp);
+		doc.addEventListener('pointercancel', this.onSelectCancel);
+		doc.addEventListener('keydown', this.onGridKey, true);
 	}
 
 	/** Appui long sur un créneau vide : la sélection suit désormais le doigt. */
@@ -3107,8 +3140,8 @@ export class TaskCalendarView extends ItemView {
 			this.clearGridSelection();
 			return;
 		}
-		this.detachSelectListeners();
-		if (sel.scrollRaf) window.cancelAnimationFrame(sel.scrollRaf);
+		this.detachSelectListeners(sel.doc);
+		if (sel.scrollRaf) (sel.doc.defaultView ?? window).cancelAnimationFrame(sel.scrollRaf);
 		sel.scrollRaf = undefined;
 		// Souris : tout glisser trace un créneau. Doigt : seulement s'il a été étiré après l'appui long.
 		const ranged = sel.pointerType === 'mouse' ? sel.moved : sel.extended;
@@ -3131,13 +3164,13 @@ export class TaskCalendarView extends ItemView {
 
 	private onSelectCancel = (): void => this.clearGridSelection();
 
-	private detachSelectListeners(): void {
-		document.removeEventListener('pointermove', this.onSelectMove);
-		document.removeEventListener('pointerup', this.onSelectUp);
-		document.removeEventListener('pointercancel', this.onSelectCancel);
-		if (!this.gridDrag) {
-			document.removeEventListener('keydown', this.onGridKey, true);
-			document.removeEventListener('touchmove', this.onGridTouchMove);
+	private detachSelectListeners(doc: Document): void {
+		doc.removeEventListener('pointermove', this.onSelectMove);
+		doc.removeEventListener('pointerup', this.onSelectUp);
+		doc.removeEventListener('pointercancel', this.onSelectCancel);
+		if (this.gridDrag?.doc !== doc) {
+			doc.removeEventListener('keydown', this.onGridKey, true);
+			doc.removeEventListener('touchmove', this.onGridTouchMove);
 		}
 	}
 
@@ -3158,10 +3191,10 @@ export class TaskCalendarView extends ItemView {
 		const sel = this.gridSelection;
 		if (!sel) return;
 		if (sel.holdTimer) window.clearTimeout(sel.holdTimer);
-		if (sel.scrollRaf) window.cancelAnimationFrame(sel.scrollRaf);
+		if (sel.scrollRaf) (sel.doc.defaultView ?? window).cancelAnimationFrame(sel.scrollRaf);
 		sel.box?.remove();
 		this.gridSelection = null;
-		this.detachSelectListeners();
+		this.detachSelectListeners(sel.doc);
 		if (this.pendingRender) this.scheduleRender();
 	}
 
@@ -3239,7 +3272,7 @@ export class TaskCalendarView extends ItemView {
 			const target = focus || (this.layout === 'compact' ? base : CalendarDate.startOfWeek(this.state.anchor));
 			this.agendaFocus = null;
 			this.agendaPositioned = true;
-			window.requestAnimationFrame(() => this.scrollAgendaTo(target, false));
+			this.viewWin().requestAnimationFrame(() => this.scrollAgendaTo(target, false));
 		} else if (this.agendaAnchor) {
 			// Simple mise à jour : on reprend exactement au même jour, même si des journées ont changé de hauteur
 			this.restoreAgendaAnchor(this.agendaAnchor);
@@ -3274,7 +3307,7 @@ export class TaskCalendarView extends ItemView {
 		apply();
 		this.agendaAnchorRestored = true;
 		// Les intégrations (bases, images) peuvent changer la hauteur juste après : on recale une fois
-		window.requestAnimationFrame(apply);
+		this.viewWin().requestAnimationFrame(apply);
 	}
 
 	private renderAgendaDay(
@@ -3356,7 +3389,7 @@ export class TaskCalendarView extends ItemView {
 
 	private onAgendaScroll(): void {
 		if (this.agendaScrollRaf) return;
-		this.agendaScrollRaf = window.requestAnimationFrame(() => {
+		this.agendaScrollRaf = this.viewWin().requestAnimationFrame(() => {
 			this.agendaScrollRaf = undefined;
 			const scroller = this.agendaScroller;
 			if (!scroller || this.agendaExtending) return;
@@ -4244,7 +4277,8 @@ export class TaskCalendarView extends ItemView {
 			pointerType: e.pointerType,
 			active: false,
 			viewLeft: this.viewLeft(),
-			trail: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }]
+			trail: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }],
+			doc: chip.doc
 		};
 
 		if (e.pointerType !== 'mouse') {
@@ -4258,11 +4292,12 @@ export class TaskCalendarView extends ItemView {
 			}, TOUCH_HOLD_MS);
 		}
 
-		document.addEventListener('pointermove', this.onPointerMove, { passive: false });
-		document.addEventListener('pointerup', this.onPointerUp);
-		document.addEventListener('pointercancel', this.onPointerCancel);
-		document.addEventListener('keydown', this.onDragKey, true);
-		document.addEventListener('touchmove', this.onTouchMove, { passive: false });
+		const doc = this.drag.doc;
+		doc.addEventListener('pointermove', this.onPointerMove, { passive: false });
+		doc.addEventListener('pointerup', this.onPointerUp);
+		doc.addEventListener('pointercancel', this.onPointerCancel);
+		doc.addEventListener('keydown', this.onDragKey, true);
+		doc.addEventListener('touchmove', this.onTouchMove, { passive: false });
 	}
 
 	private onTouchMove = (e: TouchEvent): void => {
@@ -4363,13 +4398,13 @@ export class TaskCalendarView extends ItemView {
 		ghost.style.width = `${Math.min(Math.max(rect.width, 160), 320)}px`;
 		const label = ghost.createDiv({ cls: 'sbm-tcal-ghost-label' });
 		d.ghostLabel = label;
-		document.body.appendChild(ghost);
+		d.doc.body.appendChild(ghost);
 		d.ghost = ghost;
 		d.offsetX = Math.min(d.offsetX, Math.min(Math.max(rect.width, 160), 320) - 12);
 
 		d.sourceEl.addClass('is-drag-source');
 		this.rootEl.addClass('is-dragging');
-		document.body.addClass('sbm-tcal-dragging');
+		d.doc.body.addClass('sbm-tcal-dragging');
 		if (navigator.vibrate && d.pointerType === 'touch') {
 			try { navigator.vibrate(12); } catch { /* ignore */ }
 		}
@@ -4387,7 +4422,7 @@ export class TaskCalendarView extends ItemView {
 	private updateDropTarget(x: number, y: number): void {
 		const d = this.drag;
 		if (!d) return;
-		const el = document.elementFromPoint(x, y) as HTMLElement | null;
+		const el = d.doc.elementFromPoint(x, y) as HTMLElement | null;
 		const inView = el && this.rootEl.contains(el);
 
 		// Survol des flèches : change de période après un court délai
@@ -4466,11 +4501,12 @@ export class TaskCalendarView extends ItemView {
 	private autoScroll(): void {
 		const d = this.drag;
 		if (!d || d.scrollRaf) return;
+		const win = d.doc.defaultView ?? window;
 		const step = () => {
 			const drag = this.drag;
 			if (!drag?.active) return;
 			drag.scrollRaf = undefined;
-			const el = document.elementFromPoint(drag.lastX, drag.lastY) as HTMLElement | null;
+			const el = drag.doc.elementFromPoint(drag.lastX, drag.lastY) as HTMLElement | null;
 			const scroller = el?.closest<HTMLElement>('[data-scroll-id], [data-scroll-axis="x"]');
 			if (!scroller || !this.rootEl.contains(scroller)) return;
 			const rect = scroller.getBoundingClientRect();
@@ -4482,7 +4518,7 @@ export class TaskCalendarView extends ItemView {
 				if (dx !== 0) {
 					scroller.scrollLeft += dx;
 					this.updateDropTarget(drag.lastX, drag.lastY);
-					drag.scrollRaf = window.requestAnimationFrame(step);
+					drag.scrollRaf = win.requestAnimationFrame(step);
 				}
 				return;
 			}
@@ -4493,10 +4529,10 @@ export class TaskCalendarView extends ItemView {
 			if (dy !== 0) {
 				scroller.scrollTop += dy;
 				this.updateDropTarget(drag.lastX, drag.lastY);
-				drag.scrollRaf = window.requestAnimationFrame(step);
+				drag.scrollRaf = win.requestAnimationFrame(step);
 			}
 		};
-		d.scrollRaf = window.requestAnimationFrame(step);
+		d.scrollRaf = win.requestAnimationFrame(step);
 	}
 
 	private cancelDrag(): void {
@@ -4512,18 +4548,18 @@ export class TaskCalendarView extends ItemView {
 		if (!d) return;
 		if (d.holdTimer) window.clearTimeout(d.holdTimer);
 		if (d.navTimer) window.clearTimeout(d.navTimer);
-		if (d.scrollRaf) window.cancelAnimationFrame(d.scrollRaf);
+		if (d.scrollRaf) (d.doc.defaultView ?? window).cancelAnimationFrame(d.scrollRaf);
 		d.ghost?.remove();
 		d.target?.removeClass('is-drop-target');
 		d.navTarget?.removeClass('is-drop-nav');
 		d.sourceEl.removeClass('is-drag-source');
 		this.rootEl?.removeClass('is-dragging');
-		document.body.removeClass('sbm-tcal-dragging');
-		document.removeEventListener('pointermove', this.onPointerMove);
-		document.removeEventListener('pointerup', this.onPointerUp);
-		document.removeEventListener('pointercancel', this.onPointerCancel);
-		document.removeEventListener('keydown', this.onDragKey, true);
-		document.removeEventListener('touchmove', this.onTouchMove);
+		d.doc.body.removeClass('sbm-tcal-dragging');
+		d.doc.removeEventListener('pointermove', this.onPointerMove);
+		d.doc.removeEventListener('pointerup', this.onPointerUp);
+		d.doc.removeEventListener('pointercancel', this.onPointerCancel);
+		d.doc.removeEventListener('keydown', this.onDragKey, true);
+		d.doc.removeEventListener('touchmove', this.onTouchMove);
 		this.drag = null;
 	}
 
@@ -4556,7 +4592,7 @@ export class TaskCalendarView extends ItemView {
 		this.attachStripPan(strip);
 
 		// Position initiale : on part de l'ancienne position puis on glisse en douceur vers la cible
-		window.requestAnimationFrame(() => {
+		this.viewWin().requestAnimationFrame(() => {
 			if (this.stripEl !== strip) return;
 			const animate = Boolean(previousVisible && previousVisible !== target);
 			this.scrollStripTo(previousVisible && animate ? previousVisible : target, false);
