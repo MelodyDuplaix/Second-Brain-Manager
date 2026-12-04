@@ -1,4 +1,5 @@
 import { ObsidianTask } from '../models/task';
+import type { BriefingMemory } from '../models/briefingMemory';
 import {
 	Wallet,
 	Reward,
@@ -33,6 +34,8 @@ export interface PluginData {
 	gamificationResetAt?: string;
 	/** Part du solde héritée des anciennes versions, hors historique courant */
 	walletBaseline?: WalletBaseline;
+	/** Mémoire des briefings (tâche principale du jour, propositions mises de côté) */
+	briefingMemory?: BriefingMemory;
 }
 
 export class GamificationService {

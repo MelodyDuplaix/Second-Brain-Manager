@@ -71,8 +71,8 @@ describe('MorningBriefingService', () => {
 		expect(messages[0].content).toContain('Second Brain Manager');
 		expect(messages[0].content).toContain('Mode Économie');
 		expect(messages[0].content).toContain('Briefing du Matin');
-		expect(messages[0].content).toContain('Ne produis aucun widget, tableau, liste de cases à cocher');
-		expect(messages[0].content).toContain('N\'évoque pas de « tâches prioritaires »');
+		expect(messages[0].content).toContain('Prose uniquement : ni titre, ni liste, ni tableau, ni case à cocher');
+		expect(messages[0].content).toContain('Ne liste pas les tâches du plan');
 		expect(messages[0].content).not.toContain('FORMAT DES TÂCHES CITÉES');
 		expect(messages[1].content).toContain('HEURE LOCALE AU MOMENT DE LA GÉNÉRATION : 09:37');
 
@@ -450,13 +450,14 @@ describe('MorningBriefingService', () => {
 		const messages = MorningBriefingService.buildBriefingMessages(data);
 
 		expect(messages).toHaveLength(2);
-		expect(messages[0].content).toContain('plan de tri');
-		expect(messages[0].content).toContain('Plan de Tri & d\'Organisation');
-		// Plus de bloc d'actions obligatoire ni de création forcée
+		expect(messages[0].content).toContain('remise en ordre');
+		expect(messages[0].content).toContain('invite à trancher les cartes « À décider »');
+		// Plus aucune action sur les tâches demandée à l'IA : les cartes s'en chargent
 		expect(messages[0].content).not.toContain('OBLIGATOIRE');
-		expect(messages[0].content).toContain('FACULTATIF');
-		expect(messages[1].content).toContain('THE ONE THING');
-		expect(messages[1].content).toContain('QUICK WINS DISPONIBLES');
+		expect(messages[0].content).not.toContain('update_task');
+		expect(messages[1].content).toContain('Tâche principale : ');
+		// Les deux retards tiennent dans le plan du jour (capacité 3)
+		expect(messages[1].content).toContain('[EN RETARD de');
 		expect(messages[1].content).toContain('Reprise après 5 jour(s) de pause');
 	});
 
@@ -484,7 +485,7 @@ describe('MorningBriefingService', () => {
 
 		const messages = MorningBriefingService.buildBriefingMessages(data);
 		expect(messages[0].content).toContain('PRISE EN COMPTE DES AGENDAS');
-		expect(messages[0].content).toContain('Rendez-vous & Contraintes Fixes de l\'Agenda');
+		expect(messages[0].content).toContain('un rendez-vous qui laisse peu de temps pour le plan');
 		expect(messages[1].content).toContain('AGENDA & CRÉNEAUX DU JOUR (Google Calendar)');
 		expect(messages[1].content).toContain('Réunion Lancement');
 	});

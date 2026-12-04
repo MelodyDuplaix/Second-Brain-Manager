@@ -22,13 +22,17 @@ import {
 	actionPolicy,
 	buildDelegatedSection,
 	computeUserRhythm,
+	customInstructionsBlock,
+	describeProfile,
 	describeRhythm,
 	describeVaultConventions,
 	localDateStr,
+	readProfileNote,
 	refineBriefingProposals,
 	sharedStyleGuidelines
 } from './briefingContext';
-import { JsonUtils } from '../utils/jsonUtils';
+import { extractActionBlocks } from '../utils/actionBlocks';
+import { BriefingPreferences, DEFAULT_BRIEFING_PREFERENCES, normalizeBriefingPreferences } from '../models/briefingPreferences';
 
 export interface RecoveryVaultData {
 	dateStr: string;
@@ -55,6 +59,8 @@ export interface RecoveryVaultData {
 	inboxFolder?: string;
 	googleConnected?: boolean;
 	gamificationEnabled?: boolean;
+	prefs?: BriefingPreferences;
+	profileNote?: string;
 }
 
 export class RecoveryService {
@@ -127,8 +133,8 @@ export class RecoveryService {
 				}
 			});
 		}
-		if (plugin.pluginData?.streak?.lastCompletedDate) {
-			const t = new Date(plugin.pluginData.streak.lastCompletedDate).getTime();
+		if (plugin.pluginData?.streak?.lastCompletionDate) {
+			const t = new Date(plugin.pluginData.streak.lastCompletionDate).getTime();
 			if (!isNaN(t)) candidateTimestamps.push(t);
 		}
 		const mostRecentActive = candidateTimestamps.length > 0 ? Math.max(...candidateTimestamps) : undefined;
@@ -263,6 +269,7 @@ export class RecoveryService {
 			}
 		}
 
+		const prefs = normalizeBriefingPreferences(plugin.settings.briefingPrefs);
 		return {
 			dateStr,
 			formattedDate: capitalizedDate,
@@ -287,7 +294,9 @@ export class RecoveryService {
 			delegatedTasks: [...overdueTasks, ...staleTasks].filter((t, i, arr) => t.person && arr.indexOf(t) === i),
 			inboxFolder: plugin.settings.inboxFolder,
 			googleConnected: Boolean(plugin.settings.googleRefreshToken) && plugin.isFeatureEnabled?.('calendar') !== false,
-			gamificationEnabled: plugin.isFeatureEnabled?.('gamification') !== false
+			gamificationEnabled: plugin.isFeatureEnabled?.('gamification') !== false,
+			prefs,
+			profileNote: await readProfileNote(app, prefs.profileNotePath, (file, raw) => filterService.isFileExcluded(file, raw))
 		};
 	}
 
@@ -441,7 +450,8 @@ export class RecoveryService {
 		});
 
 		// 2. Triage des notes en vrac
-		if (data.inboxNotePreviews && data.inboxNotePreviews.length > 0) {
+		// Seulement si l'utilisateur range ses notes avec l'aide du plugin (réglage des briefings)
+		if ((data.prefs?.inboxMode ?? 'file') === 'file' && data.inboxNotePreviews && data.inboxNotePreviews.length > 0) {
 			data.inboxNotePreviews.forEach((note, idx) => {
 				const isLoose = note.path.toLowerCase().includes('vrac') || note.path.toLowerCase().includes('inbox') || !note.path.includes('/');
 				if (isLoose) {
@@ -476,81 +486,60 @@ export class RecoveryService {
 		responseText: string,
 		defaultProposals: ActionProposal[],
 		vaultTasks: ObsidianTask[] = [],
-		todayStr?: string
+		todayStr?: string,
+		allowedTypes?: string[]
 	): { cleanText: string; proposals: ActionProposal[] } {
-		const blocks = JsonUtils.extractJsonBlocks(responseText);
+		const extracted = extractActionBlocks(responseText);
+		const cleanText = extracted.cleanText;
+		const actions = extracted.actions.filter(a => !allowedTypes || allowedTypes.includes(a.type)) as any[];
 
-		if (blocks.length === 0) {
-			return {
-				cleanText: responseText.trim(),
-				proposals: defaultProposals
+		const validatedProposals: ActionProposal[] = actions.map((p, index) => {
+			const rawTarget = p.targetPath || (p.folder ? `${p.folder}/${p.fileName || 'Note'}` : p.fileName) || p.description || 'Note';
+			const targetPath = String(rawTarget).replace(/[\r\n]+/g, ' ').trim();
+			const lineNum = Number(p.lineNumber || 1);
+
+			// Recherche de la tâche originale dans le coffre pour enrichir les informations
+			const matchedTask = vaultTasks.find(vt => vt.filePath === targetPath && vt.lineNumber === lineNum)
+				|| vaultTasks.find(vt => vt.filePath === targetPath);
+
+			const taskTitle = p.taskTitle || matchedTask?.title || p.description || 'Tâche';
+			const oldDueDate = p.oldDueDate || matchedTask?.dueDate;
+			const oldQuadrant = p.oldQuadrant || matchedTask?.matrixTag?.replace('#tm/', '');
+			const oldPriority = p.oldPriority || matchedTask?.priority;
+			const oldEnergy = p.oldEnergy || matchedTask?.energy;
+			const reason = p.reason || p.description;
+
+			const diff: TaskDiffMetadata = {
+				taskTitle,
+				filePath: targetPath,
+				lineNumber: lineNum,
+				oldDueDate,
+				newDueDate: p.newDueDate,
+				oldQuadrant,
+				newQuadrant: p.newMatrixQuadrant,
+				oldPriority,
+				newPriority: p.newPriority,
+				oldEnergy,
+				newEnergy: p.newEnergy,
+				newStatus: p.newStatus,
+				reason
 			};
-		}
 
-		let cleanText = responseText;
-		const validatedProposals: ActionProposal[] = [];
+			const prop: ActionProposal = {
+				...p,
+				id: p.id || `recovery-ai-${index}-${Date.now()}`,
+				type: p.type,
+				targetPath,
+				lineNumber: lineNum,
+				taskTitle,
+				description: p.description || `Action sur ${taskTitle}`,
+				selected: p.selected !== false,
+				diff,
+				reason
+			} as ActionProposal;
 
-		for (const block of blocks) {
-			const parsed = JsonUtils.safeParseJson(block.jsonText);
-			if (Array.isArray(parsed) && parsed.length > 0) {
-				const proposalsFromBlock = parsed
-					.filter(p => p && typeof p === 'object' && p.type)
-					.map((p, index) => {
-						const rawTarget = p.targetPath || (p.folder ? `${p.folder}/${p.fileName || 'Note'}` : p.fileName) || p.description || 'Note';
-						const targetPath = String(rawTarget).replace(/[\r\n]+/g, ' ').trim();
-						const lineNum = Number(p.lineNumber || 1);
-
-						// Recherche de la tâche originale dans le coffre pour enrichir les informations
-						const matchedTask = vaultTasks.find(vt => vt.filePath === targetPath && vt.lineNumber === lineNum)
-							|| vaultTasks.find(vt => vt.filePath === targetPath);
-
-						const taskTitle = p.taskTitle || matchedTask?.title || p.description || 'Tâche';
-						const oldDueDate = p.oldDueDate || matchedTask?.dueDate;
-						const oldQuadrant = p.oldQuadrant || matchedTask?.matrixTag?.replace('#tm/', '');
-						const oldPriority = p.oldPriority || matchedTask?.priority;
-						const oldEnergy = p.oldEnergy || matchedTask?.energy;
-						const reason = p.reason || p.description;
-
-						const diff: TaskDiffMetadata = {
-							taskTitle,
-							filePath: targetPath,
-							lineNumber: lineNum,
-							oldDueDate,
-							newDueDate: p.newDueDate,
-							oldQuadrant,
-							newQuadrant: p.newMatrixQuadrant,
-							oldPriority,
-							newPriority: p.newPriority,
-							oldEnergy,
-							newEnergy: p.newEnergy,
-							newStatus: p.newStatus,
-							reason
-						};
-
-						const prop: ActionProposal = {
-							...p,
-							id: p.id || `recovery-ai-${index}-${Date.now()}`,
-							type: p.type,
-							targetPath,
-							lineNumber: lineNum,
-							taskTitle,
-							description: p.description || `Action sur ${taskTitle}`,
-							selected: p.selected !== false,
-							diff,
-							reason
-						} as ActionProposal;
-
-						return TaskSafetyGuard.sanitizeProposal(prop, matchedTask, todayStr);
-					});
-
-				if (proposalsFromBlock.length > 0) {
-					validatedProposals.push(...proposalsFromBlock);
-					cleanText = cleanText.replace(block.fullMatchText, '');
-				}
-			}
-		}
-
-		cleanText = cleanText.replace(/\n{3,}/g, '\n\n').trim();
+			return TaskSafetyGuard.sanitizeProposal(prop, matchedTask, todayStr);
+		});
 
 		const refined = refineBriefingProposals(validatedProposals, { existingTaskTitles: vaultTasks.map(t => t.title) });
 
@@ -599,10 +588,10 @@ export class RecoveryService {
 			calendarSectionText = `\nAGENDA & CRÉNEAUX DU JOUR (Google Calendar - PRIORITÉ ABSOLUE) :\n${data.calendarEventsText}\nATTENTION : Ces rendez-vous sont des contraintes fermes prioritaires sur toutes les tâches. Tu dois impérativement articuler le plan de reprise et les tâches dans les temps libres restants entre ces créneaux.\n`;
 		}
 
-		let customInstructionsSection = '';
-		if (data.customPromptInstructions && data.customPromptInstructions.trim()) {
-			customInstructionsSection = `\nINSTRUCTIONS ET CONSIGNES PERSONNALISÉES DE L'UTILISATEUR (À RESPECTER SCRUPULEUSEMENT) :\n${data.customPromptInstructions.trim()}\n`;
-		}
+		const prefs = data.prefs ?? DEFAULT_BRIEFING_PREFERENCES;
+		const filing = prefs.inboxMode === 'file';
+		const customInstructionsSection = customInstructionsBlock(data.customPromptInstructions, prefs.morningInstructions, 'le briefing du matin et la reprise');
+		const profileText = describeProfile(prefs, data.profileNote);
 
 		const hasCalendar = Boolean(calendarSectionText);
 		const agendaRules = hasCalendar
@@ -616,7 +605,7 @@ export class RecoveryService {
 
 CE QUE TU SAIS DE L'UTILISATEUR :
 - Énergie déclarée : ${data.energy}/10.
-${describeRhythm(data.rhythm ?? null, data.energy)}${customInstructionsSection}
+${describeRhythm(data.rhythm ?? null, data.energy)}${profileText ? `\n${profileText}` : ''}${customInstructionsSection}
 
 SON COFFRE :
 ${describeVaultConventions({
@@ -627,7 +616,7 @@ ${describeVaultConventions({
 	gamificationEnabled: data.gamificationEnabled !== false
 })}
 ${agendaRules}
-${sharedStyleGuidelines()}
+${sharedStyleGuidelines(prefs)}
 
 TON OBJECTIF :
 Accueillir l'utilisateur (${data.inactivityText}) simplement et sans culpabiliser, puis lui proposer un plan de tri et d'organisation réaliste pour reprendre la main sur ses tâches et ses notes. Mieux vaut quelques décisions nettes qu'un inventaire.${delegated.directive}
@@ -636,12 +625,14 @@ DISCERNEMENT SÉMANTIQUE ET SÉCURITÉ :
 - Fais preuve d'un discernement contextuel approfondi :
   - Identifie les obligations à conséquences réelles (ex: paiements obligatoires, engagements contractuels, démarches administratives, santé). Pour ces tâches, propose un report prioritaire à aujourd'hui (${data.dateStr}).
   - Annule les tâches ou rendez-vous périmés depuis longtemps sans conséquences actuelles (\`newStatus: "cancelled"\`).
-  - Range et renomme les notes en vrac vers les dossiers de projets ou de domaines correspondants avec des noms clairs (\`type: "move_note"\` ou \`type: "rename_note"\`).
+${filing
+	? '  - Range et renomme les notes en vrac vers les dossiers de projets ou de domaines correspondants avec des noms clairs (`type: "move_note"` ou `type: "rename_note"`).'
+	: '  - Les notes de la boîte de réception sont rangées par l\'utilisateur une fois traitées : ne propose jamais de les déplacer ni de les renommer. Pour une ou deux d\'entre elles, dis l\'action concrète qu\'elles appellent.'}
 
 LEVIERS DISPONIBLES (n'utilise que ceux qui s'appliquent vraiment) :
 1. Annulation / Obsolescence (passer en \`newStatus: "cancelled"\` les tâches obsolètes ou périmées).
 2. Report de date (replanifier à aujourd'hui ou à une date réaliste).
-3. Rangement & Renommage de notes en vrac (\`type: "move_note"\`, \`type: "rename_note"\`).
+3. ${filing ? 'Rangement & Renommage de notes en vrac (`type: "move_note"`, `type: "rename_note"`).' : 'Prochaine action pour une ou deux notes de la boîte de réception (en prose, sans action JSON).'}
 ${MatrixFeature.isEnabled() ? '4. Rétrogradation de quadrant (passer de Q1 à Q2 pour ajuster la priorité).' : '4. Baisse de priorité (newPriority) pour les tâches qui ne sont plus pressantes. Les quadrants sont désactivés : n\'utilise jamais newMatrixQuadrant.'}
 5. Délestage d'échéances (mettre \`newDueDate: null\` sur les tâches de fond sans date butoir ferme).
 
@@ -657,12 +648,12 @@ ${taskSyntaxDesc}
 
 ${actionPolicy({
 	dailyTargetPath: 'la note quotidienne du jour',
-	allowed: ['update_task', 'move_note', 'rename_note'],
+	allowed: filing ? ['update_task', 'move_note', 'rename_note'] : ['update_task'],
 	example: `\`\`\`json:actions
 [
   { "type": "update_task", "targetPath": "<chemin fourni>", "lineNumber": 12, "taskTitle": "<intitulé exact>", "newDueDate": "${data.dateStr}", "reason": "Échéance réelle : à traiter aujourd'hui" },
-  { "type": "update_task", "targetPath": "<chemin fourni>", "lineNumber": 5, "taskTitle": "<intitulé exact>", "newStatus": "cancelled", "reason": "Réunion passée, plus d'objet" },
-  { "type": "move_note", "targetPath": "<chemin de la note en vrac>", "destinationFolder": "<dossier existant>", "newFileName": "<nom clair>.md", "description": "Ranger la note dans son projet" }
+  { "type": "update_task", "targetPath": "<chemin fourni>", "lineNumber": 5, "taskTitle": "<intitulé exact>", "newStatus": "cancelled", "reason": "Réunion passée, plus d'objet" }${filing ? `,
+  { "type": "move_note", "targetPath": "<chemin de la note en vrac>", "destinationFolder": "<dossier existant>", "newFileName": "<nom clair>.md", "description": "Ranger la note dans son projet" }` : ''}
 ]
 \`\`\``
 })}
@@ -745,7 +736,7 @@ Prépare-moi un plan de reprise réaliste : quelques décisions nettes pour all�
 			}
 		);
 
-		const { cleanText, proposals } = this.extractProposalsFromResponse(rawGeneratedText, defaultProposals, vaultTasks, data.dateStr);
+		const { cleanText, proposals } = this.extractProposalsFromResponse(rawGeneratedText, defaultProposals, vaultTasks, data.dateStr, data.prefs?.inboxMode === 'file' || !data.prefs ? undefined : ['update_task']);
 
 		const allTasks = [
 			...(data.oneThingTask ? [data.oneThingTask] : []),

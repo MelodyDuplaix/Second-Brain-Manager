@@ -1,9 +1,21 @@
+import type { App, TFile } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import { CompletionEvent } from '../models/gamification';
 import { DelegationFeature } from '../models/delegation';
 import { MatrixFeature } from '../adapters/matrixAdapter';
 import { ActionProposal } from '../models/actions';
 import { CalendarDate } from './taskCalendarService';
+import { TaskStatusRegistry } from '../models/taskStatusRegistry';
+import {
+	BRIEFING_LENGTHS,
+	BRIEFING_TONES,
+	BriefingLength,
+	BriefingPreferences,
+	BriefingTone,
+	WEEKDAY_NAMES,
+	goalList,
+	parseClock
+} from '../models/briefingPreferences';
 
 /* ==========================================================================
    Briques communes aux briefings (matin, soir, reprise) :
@@ -100,15 +112,18 @@ export function computeUserRhythm(
  * Nombre de tâches qu'il est réaliste de proposer aujourd'hui : rythme observé ajusté à l'énergie.
  * Sans historique : 2 (énergie basse), 3 (moyenne), 5 (haute).
  */
-export function suggestedTaskCount(rhythm: UserRhythm | null, energy: number): number {
+export function suggestedTaskCount(rhythm: UserRhythm | null, energy: number, dayFactor = 1): number {
 	const factor = energy <= 3 ? 0.6 : energy <= 7 ? 1 : 1.25;
-	if (!rhythm || rhythm.activeDays < 3) return energy <= 3 ? 2 : energy <= 7 ? 3 : 5;
-	return Math.max(1, Math.min(8, Math.round(rhythm.avgPerActiveDay * factor)));
+	const base = (!rhythm || rhythm.activeDays < 3)
+		? (energy <= 3 ? 2 : energy <= 7 ? 3 : 5)
+		: Math.max(1, Math.min(8, Math.round(rhythm.avgPerActiveDay * factor)));
+	// Journée non travaillée ou déjà bien entamée : moins de tâches à proposer
+	return dayFactor >= 1 ? base : Math.max(1, Math.round(base * dayFactor));
 }
 
 /** Description du rythme pour le prompt (vide sans historique exploitable). */
-export function describeRhythm(rhythm: UserRhythm | null, energy: number): string {
-	const capacity = suggestedTaskCount(rhythm, energy);
+export function describeRhythm(rhythm: UserRhythm | null, energy: number, dayFactor = 1): string {
+	const capacity = suggestedTaskCount(rhythm, energy, dayFactor);
 	const lines: string[] = [];
 	if (rhythm && rhythm.activeDays >= 3) {
 		const avg = rhythm.avgPerActiveDay.toFixed(1).replace('.', ',').replace(',0', '');
@@ -119,8 +134,247 @@ export function describeRhythm(rhythm: UserRhythm | null, energy: number): strin
 	} else {
 		lines.push('- Pas encore assez d’historique pour connaître le rythme habituel : reste prudent sur le volume.');
 	}
-	lines.push(`- Volume réaliste pour aujourd'hui (rythme × énergie ${energy}/10) : environ ${capacity} tâche(s) à mettre en avant, pas davantage.`);
+	lines.push(`- Volume réaliste pour aujourd'hui (rythme × énergie ${energy}/10${dayFactor < 1 ? ' × temps disponible' : ''}) : environ ${capacity} tâche(s) à mettre en avant, pas davantage.`);
 	return lines.join('\n');
+}
+
+/* ----- Échéances : ce qui presse vraiment aujourd'hui ----- */
+
+export type TaskTimingKind = 'overdue' | 'today' | 'soon' | 'later' | 'notStarted' | 'undated';
+
+export interface TaskTiming {
+	kind: TaskTimingKind;
+	/** Jours de retard (overdue) ou jours restants (soon, later, notStarted) */
+	days?: number;
+	/** Date déterminante (échéance ou date prévue la plus proche) */
+	date?: string;
+}
+
+/** Tâche encore ouverte (ni faite ni annulée), y compris quand la ligne source et les champs analysés divergent. */
+export function isOpenBriefingTask(task: ObsidianTask): boolean {
+	const status = task.status.toLowerCase();
+	const rawStatusChar = /^\s*-\s*\[([^\]])\]/.exec(task.rawText)?.[1];
+	const statusChar = rawStatusChar ?? task.statusChar;
+	const statusType = rawStatusChar ? TaskStatusRegistry.typeOf(rawStatusChar) : task.statusType;
+	return !task.completed
+		&& statusType !== 'DONE'
+		&& statusType !== 'CANCELLED'
+		&& status !== 'done'
+		&& status !== 'completed'
+		&& status !== 'cancelled'
+		&& status !== 'x'
+		&& status !== '-'
+		&& statusChar !== 'x'
+		&& statusChar !== 'X'
+		&& statusChar !== '-';
+}
+
+/** Nombre de jours considérés comme « bientôt » (vigilance). */
+export const SOON_DAYS = 3;
+/** Au-delà, une tâche n'a rien à faire dans le plan du jour (sauf rien d'autre à faire). */
+export const HORIZON_DAYS = 7;
+
+/** Date la plus proche parmi l'échéance et la date prévue. */
+function nearestDate(t: ObsidianTask): string | undefined {
+	const dates = [t.dueDate, t.scheduledDate].filter((d): d is string => Boolean(d));
+	return dates.length ? dates.sort()[0] : undefined;
+}
+
+/** Situation d'une tâche par rapport à aujourd'hui. */
+export function taskTiming(t: ObsidianTask, today: string): TaskTiming {
+	const date = nearestDate(t);
+	if (date && date < today) return { kind: 'overdue', days: CalendarDate.diffDays(date, today), date };
+	if (date === today) return { kind: 'today', days: 0, date };
+	// Une date de début future : la tâche n'est pas encore à faire
+	if (t.startDate && t.startDate > today) return { kind: 'notStarted', days: CalendarDate.diffDays(today, t.startDate), date: t.startDate };
+	if (!date) return t.startDate ? { kind: 'today', days: 0, date: t.startDate } : { kind: 'undated' };
+	const days = CalendarDate.diffDays(today, date);
+	return { kind: days <= SOON_DAYS ? 'soon' : 'later', days, date };
+}
+
+/** Une tâche a-t-elle sa place dans le plan d'aujourd'hui ? (pas de date lointaine, déjà commencée) */
+export function isRelevantToday(t: ObsidianTask, today: string, horizon = HORIZON_DAYS): boolean {
+	const timing = taskTiming(t, today);
+	if (timing.kind === 'notStarted') return false;
+	if (timing.kind === 'soon' || timing.kind === 'later') return (timing.days ?? 0) <= horizon;
+	return true;
+}
+
+/** Étiquette lisible par le modèle, placée devant chaque tâche du prompt. */
+export function timingLabel(t: ObsidianTask, today: string): string {
+	const timing = taskTiming(t, today);
+	const d = timing.days ?? 0;
+	switch (timing.kind) {
+		case 'overdue': return `[EN RETARD de ${d} j]`;
+		case 'today': return '[AUJOURD\'HUI]';
+		case 'soon': return d === 1 ? '[demain]' : `[dans ${d} j]`;
+		case 'later': return `[dans ${d} j, pas pour aujourd'hui]`;
+		case 'notStarted': return `[commence dans ${d} j, pas encore à faire]`;
+		default: return '[sans date]';
+	}
+}
+
+const PRIORITY_RANK: Record<string, number> = { highest: 0, high: 1, medium: 2, normal: 3, low: 4, lowest: 5 };
+
+export function priorityRank(t: ObsidianTask): number {
+	return t.priority ? PRIORITY_RANK[t.priority] ?? 3 : 3;
+}
+
+/**
+ * Ordre de traitement : priorité d'abord, puis la date la plus proche (les retards anciens en premier),
+ * les tâches sans date en dernier.
+ */
+export function compareUrgency(a: ObsidianTask, b: ObsidianTask): number {
+	const p = priorityRank(a) - priorityRank(b);
+	if (p) return p;
+	const da = nearestDate(a) ?? '9999-12-31';
+	const db = nearestDate(b) ?? '9999-12-31';
+	return da < db ? -1 : da > db ? 1 : 0;
+}
+
+/* ----- Profil, objectifs et journée type de l'utilisateur ----- */
+
+export interface DayContext {
+	weekday: string;
+	/** undefined quand aucun jour travaillé n'est renseigné */
+	isWorkDay?: boolean;
+	tomorrowIsWorkDay?: boolean;
+	/** Prochain jour travaillé après aujourd'hui (nom du jour) */
+	nextWorkDay?: string;
+	/** Heure locale (HH:MM) */
+	time: string;
+	workStart?: string;
+	workEnd?: string;
+	/** Minutes de travail restantes, quand les horaires sont renseignés et qu'on est un jour travaillé */
+	remainingMinutes?: number;
+	/** Part de la journée de travail restante (0 à 1) */
+	remainingFraction?: number;
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const clockText = (minutes: number) => `${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`;
+
+export function computeDayContext(prefs: BriefingPreferences, now: Date = new Date()): DayContext {
+	const day = now.getDay();
+	const workDays = prefs.workDays || [];
+	const ctx: DayContext = { weekday: WEEKDAY_NAMES[day], time: clockText(now.getHours() * 60 + now.getMinutes()) };
+	if (workDays.length) {
+		ctx.isWorkDay = workDays.includes(day);
+		ctx.tomorrowIsWorkDay = workDays.includes((day + 1) % 7);
+		for (let i = 1; i <= 7; i++) {
+			if (workDays.includes((day + i) % 7)) {
+				ctx.nextWorkDay = WEEKDAY_NAMES[(day + i) % 7];
+				break;
+			}
+		}
+	}
+	const start = parseClock(prefs.workStart);
+	const end = parseClock(prefs.workEnd);
+	if (start !== undefined && end !== undefined && end > start) {
+		ctx.workStart = clockText(start);
+		ctx.workEnd = clockText(end);
+		if (ctx.isWorkDay !== false) {
+			const nowMin = now.getHours() * 60 + now.getMinutes();
+			const remaining = Math.max(0, end - Math.max(nowMin, start));
+			ctx.remainingMinutes = remaining;
+			ctx.remainingFraction = remaining / (end - start);
+		}
+	}
+	return ctx;
+}
+
+/** Part du volume habituel à proposer, selon le type de journée et le temps restant. */
+export function dayCapacityFactor(ctx: DayContext): number {
+	if (ctx.isWorkDay === false) return 0.6;
+	if (ctx.remainingFraction === undefined || ctx.remainingFraction >= 0.85) return 1;
+	return Math.max(0.25, ctx.remainingFraction);
+}
+
+function durationText(minutes: number): string {
+	const h = Math.floor(minutes / 60);
+	const m = minutes % 60;
+	if (!h) return `${m} min`;
+	return m ? `${h} h ${pad2(m)}` : `${h} h`;
+}
+
+/** Lignes « type de journée » pour le prompt (vide quand rien n'est renseigné). */
+export function describeDayContext(ctx: DayContext, kind: 'morning' | 'evening'): string {
+	const lines: string[] = [];
+	const hours = ctx.workStart && ctx.workEnd ? ` (${ctx.workStart}-${ctx.workEnd})` : '';
+	if (ctx.isWorkDay === false) {
+		lines.push(kind === 'morning'
+			? `- Aujourd'hui (${ctx.weekday}) n'est pas un jour travaillé : journée plus libre. Privilégie le personnel, le repos et ce qui est vraiment dû ; ne pousse pas les tâches professionnelles.`
+			: `- Aujourd'hui (${ctx.weekday}) n'était pas un jour travaillé : juge la journée à cette aune, l'absence de travail n'est pas un retard.`);
+	} else if (ctx.isWorkDay) {
+		lines.push(`- Aujourd'hui (${ctx.weekday}) est un jour travaillé${hours}.`);
+	}
+	if (kind === 'morning' && ctx.remainingMinutes !== undefined && ctx.remainingFraction !== undefined && ctx.remainingFraction < 0.85) {
+		lines.push(ctx.remainingMinutes === 0
+			? `- Il est ${ctx.time} : la journée de travail est terminée. Le briefing porte sur la fin de journée : garde-le très léger.`
+			: `- Il est ${ctx.time} : il reste environ ${durationText(ctx.remainingMinutes)} de travail (fin à ${ctx.workEnd}). Ne planifie que ce qui tient dans ce temps.`);
+	}
+	if (kind === 'evening' && ctx.tomorrowIsWorkDay === false) {
+		lines.push(`- Demain n'est pas un jour travaillé${ctx.nextWorkDay ? ` (reprise ${ctx.nextWorkDay})` : ''} : ne reporte pas de travail à demain, vise le prochain jour travaillé.`);
+	}
+	return lines.join('\n');
+}
+
+/** Profil, note de profil et objectifs, pour la rubrique « Ce que tu sais de l'utilisateur ». */
+export function describeProfile(prefs: BriefingPreferences, profileNote?: string): string {
+	const parts: string[] = [];
+	const profile = prefs.profile?.trim();
+	if (profile) parts.push(`- Profil décrit par l'utilisateur :\n${indent(clip(profile, 1500))}`);
+	const note = profileNote?.trim();
+	if (note) parts.push(`- Extrait de sa note de profil :\n${indent(clip(note, 2000))}`);
+	const goals = goalList(prefs);
+	if (goals.length) parts.push(`- Ses objectifs du moment :\n${goals.slice(0, 12).map(g => `  - ${g}`).join('\n')}`);
+	return parts.join('\n');
+}
+
+function indent(text: string): string {
+	return text.split('\n').map(l => `  ${l}`).join('\n');
+}
+
+/** Consignes générales et propres au briefing, la plus précise en dernier. */
+export function customInstructionsBlock(general: string | undefined, specific: string | undefined, label: string): string {
+	const blocks: string[] = [];
+	if (general?.trim()) blocks.push(general.trim());
+	if (specific?.trim()) blocks.push(`Pour ${label} :\n${specific.trim()}`);
+	return blocks.length
+		? `\nINSTRUCTIONS ET CONSIGNES PERSONNALISÉES DE L'UTILISATEUR (À RESPECTER SCRUPULEUSEMENT, elles priment sur les règles générales) :\n${blocks.join('\n\n')}\n`
+		: '';
+}
+
+/**
+ * Lit la note de profil choisie dans les préférences (chemin exact ou nom de note).
+ * Une note exclue des envois à l'IA n'est jamais lue.
+ */
+export async function readProfileNote(
+	app: App,
+	path: string | undefined,
+	isExcluded: (file: TFile, raw: string) => boolean = () => false
+): Promise<string | undefined> {
+	const wanted = path?.trim();
+	if (!wanted) return undefined;
+	const vault = app.vault;
+	const file = vault.getFileByPath?.(wanted)
+		|| vault.getFileByPath?.(`${wanted}.md`)
+		|| app.metadataCache?.getFirstLinkpathDest?.(wanted.replace(/\.md$/, ''), '');
+	if (!file || file.extension !== 'md') return undefined;
+	try {
+		const raw = await vault.cachedRead(file);
+		if (isExcluded(file, raw)) return undefined;
+		return profileNoteBody(raw);
+	} catch {
+		return undefined;
+	}
+}
+
+/** Contenu d'une note de profil, sans ses propriétés. */
+export function profileNoteBody(raw: string | undefined): string | undefined {
+	if (!raw) return undefined;
+	const body = raw.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim();
+	return body || undefined;
 }
 
 /* ----- Conventions du coffre et fonctionnalités actives ----- */
@@ -163,11 +417,13 @@ export function describeVaultConventions(c: VaultConventions): string {
 
 /* ----- Style et politique d'actions communs ----- */
 
-export function sharedStyleGuidelines(): string {
+export function sharedStyleGuidelines(style: { tone?: BriefingTone; length?: BriefingLength } = {}): string {
+	const tone = BRIEFING_TONES[style.tone ?? 'chaleureux'] ?? BRIEFING_TONES.chaleureux;
+	const length = BRIEFING_LENGTHS[style.length ?? 'normal'] ?? BRIEFING_LENGTHS.normal;
 	return `STYLE :
-- Ton de copilote de confiance : chaleureux, direct et mature. Ni infantilisant, ni moralisateur, ni robotique.
+- ${tone.rule}
 - Écris un texte fluide et naturel, comme une personne qui connaît bien l'utilisateur, pas une suite de rubriques administratives. Pas de formules creuses ni de répétitions d'une section à l'autre.
-- Proportionnalité : la longueur suit le volume réel. Journée calme = quelques lignes. N'écris JAMAIS de section vide ou de remplissage (« Aucun rendez-vous », « Rien à signaler ») : omets-la simplement.
+- ${length.rule} N'écris JAMAIS de section vide ou de remplissage (« Aucun rendez-vous », « Rien à signaler ») : omets-la simplement.
 - Cohérence : ne cite que des tâches, notes et rendez-vous présents dans les données fournies. N'invente ni échéance, ni engagement, ni contexte.
 - Aucun émoji dans le texte (sauf métadonnées imposées par le format de tâche configuré).
 - Notes, projets et personnes en wikilinks directs [[Nom]], jamais entre backticks.
@@ -264,7 +520,10 @@ export function extractDailySection(content: string | undefined, header: string)
 	return body || undefined;
 }
 
-/** Note quotidienne sans les sections générées par les briefings (évite que l'IA se recopie). */
+/**
+ * Note quotidienne sans les sections générées par les briefings (évite que l'IA se recopie)
+ * ni les requêtes Tasks / Dataview.
+ */
 export function stripGeneratedSections(content: string | undefined): string | undefined {
 	if (!content) return content;
 	let out = content;
@@ -275,6 +534,8 @@ export function stripGeneratedSections(content: string | undefined): string | un
 		const next = after.search(/\n## /);
 		out = out.slice(0, idx) + (next === -1 ? '' : after.slice(next + 1));
 	}
+	// Requêtes Tasks / Dataview : du code, pas du contenu (les tâches sont déjà fournies à part)
+	out = out.replace(/^```(?:tasks|dataview|dataviewjs|query|base)\b[^\n]*\n[\s\S]*?^```[^\n]*$/gim, '');
 	return out.replace(/\n{3,}/g, '\n\n').trim();
 }
 

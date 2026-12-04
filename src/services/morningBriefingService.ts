@@ -1,9 +1,8 @@
 import { App, Notice, normalizePath, TFile } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import { TaskParser } from '../parsers/taskParser';
-import { TaskStatusRegistry } from '../models/taskStatusRegistry';
 import { TaskMutator } from '../mutators/taskMutator';
-import { MatrixAdapterFactory, MatrixFeature } from '../adapters/matrixAdapter';
+import { MatrixAdapterFactory } from '../adapters/matrixAdapter';
 import { LLMService } from './llmService';
 import { LLMConfig, ChatMessage } from '../models/llm';
 import { TaskSafetyGuard } from './taskSafetyGuard';
@@ -14,45 +13,54 @@ import { TaskSyntaxConfig, DEFAULT_SYNTAX_CONFIG } from '../models/syntaxConfig'
 import { GoogleCalendarEvent } from '../models/googleCalendar';
 import { GoogleCalendarService } from './googleCalendarService';
 import SecondBrainPlugin from '../main';
-import { JsonUtils } from '../utils/jsonUtils';
+import { extractActionBlocks } from '../utils/actionBlocks';
+import { BriefingFocusRecord, activeDismissals, dismissUntil, lastFocusBefore, normalizeBriefingMemory, noteKey, pruneDismissals, recordFocus } from '../models/briefingMemory';
+import { DayPlan, buildDayPlan } from './briefingPlan';
+import { ActionProposal } from '../models/actions';
 import { DelegationFeature } from '../models/delegation';
 import { CalendarDate } from './taskCalendarService';
 import { getTaskExclusionRules } from './taskExclusionService';
+import { BRIEFING_TONES, BriefingPreferences, DEFAULT_BRIEFING_PREFERENCES, goalList, normalizeBriefingPreferences } from '../models/briefingPreferences';
 import {
 	EVENING_SECTION_HEADER,
 	MORNING_SECTION_HEADER,
+	isOpenBriefingTask,
 	UserRhythm,
-	actionPolicy,
 	buildDelegatedSection,
+	DayContext,
 	clip,
+	compareUrgency,
+	computeDayContext,
 	computeUserRhythm,
+	customInstructionsBlock,
+	dayCapacityFactor,
+	describeDayContext,
+	describeProfile,
 	describeRhythm,
 	describeVaultConventions,
 	extractDailySection,
+	isRelevantToday,
 	localDateStr,
+	readProfileNote,
 	refineBriefingProposals,
-	sharedStyleGuidelines,
 	stripGeneratedSections,
-	suggestedTaskCount
+	taskTiming,
+	timingLabel
 } from './briefingContext';
 
-function isOpenBriefingTask(task: ObsidianTask): boolean {
-	const status = task.status.toLowerCase();
-	const rawStatusChar = /^\s*-\s*\[([^\]])\]/.exec(task.rawText)?.[1];
-	const statusChar = rawStatusChar ?? task.statusChar;
-	const statusType = rawStatusChar ? TaskStatusRegistry.typeOf(rawStatusChar) : task.statusType;
-	return !task.completed
-		&& statusType !== 'DONE'
-		&& statusType !== 'CANCELLED'
-		&& status !== 'done'
-		&& status !== 'completed'
-		&& status !== 'cancelled'
-		&& status !== 'x'
-		&& status !== '-'
-		&& statusChar !== 'x'
-		&& statusChar !== 'X'
-		&& statusChar !== '-';
+/** Début lisible d'une note : sans propriétés, titres ni blocs de code. */
+export function notePreview(raw: string, max: number): string {
+	const body = raw
+		.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
+		.replace(/```[\s\S]*?(```|$)/g, ' ');
+	const text = body.split('\n')
+		.map(l => l.trim())
+		.filter(l => l && !/^#{1,6}\s/.test(l) && l !== '---')
+		.join(' ')
+		.replace(/\s+/g, ' ');
+	return text.length > max ? `${text.slice(0, max).trimEnd()}…` : text;
 }
+
 
 export interface BriefingVaultData {
 	dateStr: string;
@@ -75,6 +83,8 @@ export interface BriefingVaultData {
 	overdueTasks: ObsidianTask[];
 	staleTasks?: ObsidianTask[];
 	todayTasks: ObsidianTask[];
+	/** Tâches qui tombent dans les prochains jours (vigilance) */
+	upcomingTasks?: ObsidianTask[];
 	priorityTasks: ObsidianTask[];
 	inboxTasks: ObsidianTask[];
 	projectTasks: ObsidianTask[];
@@ -100,6 +110,30 @@ export interface BriefingVaultData {
 	inboxFolder?: string;
 	googleConnected?: boolean;
 	gamificationEnabled?: boolean;
+	/** Profil, objectifs, rythme et forme souhaitée (réglages des briefings) */
+	prefs?: BriefingPreferences;
+	/** Contenu de la note de profil choisie dans les réglages */
+	profileNote?: string;
+	/** Jour travaillé ou non, temps de travail restant */
+	dayContext?: DayContext;
+	/** Tâche principale d'un briefing précédent, et ce qu'elle est devenue */
+	previousFocus?: PreviousFocus;
+	/** Propositions écartées pour un temps (« Plus tard ») : clés `task:…` et `note:…` */
+	dismissed?: string[];
+	/** Rendez-vous de l'utilisateur à afficher (heure, titre) */
+	agendaItems?: Array<{ time: string; title: string }>;
+}
+
+export interface PreviousFocus {
+	date: string;
+	title: string;
+	/** La tâche n'est plus ouverte (faite ou annulée) */
+	done: boolean;
+	cancelled?: boolean;
+	/** Jours d'affilée où elle a déjà été reprise */
+	carry: number;
+	/** La tâche telle qu'elle est aujourd'hui, si elle est encore ouverte */
+	task?: ObsidianTask;
 }
 
 export class MorningBriefingService {
@@ -148,6 +182,76 @@ export class MorningBriefingService {
 			: energy <= 7
 				? 'Mode Équilibré (énergie moyenne : une tâche majeure et quelques secondaires)'
 				: 'Mode Plein Potentiel (énergie haute : bon jour pour les chantiers exigeants ou créatifs)';
+	}
+
+	/**
+	 * Choisit les tâches mises en avant : la tâche principale, les autres tâches importantes,
+	 * les petites victoires et ce qui arrive bientôt. Une tâche à échéance lointaine
+	 * ou pas encore commencée n'est jamais mise en avant ; les retards et le jour passent d'abord.
+	 */
+	public static selectKeyTasks(input: {
+		activeOpenTasks: ObsidianTask[];
+		todayTasks: ObsidianTask[];
+		overdueTasks: ObsidianTask[];
+		userPrioritizedTasks: ObsidianTask[];
+		today: string;
+		quadrantOf?: (t: ObsidianTask) => string | undefined;
+	}): { priorityTasks: ObsidianTask[]; quickWinTasks: ObsidianTask[]; oneThingTask?: ObsidianTask; upcomingTasks: ObsidianTask[] } {
+		const { activeOpenTasks, todayTasks, overdueTasks, userPrioritizedTasks, today } = input;
+		const quadrantOf = input.quadrantOf ?? (() => undefined);
+		const relevant = (t: ObsidianTask) => isRelevantToday(t, today);
+		const important = (t: ObsidianTask) => {
+			const q = quadrantOf(t);
+			return q === 'q1' || q === 'q2' || t.priority === 'highest' || t.priority === 'high';
+		};
+		const byUrgency = (list: ObsidianTask[]) => [...list].sort(compareUrgency);
+		const dueNow = (t: ObsidianTask) => {
+			const kind = taskTiming(t, today).kind;
+			return kind === 'overdue' || kind === 'today';
+		};
+
+		// Tâches importantes : sélections de l'utilisateur puis priorités hautes, sans échéance lointaine
+		const prioritySet = new Set<ObsidianTask>();
+		byUrgency(userPrioritizedTasks.filter(relevant)).forEach(t => prioritySet.add(t));
+		byUrgency(activeOpenTasks.filter(t => important(t) && relevant(t))).forEach(t => prioritySet.add(t));
+		const priorityTasks = [...prioritySet];
+
+		// Petites victoires : faciles ou peu coûteuses, faisables aujourd'hui
+		const quickWinTasks = byUrgency(activeOpenTasks.filter(t => {
+			const isLowEnergy = t.energy !== undefined && t.energy <= 3;
+			const isEasy = t.difficulty?.toLowerCase() === 'facile';
+			const q = quadrantOf(t);
+			return (isLowEnergy || isEasy || q === 'q3' || q === 'q4') && relevant(t);
+		})).slice(0, 3);
+
+		// Tâche principale : ce qui presse et compte le plus, jamais une échéance lointaine
+		const pick = (list: ObsidianTask[]) => byUrgency(list)[0];
+		const oneThingTask = pick(userPrioritizedTasks.filter(dueNow))
+			?? pick(activeOpenTasks.filter(t => important(t) && dueNow(t)))
+			?? pick(todayTasks)
+			?? pick(overdueTasks)
+			?? pick(userPrioritizedTasks.filter(relevant))
+			?? pick(activeOpenTasks.filter(t => important(t) && relevant(t)));
+
+		// À surveiller : ce qui tombe dans les prochains jours
+		const upcomingTasks = byUrgency(activeOpenTasks.filter(t => taskTiming(t, today).kind === 'soon'));
+
+		return { priorityTasks, quickWinTasks, oneThingTask, upcomingTasks };
+	}
+
+	/**
+	 * Ce qu'est devenue la tâche principale d'un briefing précédent (4 jours au plus) :
+	 * encore ouverte, faite ou annulée. Introuvable (supprimée, déplacée) : rien n'est dit.
+	 */
+	public static resolvePreviousFocus(record: BriefingFocusRecord | undefined, allTasks: ObsidianTask[], today: string): PreviousFocus | undefined {
+		if (!record || CalendarDate.diffDays(record.date, today) > 4) return undefined;
+		const matches = allTasks.filter(t => t.filePath === record.filePath && t.title.trim() === record.title.trim());
+		if (!matches.length) return undefined;
+		const base = { date: record.date, title: record.title, carry: record.carry };
+		const openTask = matches.find(isOpenBriefingTask);
+		if (openTask) return { ...base, done: false, task: openTask };
+		const cancelled = matches.every(t => t.status === 'cancelled' || t.statusType === 'CANCELLED');
+		return { ...base, done: true, cancelled };
 	}
 
 	/**
@@ -202,6 +306,7 @@ export class MorningBriefingService {
 		}
 
 		const energy = requestedEnergy !== undefined ? requestedEnergy : plugin.settings.energyLevel;
+		const prefs = normalizeBriefingPreferences(plugin.settings.briefingPrefs);
 		const modeText = this.modeTextFor(energy);
 
 		// Récupération de l'horodatage d'activité le plus récent parmi toutes les sources disponibles
@@ -218,8 +323,8 @@ export class MorningBriefingService {
 				}
 			});
 		}
-		if (plugin.pluginData?.streak?.lastCompletedDate) {
-			const t = new Date(plugin.pluginData.streak.lastCompletedDate).getTime();
+		if (plugin.pluginData?.streak?.lastCompletionDate) {
+			const t = new Date(plugin.pluginData.streak.lastCompletionDate).getTime();
 			if (!isNaN(t)) candidateTimestamps.push(t);
 		}
 		const mostRecentActive = candidateTimestamps.length > 0 ? Math.max(...candidateTimestamps) : undefined;
@@ -309,46 +414,14 @@ export class MorningBriefingService {
 			return norm.startsWith(inboxFolder) || norm.includes('notes en vrac') || norm.includes('vrac') || isRoot;
 		});
 
-		// Ordonnancement des tâches prioritaires : place d'abord les tâches prioritaires définies par l'utilisateur
-		const priorityTasksSet = new Set<ObsidianTask>();
-		userPrioritizedTasks.forEach(t => priorityTasksSet.add(t));
-		activeOpenTasks.filter(t => {
-			const q = matrixAdapter.getQuadrant(t);
-			return q === 'q1' || q === 'q2' || (t.priority && (t.priority === 'highest' || t.priority === 'high'));
-		}).forEach(t => priorityTasksSet.add(t));
-		const priorityTasks = Array.from(priorityTasksSet);
-
-		// Identification des Quick Wins (tâches courtes, faciles ou faible énergie, non Q1)
-		const quickWinTasks = activeOpenTasks
-			.filter(t => {
-				const isLowEnergy = t.energy !== undefined && t.energy <= 3;
-				const isEasy = t.difficulty && t.difficulty.toLowerCase() === 'facile';
-				const isQ3orQ4 = matrixAdapter.getQuadrant(t) === 'q3' || matrixAdapter.getQuadrant(t) === 'q4';
-				return isLowEnergy || isEasy || isQ3orQ4;
-			})
-			.slice(0, 3);
-
-		// Identification de la tâche majeure (The One Thing) : priorité aux tâches prioritaires définies par l'utilisateur
-		let oneThingTask = userPrioritizedTasks.find(t => matrixAdapter.getQuadrant(t) === 'q1' || t.dueDate === dateStr);
-		if (!oneThingTask && userPrioritizedTasks.length > 0) {
-			oneThingTask = userPrioritizedTasks[0];
-		}
-		if (!oneThingTask) {
-			oneThingTask = activeOpenTasks.find(t => matrixAdapter.getQuadrant(t) === 'q1' && (t.dueDate === dateStr || (t.dueDate && t.dueDate < dateStr)));
-		}
-		if (!oneThingTask) {
-			// Sans quadrants : priorité haute, due aujourd'hui ou en retard
-			oneThingTask = activeOpenTasks.find(t => (t.priority === 'highest' || t.priority === 'high') && t.dueDate !== undefined && t.dueDate <= dateStr);
-		}
-		if (!oneThingTask) {
-			oneThingTask = activeOpenTasks.find(t => matrixAdapter.getQuadrant(t) === 'q1' || matrixAdapter.getQuadrant(t) === 'q2');
-		}
-		if (!oneThingTask && todayTasks.length > 0) {
-			oneThingTask = todayTasks[0];
-		}
-		if (!oneThingTask && overdueTasks.length > 0) {
-			oneThingTask = overdueTasks[0];
-		}
+		const { priorityTasks, quickWinTasks, oneThingTask, upcomingTasks } = this.selectKeyTasks({
+			activeOpenTasks,
+			todayTasks,
+			overdueTasks,
+			userPrioritizedTasks,
+			today: dateStr,
+			quadrantOf: t => matrixAdapter.getQuadrant(t)
+		});
 
 		// Tâches spécifiques au projet focus si sélectionné
 		const projectTasks = (focusProject && focusProject !== 'all')
@@ -372,7 +445,11 @@ export class MorningBriefingService {
 		const looseNotes = structure.looseNotes || [];
 
 		// Récupération des dossiers et des aperçus des notes en boîte de réception / vrac pour donner du contexte à l'IA
-		const inboxFilesToScan = structure.inboxFiles.filter(p => !filterService.isFolderExcluded(p) && !filterService.isFileNameExcluded(p)).slice(0, 30);
+		// Mode « traiter » : un aperçu plus long, pour proposer l'action concrète qu'appelle la note
+		const previewLength = prefs.inboxMode === 'process' ? 300 : 120;
+		const inboxFilesToScan = prefs.inboxMode === 'ignore'
+			? []
+			: structure.inboxFiles.filter(p => !filterService.isFolderExcluded(p) && !filterService.isFileNameExcluded(p)).slice(0, 30);
 		const rawPreviews = await Promise.all(
 			inboxFilesToScan.map(async (normPath) => {
 				const file = app.vault.getFileByPath(normPath) || app.vault.getAbstractFileByPath(normPath);
@@ -385,10 +462,7 @@ export class MorningBriefingService {
 						if (filterService.isFileExcluded(file, raw)) {
 							return null;
 						}
-						const nonHeadingLine = raw.split('\n')
-							.map(l => l.trim())
-							.filter(l => l.length > 0 && !l.startsWith('---') && !l.startsWith('```'))[0] || '';
-						preview = nonHeadingLine.slice(0, 120);
+						preview = notePreview(raw, previewLength);
 					} catch {
 						preview = '';
 					}
@@ -397,10 +471,18 @@ export class MorningBriefingService {
 				return { path: normPath, name, preview };
 			})
 		);
-		const inboxNotePreviews = rawPreviews.filter((p): p is { path: string; name: string; preview: string } => p !== null);
+		// Mémoire des briefings : priorité du briefing précédent, propositions mises de côté (« Plus tard »)
+		const memory = normalizeBriefingMemory(plugin.pluginData?.briefingMemory);
+		const dismissed = activeDismissals(memory, dateStr);
+		const inboxNotePreviews = rawPreviews
+			.filter((p): p is { path: string; name: string; preview: string } => p !== null)
+			.filter(p => !dismissed.includes(noteKey(p.path)));
+		const previousFocus = this.resolvePreviousFocus(lastFocusBefore(memory, dateStr), exclusionRules.filter(results.flat()), dateStr);
 
 		// Déclenchement automatique du mode Reprise & Décongestion si encombrement ou pause prolongée (>= 3 jours)
-		const isCluttered = overdueTasks.length >= 4 || staleTasks.length >= 2 || inboxTasks.length >= 4 || inboxNotePreviews.length >= 3;
+		// Les notes à traiter une par une (mode « traiter ») ne déclenchent pas un tri général
+		const notesClutter = prefs.inboxMode === 'file' && inboxNotePreviews.length >= 6;
+		const isCluttered = overdueTasks.length >= 4 || staleTasks.length >= 2 || inboxTasks.length >= 6 || notesClutter;
 		const isRecoveryMode = isCluttered || inactivityDays >= 3;
 
 		// Lecture ou création automatique de la note quotidienne du jour (avec template et Templater)
@@ -444,10 +526,20 @@ export class MorningBriefingService {
 			}
 		}
 
+		const profileNote = await readProfileNote(app, prefs.profileNotePath, (file, raw) => filterService.isFileExcluded(file, raw));
+
 		return {
 			dateStr,
 			formattedDate: capitalizedDate,
 			currentTime,
+			prefs,
+			profileNote,
+			dayContext: computeDayContext(prefs, today),
+			previousFocus,
+			dismissed,
+			agendaItems: prefs.morningSections.agenda && calendarEvents.length
+				? GoogleCalendarService.ownAgendaItems(calendarEvents, dateStr, plugin.settings)
+				: [],
 			energy,
 			modeText,
 			focusProject: focusProject && focusProject !== 'all' ? focusProject : undefined,
@@ -459,6 +551,7 @@ export class MorningBriefingService {
 			overdueTasks,
 			staleTasks,
 			todayTasks,
+			upcomingTasks,
 			priorityTasks,
 			inboxTasks,
 			projectTasks,
@@ -498,13 +591,16 @@ export class MorningBriefingService {
 	 * et chaque tâche n'apparaît qu'une fois dans les données envoyées.
 	 */
 	public static buildBriefingMessages(data: BriefingVaultData, config: TaskSyntaxConfig = DEFAULT_SYNTAX_CONFIG): ChatMessage[] {
-		const formatTaskLine = (t: ObsidianTask): string => TaskMutator.formatTaskForPrompt(t, config);
-		const matrixOn = MatrixFeature.isEnabled();
+		// Étiquette d'échéance devant chaque tâche : le modèle n'a pas à calculer les dates
+		const formatTaskLine = (t: ObsidianTask): string => `${timingLabel(t, data.dateStr)} ${TaskMutator.formatTaskForPrompt(t, config)}`;
 		const recovery = Boolean(data.isRecoveryMode);
 		const dailyTargetPath = data.dailyNotePath || `Note quotidienne/${data.dateStr}.md`;
 		const hasCalendar = Boolean(data.calendarEventsText && data.calendarEventsText.trim() && !data.calendarEventsText.startsWith('Aucun'));
 		const googleConnected = data.googleConnected ?? hasCalendar;
-		const capacity = suggestedTaskCount(data.rhythm ?? null, data.energy);
+		const prefs = data.prefs ?? DEFAULT_BRIEFING_PREFERENCES;
+		const sections = prefs.morningSections;
+		const dayFactor = data.dayContext ? dayCapacityFactor(data.dayContext) : 1;
+		const goals = goalList(prefs);
 
 		// Chaque tâche n'est envoyée qu'une fois, dans la rubrique la plus parlante
 		const seen = new Set<string>();
@@ -522,6 +618,10 @@ export class MorningBriefingService {
 			return out;
 		};
 		const block = (title: string, tasks: ObsidianTask[]) => tasks.length ? `${title} :\n${tasks.map(formatTaskLine).join('\n')}\n` : '';
+
+		// Le plan affiché est calculé par le plugin ; le modèle le reçoit tel quel et ne le refait pas
+		const plan = buildDayPlan(data);
+		[plan.focus, ...plan.next, plan.starter, ...plan.decisions, ...plan.upcoming].forEach(t => t && seen.add(keyOf(t)));
 
 		// ----- Données (message utilisateur) -----
 		let focusProjectText = '';
@@ -561,21 +661,40 @@ export class MorningBriefingService {
 			? `CE QUE LA REVUE D'HIER SOIR AVAIT PRÉVU (pour assurer la continuité) :\n${clip(data.previousEveningReview, 1200)}\n`
 			: '';
 
-		const oneThing = data.oneThingTask ? take([data.oneThingTask], 1) : [];
-		const today = take(data.todayTasks, 20);
-		const priority = take(data.priorityTasks, 8);
-		// Les quick wins passent avant les retards : une tâche facile garde son signal « facile »
-		const quickWins = take(data.quickWinTasks, 3);
-		const overdue = take(data.overdueTasks, recovery ? 35 : 15);
+		// Plan affiché, décisions en attente, puis le reste du coffre utile pour un point d'attention
+		const planLines: string[] = [];
+		if (plan.focus) {
+			const carried = plan.focusCarried ? ` (reprise du briefing précédent, ${plan.focusCarry} jour(s) d'affilée sans être faite)` : '';
+			planLines.push(`Tâche principale${carried} : ${formatTaskLine(plan.focus)}`);
+		}
+		plan.next.forEach(t => planLines.push(`Ensuite : ${formatTaskLine(t)}`));
+		if (plan.starter) planLines.push(`Pour démarrer (quelques minutes) : ${formatTaskLine(plan.starter)}`);
+		const planSection = planLines.length
+			? `PLAN DU JOUR DÉJÀ AFFICHÉ À L'UTILISATEUR (${planLines.length} tâche(s), capacité visée : ${plan.capacity}) :\n${planLines.join('\n')}\n`
+			: `PLAN DU JOUR : aucune tâche ouverte ne presse aujourd'hui.\n`;
 		const staleCount = recovery ? (data.staleTasks || []).filter(isOpenBriefingTask).length : 0;
+		const decisionsSection = plan.decisions.length
+			? `EN RETARD OU PRÉVUES AUJOURD'HUI, HORS DU PLAN (${plan.decisions.length}${staleCount ? `, dont ${staleCount} en souffrance depuis plus de 7 jours` : ''}) — affichées en cartes « À décider » (garder aujourd'hui, reporter, abandonner) :\n${plan.decisions.slice(0, recovery ? 25 : 12).map(formatTaskLine).join('\n')}${plan.decisions.length > (recovery ? 25 : 12) ? `\n… et ${plan.decisions.length - (recovery ? 25 : 12)} autre(s)` : ''}\n`
+			: '';
+		const upcomingSection = block('ÉCHÉANCES DES PROCHAINS JOURS, AFFICHÉES DANS « BIENTÔT »', plan.upcoming);
+		// Retards ou tâches du jour non affichés (tri désactivé dans les réglages)
+		const otherDue = take([...data.todayTasks, ...[...data.overdueTasks].sort(compareUrgency)], 10);
+		const moreUpcoming = take(data.upcomingTasks, 6);
+		const priority = take(data.priorityTasks, 6);
+
 		// Les tâches données par d'autres non encore citées sont regroupées par personne
 		const delegated = buildDelegatedSection(take(data.delegatedTasks, 15), data.contacts || [], formatTaskLine);
-		const inbox = take(data.inboxTasks, recovery ? 20 : 10);
-		const notePreviews = data.inboxNotePreviews || [];
-		const looseNotesText = notePreviews.length
-			? `NOTES EN VRAC À RANGER (${notePreviews.length}) :\n${notePreviews.map(n => `- [[${n.name}]] (Chemin: "${n.path}")${n.preview ? ` : "${n.preview}"` : ''}`).join('\n')}\n`
-			: '';
-		const foldersText = notePreviews.length && data.folders?.length
+		const inbox = take(data.inboxTasks, 8);
+		const inboxMode = prefs.inboxMode;
+		const notePreviews = inboxMode === 'ignore' ? [] : (data.inboxNotePreviews || []);
+		const filing = inboxMode === 'file' && notePreviews.length > 0;
+		const noteLines = notePreviews.map(n => `- [[${n.name}]] (Chemin: "${n.path}")${n.preview ? ` : "${n.preview}"` : ''}`).join('\n');
+		const looseNotesText = !notePreviews.length
+			? ''
+			: filing
+				? `NOTES EN VRAC À RANGER (${notePreviews.length}) :\n${noteLines}\n`
+				: `NOTES DE LA BOÎTE DE RÉCEPTION, À TRAITER AVANT D'ÊTRE RANGÉES (${notePreviews.length}) :\n${noteLines}\n`;
+		const foldersText = filing && data.folders?.length
 			? `Dossiers existants (pour ranger) : ${data.folders.slice(0, 30).join(', ')}\n`
 			: '';
 
@@ -585,7 +704,7 @@ export class MorningBriefingService {
 		if (data.canSuggestPausedTasks && openPausedTasks.length > 0) {
 			const pausedList = openPausedTasks.slice(0, 10).map(formatTaskLine).join('\n');
 			pausedSectionText = `TACHES EN PAUSE DISPONIBLES (${openPausedTasks.length} au total) :\n${pausedList}\n`;
-			pausedDirectives = `\n- **Opportunité - Tâches en Pause** : l'utilisateur a très peu de tâches actives (moins de 3 tâches en retard, du jour ou sans date). Mentionne simplement qu'il a ${openPausedTasks.length} tâche(s) en pause et propose d'en reprendre 1 ou 2 si c'est pertinent (cite des exemples concrets).`;
+			pausedDirectives = `\n- **Opportunité - Tâches en Pause** : l'utilisateur a très peu de tâches actives (moins de 3 tâches en retard, du jour ou sans date). Si rien de plus important n'est à signaler, mentionne qu'il a ${openPausedTasks.length} tâche(s) en pause et cites-en une à reprendre.`;
 		}
 
 		const dailyNoteBody = stripGeneratedSections(data.dailyNoteContent);
@@ -593,12 +712,18 @@ export class MorningBriefingService {
 			? `NOTE QUOTIDIENNE DU JOUR (${dailyTargetPath}), déjà écrite par l'utilisateur :\n${clip(dailyNoteBody, 1500)}\n`
 			: '';
 
+		const previous = data.previousFocus;
+		const previousFocusText = previous
+			? `PRIORITÉ DU BRIEFING PRÉCÉDENT (${previous.date}) : « ${previous.title} » — ${previous.done ? (previous.cancelled ? 'abandonnée' : 'faite') : 'pas encore faite'}.\n`
+			: '';
+
 		const taskSections = [
-			oneThing.length ? `TACHE MAJEURE DETECTEE (THE ONE THING) :\n${formatTaskLine(oneThing[0])}\n` : '',
-			block(`TACHES PLANIFIEES POUR AUJOURD'HUI (${today.length})`, today),
-			block('AUTRES TACHES OUVERTES À CONSIDÉRER', priority),
-			block(`TACHES EN RETARD (${overdue.length}${staleCount ? `, dont ${staleCount} en souffrance depuis plus de 7 jours` : ''})`, overdue),
-			block('QUICK WINS DISPONIBLES', quickWins),
+			planSection,
+			decisionsSection,
+			upcomingSection,
+			block('AUTRES TACHES EN RETARD OU PRÉVUES AUJOURD\'HUI', otherDue),
+			block('AUTRES ÉCHÉANCES PROCHES', moreUpcoming),
+			block('AUTRES TACHES IMPORTANTES, SANS URGENCE', priority),
 			delegated.section.trim() ? `${delegated.section.trim()}\n` : '',
 			block(`TACHES EN BOITE DE RECEPTION / EN VRAC (${inbox.length})`, inbox),
 			looseNotesText,
@@ -606,67 +731,67 @@ export class MorningBriefingService {
 			pausedSectionText
 		].filter(Boolean).map(s => s.trim()).join('\n\n');
 
-		const emptyDay = !taskSections.trim() && !hasCalendar;
-		const context = [focusProjectText, adhocPrioritySection, prioritiesSection, calendarSectionText, previousEvening].filter(Boolean).map(s => s.trim()).join('\n\n');
+		const context = [focusProjectText, adhocPrioritySection, prioritiesSection, calendarSectionText, previousFocusText, previousEvening].filter(Boolean).map(s => s.trim()).join('\n\n');
 
 		const intro = recovery
 			? `Voici la situation de mon coffre ce ${data.formattedDate} (${data.inactivityText || 'reprise'}).`
 			: `Voici l'état de mon coffre ce ${data.formattedDate}.`;
-		const ask = recovery
-			? 'Prépare mon briefing avec un plan de tri réaliste pour repartir sur de bonnes bases.'
-			: emptyDay
-				? 'Rien n’est prévu : prépare un briefing court et propose comment utiliser la journée, sans inventer de tâches.'
-				: 'Prépare mon briefing du matin.';
 		const timeContext = data.currentTime ? `HEURE LOCALE AU MOMENT DE LA GÉNÉRATION : ${data.currentTime}\n` : '';
-		const userMessage = [intro, timeContext, context, taskSections, dailyNoteSnippet, ask].filter(s => s && s.trim()).map(s => s.trim()).join('\n\n');
+		const userMessage = [intro, timeContext, context, taskSections, dailyNoteSnippet, 'Écris le mot du jour de mon briefing.'].filter(s => s && s.trim()).map(s => s.trim()).join('\n\n');
 
 		// ----- Consignes (message système) -----
 		let directives = '';
 		if (data.focusProject) {
-			directives += `\n- **Projet Focus Majeur** : l'utilisateur veut centrer sa journée sur "[[${data.focusProject}]]". Fais-en le cœur du Cap du Jour et privilégie ses tâches.`;
+			directives += `\n- **Projet Focus Majeur** : l'utilisateur veut centrer sa journée sur "[[${data.focusProject}]]" ; la tâche principale du plan en vient. Relie la journée à ce projet.`;
 		}
 		if (adhoc) {
-			directives += `\n- **Consigne spécifique de l'utilisateur** : "${adhoc}". Fais-en le fil conducteur de la journée.`;
+			directives += `\n- **Consigne spécifique de l'utilisateur** : "${adhoc}". Fais-en le fil conducteur du mot du jour.`;
 		}
 		if (hasPriorityContext) {
-			directives += `\n- **Éléments de focus sélectionnés** : tiens compte des dossiers, fichiers, tags et tâches indiqués pour choisir un plan adapté.`;
+			directives += `\n- **Éléments de focus sélectionnés** : tiens compte des dossiers, fichiers, tags et tâches indiqués.`;
 		}
 		if (data.previousEveningReview) {
-			directives += `\n- **Continuité** : la revue d'hier soir avait prévu des choses pour aujourd'hui. Reprends-les si elles sont toujours d'actualité, sans les recopier.`;
+			directives += `\n- **Continuité** : la revue d'hier soir avait prévu des choses pour aujourd'hui ; si le plan s'en écarte nettement, dis-le en une phrase.`;
 		}
 		directives += pausedDirectives + delegated.directive;
 
-		const customInstructionsSection = data.customPromptInstructions?.trim()
-			? `\nINSTRUCTIONS ET CONSIGNES PERSONNALISÉES DE L'UTILISATEUR (À RESPECTER SCRUPULEUSEMENT, elles priment sur les règles générales) :\n${data.customPromptInstructions.trim()}\n`
-			: '';
+		const customInstructionsSection = customInstructionsBlock(data.customPromptInstructions, prefs.morningInstructions, 'le briefing du matin');
 
 		const agendaRules = hasCalendar
-			? `\nPRISE EN COMPTE DES AGENDAS :
-1. Les rendez-vous de l'agenda principal et des agendas secondaires sont des contraintes fermes : organise les tâches dans les créneaux libres qui restent.
-2. Les agendas d'autres personnes (proches, collègues) sont informatifs : mentionne-les sobrement si c'est utile, sans les compter comme des contraintes ni signaler de conflit.\n`
+			? `\nPRISE EN COMPTE DES AGENDAS : les rendez-vous de l'agenda principal et des agendas secondaires sont des contraintes fermes (les cartes les affichent déjà). Les agendas d'autres personnes sont informatifs : ne les compte pas comme des contraintes.\n`
 			: '';
 
-		const tri = recovery
-			? `   - **Plan de Tri & d'Organisation** : un plan de tri et d'organisation réaliste pour alléger la reprise — annuler l'obsolète (réunions passées, tâches périmées), replanifier ce qui compte vraiment à une date tenable, retirer les échéances artificielles, ranger les notes en vrac. Justifie brièvement chaque choix. Ne supprime pas les obligations à conséquences réelles (paiements, démarches administratives, santé, engagements envers quelqu'un) : replanifie-les.\n`
-			: (data.overdueTasks.length || notePreviews.length)
-				? `   - **Tri Rapide** (facultatif) : seulement si des retards ou des notes en vrac pèsent vraiment ; propose un allègement ciblé (2 à 5 éléments), pas une revue complète.\n`
-				: '';
+		const tone = BRIEFING_TONES[prefs.tone] ?? BRIEFING_TONES.chaleureux;
+		const maxSentences = prefs.length === 'court' ? 2 : prefs.length === 'detaille' ? 6 : 4;
 
-		const structure = `DÉROULÉ DU BRIEFING (dans cet ordre, en omettant toute partie sans contenu utile) :
-   - **Cap du Jour** : salutation brève et l'intention de la journée en une ou deux phrases${recovery ? `, en reconnaissant la reprise (${data.inactivityText || 'reprise'}) sans dramatiser` : ''}.
-${hasCalendar ? `   - **Rendez-vous & Contraintes Fixes de l'Agenda** : les créneaux incontournables, en une liste courte.\n` : ''}   - **Plan de Journée** : la tâche principale (The One Thing, et pourquoi elle) puis au plus ${Math.max(0, capacity - 1)} autre(s) tâche(s), dans un ordre réaliste${hasCalendar ? ' et placées dans les créneaux libres' : ''}.
-   - **Petites Victoires** (facultatif) : 1 ou 2 actions de quelques minutes, seulement si elles aident à démarrer.
-${tri}   - **Points de Vigilance** (facultatif) : uniquement de vrais risques (échéance proche, engagement envers quelqu'un${hasCalendar ? ', conflit d\'agenda' : ''}).
-   - **Mot de la Fin** : une phrase pratique adaptée à l'énergie du jour.${directives ? `\n\nCONSIGNES PARTICULIÈRES DU JOUR :${directives}` : ''}`;
+		// Points d'attention possibles, selon les données et les réglages
+		const watchPoints = [
+			hasCalendar ? 'un rendez-vous qui laisse peu de temps pour le plan, ou un conflit d\'agenda' : '',
+			sections.vigilance ? 'une échéance importante des prochains jours qu\'il faut commencer dès maintenant' : '',
+			sections.vigilance ? 'un engagement envers quelqu\'un (tâche donnée par une personne, promesse)' : '',
+			plan.focusCarried && plan.focusCarry >= 2 ? `la tâche principale, reprise ${plan.focusCarry} jours d'affilée sans être faite : propose une première étape concrète de quelques minutes pour la débloquer` : '',
+			goals.length && sections.goals ? 'un objectif de l\'utilisateur qu\'aucune tâche ouverte ne fait avancer (comme une piste, pas un reproche)' : '',
+			notePreviews.length && !filing ? 'une note de la boîte de réception qui appelle une action précise : nomme-la et dis l\'action (démarche, réponse, lecture, note à reformuler) ; ne propose jamais de la déplacer' : '',
+			recovery ? `beaucoup de retards à remettre en ordre (${data.inactivityText || 'reprise'}) : reconnais-le sans dramatiser et invite à trancher les cartes « À décider » en quelques minutes` : '',
+			pausedDirectives ? 'des tâches en pause qu\'il serait temps de reprendre' : ''
+		].filter(Boolean);
 
-		const allowed = ['update_task', ...(notePreviews.length ? ['move_note', 'rename_note'] : []), 'create_task'];
+		const allowedNoteActions = filing
+			? `\n\nRANGEMENT DES NOTES EN VRAC :
+- Pour au plus 3 notes dont la destination est évidente parmi les dossiers existants, ajoute après le texte un bloc \`\`\`json:actions contenant directement un tableau JSON : [{"type": "move_note", "targetPath": "<chemin exact fourni>", "destinationFolder": "<dossier existant>", "description": "<raison en quelques mots>"}]
+- N'en parle pas dans le texte : chaque proposition s'affiche en carte (« Ranger » ou « Plus tard »). Sans destination évidente, n'ajoute aucun bloc.`
+			: '';
 
-		const systemPrompt = `Tu es "Second Brain Manager", le copilote d'organisation personnelle de l'utilisateur, à l'aise avec la méthode GTD${matrixOn ? ' et la matrice d\'Eisenhower' : ''}.
-Tu rédiges son Briefing du Matin : un point personnalisé pour démarrer la journée, fondé uniquement sur les données de son coffre.${recovery ? '\nLe coffre a besoin d\'un peu de remise en ordre (retards, notes en vrac ou pause prolongée) : le briefing inclut un plan de tri.' : ''}
+		const systemPrompt = `Tu es "Second Brain Manager", le copilote d'organisation personnelle de l'utilisateur.
+Tu écris le mot du jour de son Briefing du Matin. Le reste du briefing est déjà affiché sous forme de cartes calculées par le plugin : ses rendez-vous, le plan du jour (tâche principale puis suivantes), les tâches en retard sur lesquelles trancher (garder, reporter, abandonner) et les échéances des prochains jours. Ton texte les accompagne : il ne les répète pas.${recovery ? '\nLe coffre a besoin d\'un peu de remise en ordre (retards, notes en vrac ou pause prolongée).' : ''}
 
 CE QUE TU SAIS DE L'UTILISATEUR :
-- Énergie déclarée ce matin : ${data.energy}/10 — ${data.modeText}.
-${describeRhythm(data.rhythm ?? null, data.energy)}${customInstructionsSection}
+${[
+	`- Énergie déclarée ce matin : ${data.energy}/10 — ${data.modeText}.`,
+	describeRhythm(data.rhythm ?? null, data.energy, dayFactor),
+	data.dayContext ? describeDayContext(data.dayContext, 'morning') : '',
+	describeProfile(prefs, data.profileNote)
+].filter(Boolean).join('\n')}${customInstructionsSection}
 
 SON COFFRE :
 ${describeVaultConventions({
@@ -678,29 +803,35 @@ ${describeVaultConventions({
 	gamificationEnabled: data.gamificationEnabled !== false
 })}
 ${agendaRules}
-${sharedStyleGuidelines()}
+CE QUE TU ÉCRIS (${maxSentences} phrases au plus, en prose) :
+1. Le sens de la journée en une phrase : pourquoi la tâche principale passe en premier et comment le reste s'organise (rendez-vous, énergie, temps disponible${goals.length && sections.goals ? ', objectifs' : ''}).${previous ? ' Si la priorité du briefing précédent a été faite, salue-le en quelques mots.' : ''}
+2. Si les données le justifient, UN seul point d'attention que l'utilisateur risque de ne pas voir${watchPoints.length ? `, par exemple :\n${watchPoints.map(w => `   - ${w} ;`).join('\n')}` : '.'}
+   S'il n'y a rien de notable, n'invente rien : arrête-toi après la première phrase.${sections.closing ? '\n3. Facultatif : une courte phrase pratique adaptée à l\'énergie du jour (pas d\'encouragement générique).' : ''}${directives ? `\n\nCONSIGNES PARTICULIÈRES DU JOUR :${directives}` : ''}
 
-RÈGLES DE PRÉSENTATION DU BRIEFING :
-- Rédige uniquement un briefing lisible en prose, avec des titres courts si utile. N'évoque pas de « tâches prioritaires », de classement par priorité ni de fonctionnalité de widget de tâches.
-- Ne produis aucun widget, tableau, liste de cases à cocher ou ligne de tâche Markdown (- [ ], - [x]). Mentionne les tâches existantes par leur intitulé exact, intégré à une phrase.
-- Ne recommande jamais une tâche terminée ou annulée : les tâches fournies sont celles qui restent ouvertes ; si une tâche semble terminée dans un autre contexte, ne la propose pas.
-- Le seul bloc de code éventuellement autorisé est le bloc facultatif \`\`\`json:actions décrit plus bas ; il ne fait pas partie du texte du briefing.
+RÈGLES :
+- Prose uniquement : ni titre, ni liste, ni tableau, ni case à cocher, ni ligne de tâche Markdown.
+- Ne liste pas les tâches du plan et ne recopie pas les cartes. Une tâche se cite par son intitulé exact, intégré à une phrase.
+- Chaque tâche fournie commence par une étiquette d'échéance calculée ([EN RETARD de N j], [AUJOURD'HUI], [demain]…) : elle est fiable, mais ne la recopie pas, dis-le en mots (« en retard depuis lundi »).
+- Ne recommande jamais une tâche terminée ou annulée, ni une tâche marquée « pas pour aujourd'hui » ou « pas encore à faire ».
+- Pas de salutation au-delà d'un mot, pas de formule creuse.
 
-${structure}
-
-TÂCHES CITÉES :
-Pour une tâche existante, reprends son intitulé exact (sans chemin ni numéro de ligne), intégré à une phrase et sans la transformer en case à cocher.
-
-FORMAT DES ACTIONS :
-- Si tu proposes des actions, retourne-les uniquement dans un bloc \`\`\`json:actions contenant directement un tableau JSON d'objets d'action, sans objet enveloppe « actions ».
-- N'insère jamais le JSON des actions dans le texte du briefing. Respecte les types et champs autorisés ci-dessous.
-
-${actionPolicy({ dailyTargetPath, allowed })}`;
+STYLE :
+- ${tone.rule}
+- Cohérence : ne cite que des tâches, notes et rendez-vous présents dans les données. N'invente ni échéance, ni engagement, ni contexte.
+- Aucun émoji. Notes, projets et personnes en wikilinks directs [[Nom]], jamais entre backticks.${allowedNoteActions}`;
 
 		return [
 			{ role: 'system', content: systemPrompt },
 			{ role: 'user', content: userMessage }
 		];
+	}
+
+	/**
+	 * Types d'actions que le briefing accepte : seulement ranger une note, en mode « ranger ».
+	 * Les tâches se décident avec les cartes du plan, sans proposition de l'IA.
+	 */
+	public static allowedActionTypes(data: Pick<BriefingVaultData, 'prefs'>): string[] {
+		return (data.prefs?.inboxMode ?? 'file') === 'file' ? ['move_note'] : [];
 	}
 
 	/**
@@ -710,61 +841,35 @@ ${actionPolicy({ dailyTargetPath, allowed })}`;
 		responseText: string,
 		vaultTasks: ObsidianTask[] = [],
 		todayStr?: string,
-		eventTitles: string[] = []
-	): { cleanText: string; proposals: ActionProposal[] } {
-		const blocks = JsonUtils.extractJsonBlocks(responseText);
+		eventTitles: string[] = [],
+		allowedTypes?: string[]
+	): { cleanText: string; proposals: ActionProposal[]; unreadable: number } {
+		const extracted = extractActionBlocks(responseText);
+		const cleanText = extracted.cleanText;
+		// Types non autorisés dans ce briefing (ex. ranger une note en mode « traiter ») : écartés
+		const actions = extracted.actions.filter(a => !allowedTypes || allowedTypes.includes(a.type)) as any[];
+		const validatedProposals: ActionProposal[] = actions.map((p, index) => {
+			const rawTarget = p.targetPath || (p.folder ? `${p.folder}/${p.fileName || 'Note'}` : p.fileName) || p.description || 'Note';
+			const targetPath = String(rawTarget).replace(/[\r\n]+/g, ' ').trim();
+			const lineNum = Number(p.lineNumber || 1);
 
-		if (blocks.length === 0) {
-			return {
-				cleanText: responseText.trim(),
-				proposals: []
+			const matchedTask = vaultTasks.find(vt => vt.filePath === targetPath && vt.lineNumber === lineNum)
+				|| vaultTasks.find(vt => vt.filePath === targetPath);
+
+			const taskTitle = p.taskTitle || matchedTask?.title || p.description || 'Tâche';
+			const prop: ActionProposal = {
+				...p,
+				id: p.id || `briefing-ai-${index}-${Date.now()}`,
+				type: p.type,
+				targetPath,
+				lineNumber: lineNum,
+				taskTitle,
+				description: p.description || p.reason || taskTitle,
+				selected: true
 			};
-		}
 
-		let cleanText = responseText;
-		const validatedProposals: ActionProposal[] = [];
-
-		for (const block of blocks) {
-			const parsed = JsonUtils.safeParseJson(block.jsonText);
-			const actions = Array.isArray(parsed)
-				? parsed
-				: parsed && typeof parsed === 'object' && Array.isArray((parsed as { actions?: unknown }).actions)
-					? (parsed as { actions: unknown[] }).actions
-					: [];
-			if (actions.length > 0) {
-				const proposalsFromBlock = actions
-					.filter(p => p && typeof p === 'object' && p.type)
-					.map((p, index) => {
-						const rawTarget = p.targetPath || (p.folder ? `${p.folder}/${p.fileName || 'Note'}` : p.fileName) || p.description || 'Note';
-						const targetPath = String(rawTarget).replace(/[\r\n]+/g, ' ').trim();
-						const lineNum = Number(p.lineNumber || 1);
-
-						const matchedTask = vaultTasks.find(vt => vt.filePath === targetPath && vt.lineNumber === lineNum)
-							|| vaultTasks.find(vt => vt.filePath === targetPath);
-
-						const taskTitle = p.taskTitle || matchedTask?.title || p.description || 'Tâche';
-						const prop: ActionProposal = {
-							...p,
-							id: p.id || `briefing-ai-${index}-${Date.now()}`,
-							type: p.type,
-							targetPath,
-							lineNumber: lineNum,
-							taskTitle,
-							description: p.description || p.reason || taskTitle,
-							selected: true
-						};
-
-						return TaskSafetyGuard.sanitizeProposal(prop, matchedTask, todayStr);
-					});
-
-				if (proposalsFromBlock.length > 0) {
-					validatedProposals.push(...proposalsFromBlock);
-					cleanText = cleanText.replace(block.fullMatchText, '');
-				}
-			}
-		}
-
-		cleanText = cleanText.replace(/\n{3,}/g, '\n\n').trim();
+			return TaskSafetyGuard.sanitizeProposal(prop, matchedTask, todayStr);
+		});
 
 		// Aucune création forcée : doublons retirés, créations restantes à cocher par l'utilisateur
 		const proposals = refineBriefingProposals(validatedProposals, {
@@ -774,12 +879,13 @@ ${actionPolicy({ dailyTargetPath, allowed })}`;
 
 		return {
 			cleanText: cleanText || responseText.trim(),
-			proposals
+			proposals,
+			unreadable: extracted.unreadable
 		};
 	}
 
 	/**
-	 * Exécute la génération du briefing en streaming.
+	 * Exécute la génération du briefing en streaming (collecte comprise).
 	 */
 	public static async generateBriefing(
 		app: App,
@@ -796,8 +902,18 @@ ${actionPolicy({ dailyTargetPath, allowed })}`;
 		}
 	): Promise<{ text: string; data: BriefingVaultData; allTasks: ObsidianTask[] }> {
 		const data = await this.collectBriefingData(app, plugin, focusProjectOrOptions);
-		const messages = this.buildBriefingMessages(data, plugin.settings);
+		const text = await this.streamBriefingText(plugin, data, signal, onChunk);
+		return { text, data, allTasks: this.knownTasks(data) };
+	}
 
+	/** Écrit le mot du jour à partir de données déjà collectées. */
+	public static async streamBriefingText(
+		plugin: SecondBrainPlugin,
+		data: BriefingVaultData,
+		signal?: AbortSignal,
+		onChunk?: (chunk: string, fullText: string) => void
+	): Promise<string> {
+		const messages = this.buildBriefingMessages(data, plugin.settings);
 		const apiKey = await plugin.getSecretApiKey(plugin.settings.llmProvider);
 		const config: LLMConfig = {
 			provider: plugin.settings.llmProvider,
@@ -817,13 +933,18 @@ ${actionPolicy({ dailyTargetPath, allowed })}`;
 				onChunk?.(chunk, full);
 			}
 		);
+		return generatedText;
+	}
 
-		// Tâches connues du briefing (sans doublon), pour relier le texte aux vraies tâches
+	/** Tâches connues du briefing (sans doublon), pour relier le texte aux vraies tâches. */
+	public static knownTasks(data: BriefingVaultData): ObsidianTask[] {
 		const seen = new Set<string>();
-		const allTasks = [
+		return [
 			...(data.oneThingTask ? [data.oneThingTask] : []),
+			...(data.previousFocus?.task ? [data.previousFocus.task] : []),
 			...data.todayTasks,
 			...data.overdueTasks,
+			...(data.upcomingTasks || []),
 			...data.priorityTasks,
 			...(data.userPrioritizedTasks || []),
 			...(data.quickWinTasks || []),
@@ -837,12 +958,23 @@ ${actionPolicy({ dailyTargetPath, allowed })}`;
 			seen.add(k);
 			return isOpenBriefingTask(t);
 		});
+	}
 
-		return {
-			text: generatedText,
-			data,
-			allTasks
-		};
+	/** Retient la tâche principale et le plan du jour (continuité avec le soir et le lendemain). */
+	public static async rememberPlan(plugin: SecondBrainPlugin, plan: DayPlan, dateStr: string): Promise<void> {
+		if (!plugin.pluginData) return;
+		const memory = pruneDismissals(normalizeBriefingMemory(plugin.pluginData.briefingMemory), dateStr);
+		const titles = [plan.focus, ...plan.next].filter((t): t is ObsidianTask => Boolean(t)).map(t => t.title);
+		plugin.pluginData.briefingMemory = recordFocus(memory, plan.focus, dateStr, titles);
+		await plugin.savePluginData();
+	}
+
+	/** Met une proposition de côté pendant `days` jours (« Plus tard »). */
+	public static async dismissForDays(plugin: SecondBrainPlugin, key: string, days: number, dateStr: string): Promise<void> {
+		if (!plugin.pluginData) return;
+		const memory = normalizeBriefingMemory(plugin.pluginData.briefingMemory);
+		plugin.pluginData.briefingMemory = dismissUntil(memory, key, CalendarDate.addDays(dateStr, days - 1));
+		await plugin.savePluginData();
 	}
 
 	/**

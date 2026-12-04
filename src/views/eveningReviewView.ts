@@ -9,6 +9,8 @@ import { SecretsManagementModal } from '../modals/secretsManagementModal';
 import { ModelPickerModal } from '../modals/modelPickerModal';
 import { ChatMessage } from '../models/llm';
 import SecondBrainPlugin from '../main';
+import { renderBriefingTuneBar } from './briefingTuneBar';
+import { normalizeBriefingMemory, setFocusOutcome } from '../models/briefingMemory';
 
 export const VIEW_TYPE_EVENING_REVIEW = 'sbm-evening-review-view';
 
@@ -255,6 +257,10 @@ export class EveningReviewView extends ItemView {
 			text: '🌙 Synthèse des accomplissements et préparation du bilan de soirée...'
 		});
 
+		// Priorité du matin : faite ou pas ? (une question, deux réponses)
+		const focusHost = this.contentElWrapper.createDiv();
+		if (this.eveningVaultData) this.renderMorningFocus(focusHost, this.eveningVaultData);
+
 		const textDisplayEl = this.contentElWrapper.createEl('div', { cls: 'sbm-briefing-text-display sbm-msg-streaming' });
 
 		this.currentAbortController = new AbortController();
@@ -275,6 +281,7 @@ export class EveningReviewView extends ItemView {
 			this.eveningVaultData = result.data;
 			this.vaultTasks = result.allTasks;
 			this.renderHeaderBadges();
+			this.renderMorningFocus(focusHost, result.data);
 
 			thinkingBox.remove();
 			textDisplayEl.removeClass('sbm-msg-streaming');
@@ -327,6 +334,9 @@ export class EveningReviewView extends ItemView {
 			// 3. Remplacement des tâches markdown par des widgets interactifs in-place
 			await this.upgradeTaskElementsInPlace(textBodyContainer, cleanedText, this.vaultTasks);
 
+			// Réglage rapide des prochaines revues (longueur, ton, consigne)
+			renderBriefingTuneBar(textDisplayEl, this.plugin, 'evening', () => void this.triggerReviewGeneration());
+
 		} catch (err: unknown) {
 			thinkingBox.remove();
 			textDisplayEl.remove();
@@ -375,6 +385,44 @@ export class EveningReviewView extends ItemView {
 				this.regenBtnEl.disabled = false;
 				this.regenBtnEl.removeClass('is-loading');
 			}
+		}
+	}
+
+	/** « Ce matin, ta priorité était X » : faite, ou deux boutons pour répondre. */
+	private renderMorningFocus(host: HTMLElement, data: EveningVaultData): void {
+		host.empty();
+		const focus = data.morningFocus;
+		if (!focus) return;
+		const card = host.createDiv({ cls: 'sbm-plan-continuity' });
+		const text = card.createSpan({ cls: 'sbm-plan-continuity-text' });
+		if (focus.done) {
+			card.addClass('is-done');
+			text.setText(`✓ Ce matin, ta priorité était « ${focus.title} » : faite.`);
+			return;
+		}
+		text.setText(`Ce matin, ta priorité était « ${focus.title} ». Faite ?`);
+		const actions = card.createDiv({ cls: 'sbm-plan-continuity-actions' });
+		const answer = async (outcome: 'done' | 'notDone') => {
+			if (outcome === 'done' && focus.task) {
+				await TaskCardWidget.setTaskCompleted(this.plugin, focus.task, true);
+				focus.done = true;
+			}
+			focus.outcome = outcome;
+			if (this.plugin.pluginData) {
+				this.plugin.pluginData.briefingMemory = setFocusOutcome(normalizeBriefingMemory(this.plugin.pluginData.briefingMemory), data.dateStr, outcome);
+				await this.plugin.savePluginData();
+			}
+			actions.remove();
+			card.toggleClass('is-done', outcome === 'done');
+			text.setText(outcome === 'done'
+				? `✓ « ${focus.title} » cochée.`
+				: `Noté : « ${focus.title} » reviendra en tête demain matin si elle presse toujours.`);
+		};
+		const doneBtn = actions.createEl('button', { cls: 'sbm-decision-btn mod-cta', text: '✓ C’est fait' });
+		doneBtn.addEventListener('click', () => void answer('done'));
+		if (focus.outcome !== 'notDone') {
+			const notYetBtn = actions.createEl('button', { cls: 'sbm-decision-btn', text: 'Pas encore' });
+			notYetBtn.addEventListener('click', () => void answer('notDone'));
 		}
 	}
 

@@ -1,4 +1,4 @@
-import { DropdownComponent, Setting, setIcon, Notice, normalizePath, debounce } from 'obsidian';
+import { DropdownComponent, Setting, TextComponent, setIcon, Notice, normalizePath, debounce } from 'obsidian';
 import { BaseSettingsPage } from '../baseSettingsPage';
 import { SettingGroup, SectionOptions } from '../settingGroup';
 import { FolderSuggest } from '../../suggesters/folderSuggest';
@@ -21,6 +21,19 @@ import { FEATURE_DEFINITIONS, isFeatureEnabled } from '../../models/features';
 import { DelegationFeature, DelegationMode, DELEGATION_LABELS, DELEGATION_MODES } from '../../models/delegation';
 import { ColorRule, PriorityRule, PRIORITY_LEVELS, describeConditions, newRuleId } from '../../services/displayRules';
 import { DisplayRuleModal } from '../displayRuleModal';
+import {
+	BRIEFING_LENGTHS,
+	BRIEFING_TONES,
+	BriefingLength,
+	BriefingTone,
+	EVENING_SECTIONS,
+	INBOX_MODES,
+	InboxMode,
+	MORNING_SECTIONS,
+	WEEKDAY_NAMES,
+	goalList,
+	parseClock
+} from '../../models/briefingPreferences';
 
 export class MainPage extends BaseSettingsPage {
 	private discoveredCalendars: GoogleCalendarListEntry[] | null = null;
@@ -870,11 +883,34 @@ export class MainPage extends BaseSettingsPage {
 			id: 'ai',
 			name: 'Intelligence artificielle',
 			icon: 'bot',
-			desc: 'Fournisseur et modèle, prompts de l’éditeur, confidentialité et règles de priorité du briefing.',
+			desc: 'Fournisseur et modèle, prompts de l’éditeur et confidentialité.',
 			displayValue: () => s.llmModel || ''
 		}, () => {
 			this.renderAiSettings();
 			this.renderAiPrivacySettings();
+		});
+
+		if (isFeatureEnabled(s, 'briefings')) this.section({
+			id: 'briefings',
+			name: 'Briefings & revues',
+			icon: 'sun',
+			desc: 'Votre profil, vos objectifs, vos jours travaillés, le ton et les parties du briefing du matin et de la revue du soir.',
+			displayValue: () => {
+				const p = s.briefingPrefs;
+				const goals = goalList(p).length;
+				const parts = [
+					p.profile.trim() || p.profileNotePath ? 'Profil renseigné' : '',
+					goals ? `${goals} objectif${goals > 1 ? 's' : ''}` : ''
+				].filter(Boolean);
+				return parts.join(' · ') || BRIEFING_TONES[p.tone].name;
+			}
+		}, () => {
+			this.renderBriefingProfileSettings();
+			this.renderBriefingRhythmSettings();
+			this.renderBriefingStyleSettings();
+			this.renderBriefingInboxSettings();
+			this.renderBriefingContentSettings('morning');
+			this.renderBriefingContentSettings('evening');
 			this.renderAiPrioritySettings();
 		});
 
@@ -1849,6 +1885,225 @@ export class MainPage extends BaseSettingsPage {
 						});
 					textarea.inputEl.rows = 2;
 				});
+		});
+	}
+
+	/** Zone de texte sur toute la largeur, libellé au-dessus. */
+	private stackedTextArea(group: SettingGroup, opts: { name: string; desc: string; placeholder: string; rows: number; get: () => string; set: (v: string) => void }): void {
+		group.addSetting((setting: Setting) => {
+			setting
+				.setName(opts.name)
+				.setDesc(opts.desc)
+				.addTextArea((textArea) => {
+					textArea
+						.setPlaceholder(opts.placeholder)
+						.setValue(opts.get())
+						.onChange(async (val) => {
+							opts.set(val);
+							await this.plugin.saveSettings();
+						});
+					textArea.inputEl.rows = opts.rows;
+					textArea.inputEl.addClass('sbm-briefing-pref-textarea');
+				});
+			setting.settingEl.addClass('sbm-setting-stacked');
+		});
+	}
+
+	private renderBriefingProfileSettings(): void {
+		const prefs = () => this.plugin.settings.briefingPrefs;
+		const group = new SettingGroup(this.containerEl).setHeading(
+			'Votre profil',
+			'user',
+			'Ce que les briefings savent de vous. Rien n’est obligatoire : plus c’est précis, plus le plan est juste.'
+		);
+		this.stackedTextArea(group, {
+			name: 'Qui êtes-vous ?',
+			desc: 'Métier, contexte de vie, contraintes, façon de travailler. Envoyé à l’IA à chaque briefing.',
+			placeholder: 'Ex. : graphiste indépendante, deux enfants. Je suis plus efficace le matin, l’après-midi est souvent coupé par l’école. Je prépare un déménagement en mars.',
+			rows: 4,
+			get: () => prefs().profile,
+			set: (v) => { prefs().profile = v; }
+		});
+		group.addSetting((setting: Setting) => {
+			setting
+				.setName('Note de profil')
+				.setDesc('Note du coffre lue à chaque briefing, si vous tenez déjà une note « À propos de moi ». Ses propriétés ne sont pas envoyées, et une note exclue des envois à l’IA n’est jamais lue.')
+				.addText((text) => {
+					text
+						.setPlaceholder('Moi/À propos de moi.md')
+						.setValue(prefs().profileNotePath)
+						.onChange(async (value) => {
+							prefs().profileNotePath = value.trim() ? normalizePath(value.trim()) : '';
+							await this.plugin.saveSettings();
+						});
+					new FileSuggest(this.plugin.app, text.inputEl);
+				});
+		});
+		this.stackedTextArea(group, {
+			name: 'Objectifs du moment',
+			desc: 'Un par ligne. Le matin, le plan privilégie ce qui les sert et signale un objectif que rien ne fait avancer ; le soir, la revue note ce qui a progressé.',
+			placeholder: 'Lancer le site du studio avant fin mars\nCourir 3 fois par semaine\nFinir la formation de comptabilité',
+			rows: 3,
+			get: () => prefs().goals,
+			set: (v) => { prefs().goals = v; }
+		});
+	}
+
+	private renderBriefingRhythmSettings(): void {
+		const prefs = () => this.plugin.settings.briefingPrefs;
+		const group = new SettingGroup(this.containerEl).setHeading(
+			'Votre semaine',
+			'calendar-clock',
+			'Pour ne pas planifier du travail un jour de repos ni une journée entière à 15 h.'
+		);
+		group.addSetting((setting: Setting) => {
+			setting
+				.setName('Jours travaillés')
+				.setDesc('Les autres jours, le briefing allège et privilégie le personnel ; le soir, rien n’est reporté sur un jour de repos. Aucun jour choisi : pas de distinction.');
+			const row = setting.controlEl.createDiv({ cls: 'sbm-weekday-picker' });
+			// Lundi en premier, dimanche en dernier
+			const order = [1, 2, 3, 4, 5, 6, 0];
+			for (const day of order) {
+				const btn = row.createEl('button', { cls: 'sbm-weekday-btn', text: WEEKDAY_NAMES[day].slice(0, 2) });
+				btn.title = WEEKDAY_NAMES[day];
+				btn.setAttr('aria-label', WEEKDAY_NAMES[day]);
+				const sync = () => {
+					const on = prefs().workDays.includes(day);
+					btn.toggleClass('is-active', on);
+					btn.setAttr('aria-pressed', String(on));
+				};
+				sync();
+				btn.addEventListener('click', async () => {
+					const days = new Set(prefs().workDays);
+					if (days.has(day)) days.delete(day);
+					else days.add(day);
+					prefs().workDays = [...days].sort();
+					sync();
+					await this.plugin.saveSettings();
+				});
+			}
+		});
+		group.addSetting((setting: Setting) => {
+			setting
+				.setName('Horaires de travail')
+				.setDesc('Début et fin, par ex. 9:00 et 17:30. Un briefing lancé en cours de journée ne planifie que ce qui tient dans le temps restant.');
+			// Conteneur dédié : l'ordre début → fin ne dépend pas de la mise en page des contrôles
+			const range = setting.controlEl.createDiv({ cls: 'sbm-time-range' });
+			const field = (key: 'workStart' | 'workEnd', placeholder: string) => {
+				const text = new TextComponent(range);
+				text
+					.setPlaceholder(placeholder)
+					.setValue(prefs()[key])
+					.onChange(async (value) => {
+						const v = value.trim();
+						const valid = !v || parseClock(v) !== undefined;
+						text.inputEl.toggleClass('sbm-input-invalid', !valid);
+						if (!valid) return;
+						prefs()[key] = v;
+						await this.plugin.saveSettings();
+					});
+				text.inputEl.addClass('sbm-time-input');
+				text.inputEl.setAttr('aria-label', key === 'workStart' ? 'Début de la journée de travail' : 'Fin de la journée de travail');
+			};
+			field('workStart', '09:00');
+			range.createSpan({ cls: 'sbm-time-sep', text: '–' });
+			field('workEnd', '17:30');
+		});
+	}
+
+	private renderBriefingStyleSettings(): void {
+		const prefs = () => this.plugin.settings.briefingPrefs;
+		const group = new SettingGroup(this.containerEl).setHeading(
+			'Style',
+			'message-square',
+			'Le ton et la longueur des briefings, de la revue du soir et de la reprise.'
+		);
+		group.addSetting((setting: Setting) => {
+			setting
+				.setName('Ton')
+				.setDesc('Chaleureux : copilote bienveillant. Direct : factuel, sans encouragements. Coach : énergique, tourné vers l’action. Sobre : note de synthèse.')
+				.addDropdown((dropdown) => {
+					for (const [id, tone] of Object.entries(BRIEFING_TONES)) dropdown.addOption(id, tone.name);
+					dropdown.setValue(prefs().tone).onChange(async (val) => {
+						prefs().tone = val as BriefingTone;
+						await this.plugin.saveSettings();
+					});
+				});
+		});
+		group.addSetting((setting: Setting) => {
+			setting
+				.setName('Longueur')
+				.setDesc('Court : une dizaine de lignes. Normal : selon le volume de la journée. Détaillé : avec le pourquoi de chaque choix.')
+				.addDropdown((dropdown) => {
+					for (const [id, length] of Object.entries(BRIEFING_LENGTHS)) dropdown.addOption(id, length.name);
+					dropdown.setValue(prefs().length).onChange(async (val) => {
+						prefs().length = val as BriefingLength;
+						await this.plugin.saveSettings();
+					});
+				});
+		});
+	}
+
+	private renderBriefingInboxSettings(): void {
+		const prefs = () => this.plugin.settings.briefingPrefs;
+		const group = new SettingGroup(this.containerEl).setHeading(
+			'Boîte de réception',
+			'inbox',
+			'Ce que les briefings font des notes en attente. Réglage propre à ce coffre.'
+		);
+		group.addSetting((setting: Setting) => {
+			const desc = () => INBOX_MODES[prefs().inboxMode].desc;
+			setting
+				.setName('Notes de la boîte de réception')
+				.setDesc(desc())
+				.addDropdown((dropdown) => {
+					for (const [id, mode] of Object.entries(INBOX_MODES)) dropdown.addOption(id, mode.name);
+					dropdown.setValue(prefs().inboxMode).onChange(async (val) => {
+						prefs().inboxMode = val as InboxMode;
+						setting.setDesc(desc());
+						await this.plugin.saveSettings();
+					});
+				});
+		});
+	}
+
+	private renderBriefingContentSettings(kind: 'morning' | 'evening'): void {
+		const prefs = () => this.plugin.settings.briefingPrefs;
+		const morning = kind === 'morning';
+		const group = new SettingGroup(this.containerEl).setHeading(
+			morning ? 'Briefing du matin' : 'Revue du soir',
+			morning ? 'sun' : 'moon',
+			morning
+				? 'Le plan du jour est calculé par le plugin ; l’IA écrit seulement un court mot du jour. Parties affichées autour du plan ; une partie vide n’apparaît pas.'
+				: 'Parties proposées après le bilan de la journée, toujours présent. Une partie sans contenu est omise.'
+		);
+		const defs = morning ? MORNING_SECTIONS : EVENING_SECTIONS;
+		for (const def of defs) {
+			group.addSetting((setting: Setting) => {
+				setting
+					.setName(def.name)
+					.setDesc(def.desc)
+					.addToggle((toggle) => {
+						const sections = (morning ? prefs().morningSections : prefs().eveningSections) as Record<string, boolean>;
+						toggle.setValue(sections[def.id] !== false).onChange(async (value) => {
+							sections[def.id] = value;
+							await this.plugin.saveSettings();
+						});
+					});
+			});
+		}
+		this.stackedTextArea(group, {
+			name: morning ? 'Consignes pour le briefing du matin' : 'Consignes pour la revue du soir',
+			desc: 'S’ajoutent aux instructions personnalisées de l’IA, pour ce briefing seulement.',
+			placeholder: morning
+				? 'Ex. : commence toujours par le sport. Le lundi, rappelle-moi de faire le point sur la semaine.'
+				: 'Ex. : demande-moi ce qui m’a donné de l’énergie aujourd’hui. Pas de tâches professionnelles le vendredi soir.',
+			rows: 3,
+			get: () => (morning ? prefs().morningInstructions : prefs().eveningInstructions),
+			set: (v) => {
+				if (morning) prefs().morningInstructions = v;
+				else prefs().eveningInstructions = v;
+			}
 		});
 	}
 

@@ -613,6 +613,38 @@ export class GoogleCalendarService {
 	 * - 2. Calendriers Secondaires (Mes événements personnels flexibles)
 	 * - 3. Calendriers d'autres personnes (Consultatifs avec nom de la personne)
 	 */
+	/**
+	 * Rendez-vous de l'utilisateur pour un jour (agendas principal et secondaires), pour l'affichage :
+	 * heure de début et titre. Les agendas d'autres personnes et les agendas ignorés sont écartés.
+	 */
+	public static ownAgendaItems(
+		events: GoogleCalendarEvent[],
+		targetDateStr: string,
+		settings?: GoogleCalendarSettings
+	): Array<{ time: string; title: string }> {
+		const defaultCalId = settings?.defaultCalendarId || 'primary';
+		const calendarsConfig: Record<string, CalendarConfig> = settings?.calendarsConfig || {};
+		const isOwn = (ev: GoogleCalendarEvent): boolean => {
+			const calId = ev.calendarId;
+			if (calId && calendarsConfig[calId]) {
+				const role = calendarsConfig[calId].role;
+				return role === 'primary' || role === 'secondary';
+			}
+			return calId === defaultCalId || (!calId && defaultCalId === 'primary') || (defaultCalId === 'primary' && Boolean(ev.calendarName?.toLowerCase().includes('principal')));
+		};
+		return (events || [])
+			.filter(ev => GoogleCalendarService.isEventOnDate(ev, targetDateStr) && isOwn(ev))
+			.map(ev => {
+				const start = ev.start?.dateTime;
+				const time = start && start.split('T')[0] === targetDateStr
+					? new Date(start).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+					: 'Journée';
+				return { time, title: ev.summary || 'Sans titre', sortKey: start || '' };
+			})
+			.sort((a, b) => (a.sortKey < b.sortKey ? -1 : a.sortKey > b.sortKey ? 1 : 0))
+			.map(({ time, title }) => ({ time, title }));
+	}
+
 	public static formatEventsForPrompt(
 		events: GoogleCalendarEvent[],
 		targetDateStr?: string,

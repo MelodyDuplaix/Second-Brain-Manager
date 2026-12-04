@@ -17,16 +17,25 @@ import {
 	EVENING_SECTION_HEADER,
 	MORNING_SECTION_HEADER,
 	UserRhythm,
+	DayContext,
 	buildDelegatedSection,
 	clip,
+	computeDayContext,
 	computeUserRhythm,
+	customInstructionsBlock,
+	describeDayContext,
+	describeProfile,
 	describeVaultConventions,
 	extractDailySection,
 	localDateStr,
+	readProfileNote,
 	sameIntent,
 	sharedStyleGuidelines,
-	stripGeneratedSections
+	stripGeneratedSections,
+	timingLabel
 } from './briefingContext';
+import { BriefingPreferences, DEFAULT_BRIEFING_PREFERENCES, goalList, normalizeBriefingPreferences } from '../models/briefingPreferences';
+import { normalizeBriefingMemory } from '../models/briefingMemory';
 
 export interface EveningVaultData {
 	dateStr: string;
@@ -53,6 +62,23 @@ export interface EveningVaultData {
 	inboxFolder?: string;
 	googleConnected?: boolean;
 	gamificationEnabled?: boolean;
+	/** Profil, objectifs, rythme et forme souhaitée (réglages des briefings) */
+	prefs?: BriefingPreferences;
+	profileNote?: string;
+	dayContext?: DayContext;
+	/** Tâche principale choisie par le briefing de ce matin */
+	morningFocus?: MorningFocus;
+	/** Plan affiché ce matin (intitulés) */
+	morningPlanTitles?: string[];
+}
+
+export interface MorningFocus {
+	title: string;
+	done: boolean;
+	/** Réponse déjà donnée ce soir */
+	outcome?: 'done' | 'notDone';
+	/** La tâche telle qu'elle est maintenant */
+	task?: ObsidianTask;
 }
 
 export class EveningReviewService {
@@ -112,7 +138,16 @@ export class EveningReviewService {
 			})
 		);
 
+		// Priorité choisie ce matin par le briefing (mémoire des briefings)
+		const memory = normalizeBriefingMemory(plugin.pluginData?.briefingMemory);
+		const focusRecord = memory.focus?.date === dateStr ? memory.focus : undefined;
+		let morningFocus: MorningFocus | undefined;
+
 		for (const t of getTaskExclusionRules(app, plugin.settings).filter(results.flat())) {
+			if (focusRecord && t.filePath === focusRecord.filePath && t.title.trim() === focusRecord.title.trim()) {
+				const done = Boolean(t.completed || t.status === 'done');
+				if (!morningFocus || !done) morningFocus = { title: focusRecord.title, done, outcome: focusRecord.outcome, task: t };
+			}
 			if (filterService.isTaskExcluded(t)) {
 				continue;
 			}
@@ -179,9 +214,15 @@ export class EveningReviewService {
 			}
 		}
 
+		const prefs = normalizeBriefingPreferences(plugin.settings.briefingPrefs);
+		const profileNote = await readProfileNote(app, prefs.profileNotePath, (file, raw) => filterService.isFileExcluded(file, raw));
+
 		return {
 			dateStr,
 			formattedDate: capitalizedDate,
+			prefs,
+			profileNote,
+			dayContext: computeDayContext(prefs, today),
 			completedTodayTasks,
 			coinsEarnedToday,
 			unfinishedTodayTasks,
@@ -200,7 +241,9 @@ export class EveningReviewService {
 			folders: structure.folders,
 			inboxFolder: plugin.settings.inboxFolder,
 			googleConnected,
-			gamificationEnabled
+			gamificationEnabled,
+			morningFocus,
+			morningPlanTitles: memory.plan?.date === dateStr && memory.plan.titles.length ? memory.plan.titles : undefined
 		};
 	}
 
@@ -209,7 +252,11 @@ export class EveningReviewService {
 	 * Seules les rubriques qui ont du contenu sont envoyées et demandées.
 	 */
 	public static buildEveningMessages(data: EveningVaultData, config: TaskSyntaxConfig = DEFAULT_SYNTAX_CONFIG): ChatMessage[] {
-		const formatTaskLine = (t: ObsidianTask): string => TaskMutator.formatTaskForPrompt(t, config);
+		// Étiquette d'échéance devant les tâches ouvertes : le modèle n'a pas à calculer les dates
+		const formatTaskLine = (t: ObsidianTask): string => {
+			const line = TaskMutator.formatTaskForPrompt(t, config);
+			return t.completed || t.status === 'done' ? line : `${timingLabel(t, data.dateStr)} ${line}`;
+		};
 		const gamificationOn = data.gamificationEnabled !== false;
 		const hasCalendar = Boolean(data.calendarEventsText && data.calendarEventsText.trim() && !data.calendarEventsText.startsWith('Aucun'));
 		const googleConnected = data.googleConnected ?? hasCalendar;
@@ -224,6 +271,13 @@ export class EveningReviewService {
 
 		const morningPlan = data.morningBriefing
 			? `CE QUE LE BRIEFING DE CE MATIN AVAIT PRÉVU :\n${clip(data.morningBriefing, 1500)}\n`
+			: data.morningPlanTitles?.length
+				? `PLAN AFFICHÉ CE MATIN : ${data.morningPlanTitles.map(t => `« ${t} »`).join(', ')}\n`
+				: '';
+		const focus = data.morningFocus;
+		const focusDone = Boolean(focus && (focus.done || focus.outcome === 'done'));
+		const focusLine = focus
+			? `PRIORITÉ CHOISIE CE MATIN : « ${focus.title} » — ${focusDone ? 'faite' : 'pas faite'}${!focusDone && focus.outcome === 'notDone' ? ' (l\'utilisateur a répondu « pas encore »)' : ''}.\n`
 			: '';
 		const calendarSectionText = hasCalendar
 			? `AGENDA DU JOUR (rendez-vous qui ont occupé la journée) :\n${data.calendarEventsText}\n`
@@ -235,10 +289,16 @@ export class EveningReviewService {
 			formatTaskLine
 		);
 
-		const inboxText = data.inboxNotes.length
-			? `NOTES EN BOITE DE RECEPTION (${data.inboxNotes.length}) :\n${data.inboxNotes.slice(0, 20).map(n => `- [[${n}]]`).join('\n')}\n`
+		const prefs = data.prefs ?? DEFAULT_BRIEFING_PREFERENCES;
+		const sections = prefs.eveningSections;
+		const goals = goalList(prefs);
+
+		const inboxMode = prefs.inboxMode;
+		const filing = inboxMode === 'file';
+		const inboxText = data.inboxNotes.length && sections.inbox && inboxMode !== 'ignore'
+			? `${filing ? 'NOTES EN BOITE DE RECEPTION' : 'NOTES EN BOITE DE RECEPTION, A TRAITER AVANT D\'ETRE RANGEES'} (${data.inboxNotes.length}) :\n${data.inboxNotes.slice(0, 20).map(n => `- [[${n}]]`).join('\n')}\n`
 			: '';
-		const foldersText = data.inboxNotes.length && data.folders?.length
+		const foldersText = inboxText && filing && data.folders?.length
 			? `Dossiers existants (pour ranger) : ${data.folders.slice(0, 30).join(', ')}\n`
 			: '';
 
@@ -249,7 +309,7 @@ export class EveningReviewService {
 
 		const userMessage = [
 			`Voici le bilan de mon coffre pour ce ${data.formattedDate}.`,
-			[morningPlan, calendarSectionText].filter(Boolean).map(s => s.trim()).join('\n\n'),
+			[morningPlan, focusLine, calendarSectionText].filter(Boolean).map(s => s.trim()).join('\n\n'),
 			[
 				completedSection + coinsLine,
 				block(`TACHES PREVUES AUJOURD'HUI ET NON TERMINEES (${data.unfinishedTodayTasks.length})`, data.unfinishedTodayTasks, 20),
@@ -263,9 +323,7 @@ export class EveningReviewService {
 			'Dresse le bilan de ma journée et aide-moi à libérer mon esprit pour ce soir.'
 		].filter(s => s && s.trim()).map(s => s.trim()).join('\n\n');
 
-		const customInstructionsSection = data.customPromptInstructions?.trim()
-			? `\nINSTRUCTIONS ET CONSIGNES PERSONNALISÉES DE L'UTILISATEUR (À RESPECTER SCRUPULEUSEMENT, elles priment sur les règles générales) :\n${data.customPromptInstructions.trim()}\n`
-			: '';
+		const customInstructionsSection = customInstructionsBlock(data.customPromptInstructions, prefs.eveningInstructions, 'la revue du soir');
 
 		const agendaRules = hasCalendar
 			? `\nAGENDAS : les rendez-vous de l'agenda personnel ont occupé du temps réel : tiens-en compte pour juger la journée avec justesse. Les agendas d'autres personnes ne concernent pas l'utilisateur.\n`
@@ -277,15 +335,44 @@ export class EveningReviewService {
 			: '';
 
 		const hasLeftovers = data.unfinishedTodayTasks.length > 0 || data.overdueTasks.length > 0;
-		const structure = `DÉROULÉ DE LA REVUE (dans cet ordre, en omettant toute partie sans contenu utile) :
-   - **Bilan de la Journée** : ce qui a avancé (tâches terminées${hasCalendar ? ', rendez-vous tenus' : ''}${gamificationOn ? ', pièces gagnées' : ''}), en reconnaissant l'effort réel.${data.morningBriefing ? ' Compare honnêtement avec le plan du matin : ce qui est fait, ce qui a glissé et pourquoi c\'est acceptable.' : ''}
-${hasLeftovers ? `   - **Triage des Tâches Restantes** : pour chaque tâche restante importante, une décision simple (demain, plus tard, à abandonner). Un bouton « Reporter les tâches restantes à demain » existe : ne détaille pas un report qui va de soi, concentre-toi sur les vrais choix. Ne surcharge pas demain${(data.tomorrowTasks || []).length ? ` (déjà ${(data.tomorrowTasks || []).length} tâche(s) prévue(s))` : ''}.\n` : ''}${delegated.count ? `   - **Engagements envers les autres** : les tâches données par quelqu'un qui arrivent à échéance ; suggère de prévenir la personne si un délai est nécessaire.\n` : ''}${data.inboxNotes.length ? `   - **Boîte de Réception** : suggère brièvement où ranger les notes, dans les dossiers existants du coffre.\n` : ''}   - **Mot de Clôture** : une phrase pour fermer la journée et passer à la soirée.`;
+		const tomorrowCount = (data.tomorrowTasks || []).length;
+		const tomorrowOff = data.dayContext?.tomorrowIsWorkDay === false;
+		const steps = [
+			`   - **Bilan de la Journée** : ce qui a avancé (tâches terminées${hasCalendar ? ', rendez-vous tenus' : ''}${gamificationOn ? ', pièces gagnées' : ''}), en reconnaissant l'effort réel.${data.morningBriefing || data.morningPlanTitles?.length ? ' Compare honnêtement avec le plan du matin : ce qui est fait, ce qui a glissé et pourquoi c\'est acceptable.' : ''}${focus ? ` Dis en une phrase où en est la priorité du matin (« ${focus.title} »)${focusDone ? ', faite' : ', pas faite : sans reproche, dis si elle doit rester en tête demain ou être découpée'}.` : ''}`,
+			goals.length && sections.goals
+				? `   - **Objectifs** (facultatif) : ce que la journée a fait avancer parmi ses objectifs, seulement si c'est visible dans les tâches terminées ou la note du jour.`
+				: '',
+			hasLeftovers && sections.triage
+				? `   - **Triage des Tâches Restantes** : pour chaque tâche restante importante, une décision simple (${tomorrowOff ? 'prochain jour travaillé' : 'demain'}, plus tard, à abandonner). Un bouton « Reporter les tâches restantes à demain » existe : ne détaille pas un report qui va de soi, concentre-toi sur les vrais choix. Ne surcharge pas demain${tomorrowCount ? ` (déjà ${tomorrowCount} tâche(s) prévue(s))` : ''}.`
+				: '',
+			delegated.count && sections.commitments
+				? `   - **Engagements envers les autres** : les tâches données par quelqu'un qui arrivent à échéance ; suggère de prévenir la personne si un délai est nécessaire.`
+				: '',
+			inboxText
+				? filing
+					? `   - **Boîte de Réception** : suggère brièvement où ranger les notes, dans les dossiers existants du coffre.`
+					: `   - **Boîte de Réception** (facultatif) : si une note mérite d'être traitée demain, nomme-la avec l'action concrète qu'elle appelle. Ne propose jamais de la déplacer ni de la classer : l'utilisateur la range lui-même une fois traitée.`
+				: '',
+			sections.tomorrow
+				? `   - **Demain en bref** : une à trois choses qui compteront ${tomorrowOff ? 'au prochain jour travaillé' : 'demain'}, parmi les tâches déjà prévues ou restantes. N'en ajoute pas de nouvelles.`
+				: '',
+			sections.reflection
+				? `   - **Question du Soir** : une seule question ouverte, tirée de ce qui s'est réellement passé aujourd'hui (pas une question générique), pour écrire quelques lignes dans son journal.`
+				: '',
+			sections.closing ? `   - **Mot de Clôture** : une phrase pour fermer la journée et passer à la soirée.` : ''
+		];
+		const structure = `DÉROULÉ DE LA REVUE (dans cet ordre, en omettant toute partie sans contenu utile) :\n${steps.filter(Boolean).join('\n')}`;
 
 		const systemPrompt = `Tu es "Second Brain Manager", le copilote d'organisation personnelle de l'utilisateur, à l'aise avec la méthode GTD.
 Tu rédiges sa Revue du Soir : un bilan juste et apaisant de la journée, qui décharge l'esprit et prépare demain sans le surcharger.
 
 CE QUE TU SAIS DE L'UTILISATEUR :
-${[rhythmLine, '- Le soir, l\'objectif est de clore la journée : pas de nouvelles résolutions ni de liste d\'efforts supplémentaires.'].filter(Boolean).join('\n')}${customInstructionsSection}
+${[
+	rhythmLine,
+	data.dayContext ? describeDayContext(data.dayContext, 'evening') : '',
+	describeProfile(prefs, data.profileNote),
+	'- Le soir, l\'objectif est de clore la journée : pas de nouvelles résolutions ni de liste d\'efforts supplémentaires.'
+].filter(Boolean).join('\n')}${customInstructionsSection}
 
 SON COFFRE :
 ${describeVaultConventions({
@@ -296,12 +383,12 @@ ${describeVaultConventions({
 	gamificationEnabled: gamificationOn
 })}
 ${agendaRules}
-${sharedStyleGuidelines()}
+${sharedStyleGuidelines(prefs)}
 
 ${structure}
 
 TÂCHES CITÉES :
-Pour une tâche existante, reprends son intitulé exact (sans chemin ni numéro de ligne) afin qu'elle reste cochable.
+Pour une tâche existante, reprends son intitulé exact (sans chemin, numéro de ligne ni étiquette d'échéance) afin qu'elle reste cochable.
 Ne crée pas de nouvelles tâches et n'ajoute pas de bloc json:actions : si un élément de la journée appelle vraiment une action nouvelle, mentionne-le simplement comme suggestion.`;
 
 		return [

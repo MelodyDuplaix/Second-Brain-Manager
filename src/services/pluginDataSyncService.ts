@@ -1,3 +1,4 @@
+import { BriefingMemory, mergeBriefingMemory } from '../models/briefingMemory';
 import {
 	Wallet,
 	Reward,
@@ -39,6 +40,8 @@ export interface SyncableData<S = unknown> {
 	/** Date de la dernière remise à zéro : tout ce qui est antérieur est ignoré lors d'une fusion. */
 	gamificationResetAt?: string;
 	walletBaseline?: WalletBaseline;
+	/** Mémoire des briefings : la plus récente gagne, les mises de côté s'additionnent */
+	briefingMemory?: BriefingMemory;
 }
 
 /** Durée de conservation des marqueurs de suppression (au-delà, la suppression est considérée propagée). */
@@ -93,7 +96,8 @@ export class PluginDataSyncService {
 				: {
 					earned: Math.max(local.walletBaseline?.earned || 0, remote.walletBaseline?.earned || 0),
 					spent: Math.max(local.walletBaseline?.spent || 0, remote.walletBaseline?.spent || 0)
-				}
+				},
+			briefingMemory: mergeBriefingMemory(local.briefingMemory, remote.briefingMemory)
 		};
 
 		this.recomputeWallet(merged);

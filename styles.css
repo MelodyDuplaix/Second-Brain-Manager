@@ -11145,3 +11145,364 @@ body:is(.sbm-density-compact, .sbm-density-dense) .sbm-tcal {
 	display: inline-flex;
 	align-items: center;
 }
+
+/* Réglages des briefings : jours travaillés, horaires, zones de texte */
+.sbm-weekday-picker {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.sbm-weekday-btn {
+	min-width: 34px;
+	padding: 4px 6px;
+	font-size: var(--font-ui-smaller);
+	text-transform: capitalize;
+	color: var(--text-muted);
+	background: var(--background-modifier-form-field);
+	border: 1px solid var(--background-modifier-border);
+	box-shadow: none;
+}
+
+.sbm-weekday-btn.is-active {
+	color: var(--text-on-accent);
+	background: var(--interactive-accent);
+	border-color: var(--interactive-accent);
+}
+
+.sbm-time-input {
+	width: 72px;
+	text-align: center;
+}
+
+.sbm-time-sep {
+	color: var(--text-muted);
+	padding: 0 2px;
+}
+
+input.sbm-input-invalid {
+	border-color: var(--text-error);
+}
+
+textarea.sbm-briefing-pref-textarea {
+	width: 100%;
+	min-height: 72px;
+	resize: vertical;
+}
+
+/* Barre « Les prochains : » sous un briefing ou une revue */
+.sbm-briefing-tune-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin-top: 16px;
+	padding-top: 10px;
+	border-top: 1px solid var(--background-modifier-border);
+	font-size: var(--font-ui-smaller);
+}
+
+.sbm-briefing-tune-label {
+	color: var(--text-faint);
+	margin-right: 2px;
+}
+
+.sbm-briefing-tune-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: auto;
+	padding: 3px 8px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	background: transparent;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	box-shadow: none;
+}
+
+.sbm-briefing-tune-btn:hover:not(:disabled) {
+	color: var(--text-normal);
+	background: var(--background-modifier-hover);
+}
+
+.sbm-briefing-tune-btn:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.sbm-briefing-tune-btn.clickable-icon {
+	margin-left: auto;
+	border: none;
+	padding: 3px;
+}
+
+.sbm-briefing-tune-icon {
+	display: inline-flex;
+}
+
+.sbm-briefing-tune-icon svg,
+.sbm-briefing-tune-btn.clickable-icon svg {
+	width: 14px;
+	height: 14px;
+}
+
+.sbm-time-range {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: 6px;
+}
+
+/* ==========================================================================
+   Briefing : plan du jour, décisions et continuité (cartes calculées)
+   ========================================================================== */
+
+.sbm-briefing-plan-layout {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.sbm-briefing-word {
+	font-size: var(--font-text-size);
+	line-height: 1.55;
+	color: var(--text-normal);
+}
+
+.sbm-briefing-word-body > p:first-child {
+	margin-top: 0;
+}
+
+.sbm-briefing-word-body > p:last-child {
+	margin-bottom: 0;
+}
+
+.sbm-briefing-word.is-error {
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}
+
+.sbm-plan-section {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	padding: 10px 12px;
+	background: var(--background-primary);
+}
+
+.sbm-plan-section-header {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: 8px;
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-semibold);
+	color: var(--text-muted);
+}
+
+.sbm-plan-section-icon {
+	display: inline-flex;
+	color: var(--text-faint);
+}
+
+.sbm-plan-section-icon svg {
+	width: 14px;
+	height: 14px;
+}
+
+.sbm-plan-section-count {
+	padding: 0 6px;
+	border-radius: var(--radius-s);
+	background: var(--background-modifier-hover);
+	font-size: var(--font-ui-smaller);
+}
+
+.sbm-plan-section-count:empty {
+	display: none;
+}
+
+.sbm-plan-section-hint {
+	font-weight: normal;
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+}
+
+.sbm-plan-header-btn {
+	margin-left: auto;
+	font-size: var(--font-ui-smaller);
+	padding: 2px 8px;
+	height: auto;
+}
+
+.sbm-plan-section-body {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.sbm-plan-empty {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.sbm-plan-task-label {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+	margin-bottom: 2px;
+}
+
+.sbm-plan-task-label.is-overdue {
+	color: var(--text-error);
+}
+
+.sbm-plan-task.is-focus .sbm-plan-task-label {
+	color: var(--text-accent);
+	font-weight: var(--font-semibold);
+}
+
+.sbm-plan-task.is-focus .sbm-chat-task-card {
+	border-color: var(--interactive-accent);
+}
+
+.sbm-plan-agenda,
+.sbm-plan-section-body {
+	font-size: var(--font-ui-small);
+}
+
+.sbm-plan-agenda-row,
+.sbm-plan-upcoming-row {
+	display: flex;
+	gap: 10px;
+	align-items: baseline;
+}
+
+.sbm-plan-agenda-time,
+.sbm-plan-upcoming-when {
+	flex: 0 0 auto;
+	min-width: 64px;
+	color: var(--text-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.sbm-plan-upcoming-title {
+	cursor: pointer;
+}
+
+.sbm-plan-upcoming-title:hover {
+	color: var(--text-accent);
+}
+
+.sbm-decision-card {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px 12px;
+	padding: 8px 10px;
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
+}
+
+.sbm-decision-card.is-resolved {
+	opacity: 0.7;
+}
+
+.sbm-decision-main {
+	flex: 1 1 200px;
+	min-width: 0;
+}
+
+.sbm-decision-title {
+	cursor: pointer;
+	margin-right: 8px;
+}
+
+.sbm-decision-title:hover {
+	color: var(--text-accent);
+}
+
+.sbm-decision-when {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	white-space: nowrap;
+}
+
+.sbm-decision-when.is-overdue {
+	color: var(--text-error);
+}
+
+.sbm-decision-reason {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+	margin-top: 2px;
+}
+
+.sbm-decision-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.sbm-decision-btn {
+	font-size: var(--font-ui-smaller);
+	padding: 3px 10px;
+	height: auto;
+}
+
+.sbm-decision-btn.is-quiet {
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-muted);
+}
+
+.sbm-decision-result {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.sbm-decision-undo {
+	font-size: var(--font-ui-smaller);
+	padding: 0 6px;
+	height: auto;
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-accent);
+}
+
+.sbm-decisions-more {
+	margin-top: 8px;
+	font-size: var(--font-ui-smaller);
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-accent);
+	padding: 0;
+	height: auto;
+}
+
+.sbm-plan-continuity {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 8px 12px;
+	border-radius: var(--radius-m);
+	border-left: 3px solid var(--interactive-accent);
+	background: var(--background-secondary);
+	font-size: var(--font-ui-small);
+}
+
+.sbm-plan-continuity.is-done {
+	border-left-color: var(--color-green);
+	color: var(--text-muted);
+}
+
+.sbm-plan-continuity-actions {
+	display: flex;
+	gap: 6px;
+}
+
+.sbm-evening-view-container .sbm-plan-continuity {
+	margin-bottom: 12px;
+}

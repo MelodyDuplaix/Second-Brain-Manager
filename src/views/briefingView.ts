@@ -1,12 +1,6 @@
 import { ItemView, WorkspaceLeaf, Notice, MarkdownRenderer, setIcon } from 'obsidian';
 import { ObsidianTask } from '../models/task';
-import { TaskParser } from '../parsers/taskParser';
-import { TaskMutator } from '../mutators/taskMutator';
-import { TaskCardWidget } from './taskCardWidget';
-import { prioritizeTasks } from '../services/ruleStyling';
 import { MatrixFeature } from '../adapters/matrixAdapter';
-import { ActionPreviewWidget } from './actionPreviewWidget';
-import { ActionExecutor } from '../services/actionExecutor';
 import { MorningBriefingService, BriefingVaultData } from '../services/morningBriefingService';
 import { SecretsManagementModal } from '../modals/secretsManagementModal';
 import { ModelPickerModal } from '../modals/modelPickerModal';
@@ -15,6 +9,12 @@ import { VaultContextService } from '../services/vaultContextService';
 import { CalendarTaskSyncService } from '../services/calendarTaskSyncService';
 import { ChatMessage } from '../models/llm';
 import SecondBrainPlugin from '../main';
+import { renderBriefingTuneBar } from './briefingTuneBar';
+import { visibleWhileStreaming } from '../utils/actionBlocks';
+import { buildDayPlan, planToMarkdown } from '../services/briefingPlan';
+import { localDateStr } from '../services/briefingContext';
+import { DEFAULT_BRIEFING_PREFERENCES } from '../models/briefingPreferences';
+import { DecisionList, PlanCardsContext, renderAgenda, renderPlan, renderPreviousFocus, renderUpcoming } from './briefingPlanCards';
 
 export const VIEW_TYPE_BRIEFING = 'sbm-briefing-view';
 
@@ -415,27 +415,20 @@ export class BriefingView extends ItemView {
 		if (!this.contentElWrapper) return;
 		this.contentElWrapper.empty();
 
-		// Indicateur de chargement / réflexion animé
+		// Indicateur de chargement pendant la lecture du coffre
 		const thinkingBox = this.contentElWrapper.createEl('div', { cls: 'sbm-thinking-box sbm-briefing-loading' });
 		const spinnerIcon = thinkingBox.createEl('div', { cls: 'sbm-thinking-spinner' });
 		spinnerIcon.createSpan({ cls: 'sbm-dot' });
 		spinnerIcon.createSpan({ cls: 'sbm-dot' });
 		spinnerIcon.createSpan({ cls: 'sbm-dot' });
-
 		const focusText = this.selectedProject !== 'all' ? ` (Focus : ${this.selectedProject})` : '';
-		thinkingBox.createEl('span', {
-			cls: 'sbm-thinking-label',
-			text: `🧠 Analyse du coffre et préparation de votre programme du jour${focusText}...`
-		});
+		thinkingBox.createEl('span', { cls: 'sbm-thinking-label', text: `Préparation du plan du jour${focusText}…` });
 
-		const textDisplayEl = this.contentElWrapper.createEl('div', { cls: 'sbm-briefing-text-display sbm-msg-streaming' });
-
-		// 0. Ouverture et création immédiate de la note quotidienne du jour si configurée
+		// Ouverture et création immédiate de la note quotidienne du jour si configurée
 		if (this.plugin.settings.autoOpenDailyNoteOnBriefing !== false) {
 			try {
 				const vaultContext = new VaultContextService(this.app, this.plugin.settings);
-				const todayStr = new Date().toISOString().split('T')[0];
-				const dailyRes = await vaultContext.getOrCreateDailyNote(todayStr, this.plugin.settings.dailyNoteTemplatePath);
+				const dailyRes = await vaultContext.getOrCreateDailyNote(localDateStr(), this.plugin.settings.dailyNoteTemplatePath);
 				if (dailyRes.file) {
 					await vaultContext.openDailyNoteInWorkspace(dailyRes.file);
 				}
@@ -445,210 +438,129 @@ export class BriefingView extends ItemView {
 		}
 
 		this.currentAbortController = new AbortController();
+		const signal = this.currentAbortController.signal;
 
 		try {
-			const result = await MorningBriefingService.generateBriefing(
-				this.app,
-				this.plugin,
-				this.currentAbortController.signal,
-				(_chunk, fullText) => {
-					thinkingBox.remove();
-					const clean = fullText.replace(/`(\[\[[^`\]]+\]\])`/g, '$1');
-					textDisplayEl.setText(clean);
-				},
-				{
-					focusProject: this.selectedProject,
-					priorityFolders: this.selectedPriorityFolders,
-					priorityFiles: this.selectedPriorityFiles,
-					priorityTags: this.selectedPriorityTags,
-					adhocPriority: this.customAdhocPriority,
-					energy: this.selectedEnergy
-				}
-			);
-
-			// 1. Extraction des propositions d'actions structurées et nettoyage du texte markdown
-			const { cleanText, proposals } = MorningBriefingService.extractProposalsFromResponse(
-				result.text,
-				result.allTasks,
-				result.data.dateStr,
-				(result.data.calendarEvents || []).map(ev => ev.summary || '').filter(Boolean)
-			);
-
-			this.generatedBriefingText = cleanText;
-			this.briefingVaultData = result.data;
-			this.vaultTasks = result.allTasks;
+			// 1. Données et plan du jour : calculés sans IA, affichés tout de suite
+			const data = await MorningBriefingService.collectBriefingData(this.app, this.plugin, {
+				focusProject: this.selectedProject,
+				priorityFolders: this.selectedPriorityFolders,
+				priorityFiles: this.selectedPriorityFiles,
+				priorityTags: this.selectedPriorityTags,
+				adhocPriority: this.customAdhocPriority,
+				energy: this.selectedEnergy
+			});
+			if (signal.aborted) return;
+			const plan = buildDayPlan(data);
+			const agenda = data.agendaItems || [];
+			this.briefingVaultData = data;
+			this.vaultTasks = MorningBriefingService.knownTasks(data);
+			void MorningBriefingService.rememberPlan(this.plugin, plan, data.dateStr);
 
 			thinkingBox.remove();
-			textDisplayEl.removeClass('sbm-msg-streaming');
-			textDisplayEl.empty();
+			const display = this.contentElWrapper.createEl('div', { cls: 'sbm-briefing-text-display sbm-briefing-plan-layout' });
+			const ctx: PlanCardsContext = {
+				app: this.app,
+				plugin: this.plugin,
+				today: data.dateStr,
+				prefs: data.prefs ?? DEFAULT_BRIEFING_PREFERENCES,
+				openChat: (prompt) => void this.continueInChat(prompt)
+			};
 
-			// 0. Bannière d'encombrement & mode reprise
-			if (result.data.isRecoveryMode || result.data.isCluttered) {
-				const notes = result.data.inboxNotePreviews?.length ?? 0;
+			if (data.isRecoveryMode || data.isCluttered) {
 				const parts = [
-					result.data.overdueTasks.length ? `${result.data.overdueTasks.length} tâche(s) en retard` : '',
-					notes ? `${notes} note(s) à ranger` : '',
-					result.data.inactivityDays && result.data.inactivityDays >= 3 ? (result.data.inactivityText || '') : ''
+					plan.decisions.length ? `${plan.decisions.length} tâche(s) à trancher` : '',
+					data.inactivityDays && data.inactivityDays >= 3 ? (data.inactivityText || '') : ''
 				].filter(Boolean);
-				const clutterBanner = textDisplayEl.createDiv({ cls: 'sbm-clutter-alert-banner is-recovery-active' });
-				const infoBox = clutterBanner.createDiv({ cls: 'sbm-clutter-info' });
-				infoBox.createSpan({ cls: 'sbm-clutter-title', text: '🧹 Briefing de reprise' });
+				const banner = display.createDiv({ cls: 'sbm-clutter-alert-banner is-recovery-active' });
+				const infoBox = banner.createDiv({ cls: 'sbm-clutter-info' });
+				infoBox.createSpan({ cls: 'sbm-clutter-title', text: '🧹 Reprise' });
 				infoBox.createSpan({
 					cls: 'sbm-clutter-desc',
-					text: `${parts.join(', ') || 'Quelques éléments à remettre en ordre'}. Le briefing inclut un plan de tri ; rien n'est modifié sans votre accord.`
+					text: `${parts.join(', ') || 'Quelques éléments à remettre en ordre'}. Tranche les cartes « À décider » une par une : rien n'est modifié sans ton clic.`
 				});
 			}
 
-			// 1. Barre d'actions du document (Copier + Daily note + Planification)
-			const briefingActionBar = textDisplayEl.createDiv({ cls: 'sbm-briefing-document-actions' });
+			renderPreviousFocus(display, data.previousFocus, plan, ctx);
 
-			const copyBtn = briefingActionBar.createEl('button', {
-				cls: 'sbm-doc-action-btn',
-				text: '📋 Copier la réponse'
-			});
-			copyBtn.title = 'Copier l\'intégralité du texte du briefing dans le presse-papier';
-			copyBtn.addEventListener('click', async () => {
-				try {
-					await navigator.clipboard.writeText(cleanText);
-					new Notice('Briefing copié dans le presse-papier !');
-				} catch {
-					new Notice('Impossible de copier automatiquement dans le presse-papier.');
+			// Mot du jour (IA), écrit pendant que le reste est déjà utilisable
+			const wordEl = display.createDiv({ cls: 'sbm-briefing-word sbm-msg-streaming' });
+			const wordBody = wordEl.createDiv({ cls: 'sbm-briefing-word-body', text: '…' });
+
+			renderAgenda(display, agenda);
+			renderPlan(display, plan, ctx);
+			const decisions = new DecisionList(display, ctx);
+			decisions.addTasks(plan.decisions);
+			renderUpcoming(display, plan.upcoming, ctx);
+
+			const actionBar = display.createDiv({ cls: 'sbm-briefing-document-actions' });
+			const tuneHost = display.createDiv();
+			this.generatedBriefingText = planToMarkdown(plan, '', data.dateStr, agenda);
+			this.renderDocumentActions(actionBar, data);
+			renderBriefingTuneBar(tuneHost, this.plugin, 'morning', () => void this.triggerBriefingGeneration());
+
+			// 2. Mot du jour
+			try {
+				const text = await MorningBriefingService.streamBriefingText(this.plugin, data, signal, (_chunk, fullText) => {
+					const clean = visibleWhileStreaming(fullText).replace(/`(\[\[[^`\]]+\]\])`/g, '$1');
+					wordBody.setText(clean || '…');
+				});
+				const { cleanText, proposals, unreadable } = MorningBriefingService.extractProposalsFromResponse(
+					text,
+					this.vaultTasks,
+					data.dateStr,
+					(data.calendarEvents || []).map(ev => ev.summary || '').filter(Boolean),
+					MorningBriefingService.allowedActionTypes(data)
+				);
+				if (unreadable > 0) {
+					new Notice('Les rangements proposés par l’IA n’ont pas pu être lus. Le briefing reste utilisable.', 7000);
 				}
-			});
-
-			const saveDailyBtn = briefingActionBar.createEl('button', {
-				cls: 'sbm-doc-action-btn',
-				text: '📝 Enregistrer dans ma Daily Note'
-			});
-			saveDailyBtn.title = 'Inscrire ce plan dans la note quotidienne du jour';
-			saveDailyBtn.addEventListener('click', async () => {
-				const path = await MorningBriefingService.saveBriefingToDailyNote(
-					this.app,
-					this.plugin,
-					cleanText,
-					result.data.dateStr
-				);
-				new Notice(`Briefing enregistré dans [[${path}]] !`);
-				saveDailyBtn.setText('📄 Ouvrir la Daily Note');
-				saveDailyBtn.addClass('is-saved');
-				saveDailyBtn.onclick = async () => {
-					await this.app.workspace.openLinkText(path, '', false);
-				};
-			});
-
-			// Bouton « Planifier » : ajouté une fois le texte rendu, pour ne viser que les tâches citées
-			const planTasksBtn = briefingActionBar.createEl('button', { cls: 'sbm-doc-action-btn' });
-			planTasksBtn.hide();
-
-			if (result.data.calendarEvents && result.data.calendarEvents.length > 0) {
-				const syncRdvBtn = briefingActionBar.createEl('button', {
-					cls: 'sbm-doc-action-btn',
-					text: '⏰ Importer les RDV dans ma Daily Note'
-				});
-				syncRdvBtn.title = 'Transformer les rendez-vous d\'agenda en tâches dans la note quotidienne pour pouvoir les cocher';
-				syncRdvBtn.addEventListener('click', async () => {
-					const syncRes = await CalendarTaskSyncService.syncCalendarEventsToDailyNote(
-						this.app,
-						this.plugin,
-						{ targetDate: result.data.dateStr }
-					);
-					if (!syncRes.success) {
-						new Notice(`[Second Brain] ${syncRes.error || 'Erreur importation agenda.'}`);
-						return;
-					}
-					if (syncRes.tasksCreated === 0) {
-						new Notice(`Tous les rendez-vous (${syncRes.eventsFound}) sont déjà présents dans votre note quotidienne.`);
-					} else {
-						new Notice(`📅 ${syncRes.tasksCreated} rendez-vous importé(s) en tâche(s) dans votre note quotidienne !`);
-					}
-					syncRdvBtn.setText('✅ RDV importés');
-					syncRdvBtn.addClass('is-saved');
+				wordEl.removeClass('sbm-msg-streaming');
+				wordBody.empty();
+				const cleaned = cleanText.replace(/`(\[\[[^`\]]+\]\])`/g, '$1').trim();
+				if (cleaned) {
+					await MarkdownRenderer.render(this.app, cleaned, wordBody, '', this);
+				} else {
+					wordEl.remove();
+				}
+				decisions.addNotes(proposals);
+				this.generatedBriefingText = planToMarkdown(plan, cleaned, data.dateStr, agenda);
+			} catch (err: unknown) {
+				wordEl.removeClass('sbm-msg-streaming');
+				wordBody.empty();
+				if (err instanceof DOMException && err.name === 'AbortError') {
+					wordEl.remove();
+					return;
+				}
+				// Le plan reste utilisable : seule la partie écrite par l'IA manque
+				const errorMsg = err instanceof Error ? err.message : String(err);
+				wordEl.addClass('is-error');
+				wordBody.createSpan({ text: `Le mot du jour n’a pas pu être écrit (${this.plugin.settings.llmProvider}) : ${errorMsg.slice(0, 140)} ` });
+				const retry = wordBody.createEl('button', { cls: 'sbm-decision-undo', text: 'Réessayer' });
+				retry.addEventListener('click', () => void this.triggerBriefingGeneration());
+				const keys = wordBody.createEl('button', { cls: 'sbm-decision-undo', text: 'Clés d’API' });
+				keys.addEventListener('click', () => {
+					new SecretsManagementModal(this.app, this.plugin, () => this.triggerBriefingGeneration(), this.plugin.settings.llmProvider).open();
 				});
 			}
-
-			// 2. Widget interactif des propositions d'actions avec boutons Approuver / Rejeter
-			if (proposals.length > 0) {
-				const executor = new ActionExecutor(this.app, this.plugin.settings);
-				ActionPreviewWidget.render(
-					textDisplayEl,
-					proposals,
-					executor,
-					this.app,
-					() => {
-						new Notice('Modifications du briefing appliquées avec succès !');
-					}
-				);
-			}
-
-			// 3. Rendu du corps Markdown
-			const cleanedText = cleanText.replace(/`(\[\[[^`\]]+\]\])`/g, '$1');
-			const textBodyContainer = textDisplayEl.createDiv({ cls: 'sbm-briefing-rendered-body' });
-			await MarkdownRenderer.render(this.app, cleanedText, textBodyContainer, '', this);
-
-			// 4. Remplacement des tâches markdown par des widgets interactifs in-place
-			const recommended = await this.upgradeTaskElementsInPlace(textBodyContainer, cleanedText, this.vaultTasks);
-
-			// 5. Planifier pour aujourd'hui les seules tâches recommandées qui ne le sont pas déjà
-			const toPlan = recommended.filter(t =>
-				!t.completed && !t.isPaused && t.status !== 'paused' && t.status !== 'cancelled' &&
-				(!t.dueDate || t.dueDate < result.data.dateStr) && t.scheduledDate !== result.data.dateStr
-			);
-			if (toPlan.length > 0) {
-				planTasksBtn.setText(`📅 Planifier les ${toPlan.length} tâche(s) recommandée(s) pour aujourd'hui`);
-				planTasksBtn.title = toPlan.map(t => `• ${t.title}`).join('\n');
-				planTasksBtn.show();
-				planTasksBtn.addEventListener('click', async () => {
-					const count = await MorningBriefingService.planTasksForToday(this.app, this.plugin, toPlan, result.data.dateStr);
-					new Notice(`${count} tâche(s) planifiée(s) pour aujourd'hui.`);
-					planTasksBtn.setText('✅ Tâches planifiées');
-					planTasksBtn.addClass('is-saved');
-					planTasksBtn.disabled = true;
-				});
-			} else {
-				planTasksBtn.remove();
-			}
-
 		} catch (err: unknown) {
 			thinkingBox.remove();
-			textDisplayEl.remove();
-
-			const errorMsg = err instanceof Error ? err.message : String(err);
-			const isAborted = err instanceof DOMException && err.name === 'AbortError';
-
-			if (isAborted) {
+			if (err instanceof DOMException && err.name === 'AbortError') {
 				this.contentElWrapper.createEl('p', { cls: 'sbm-empty-text', text: 'Génération interrompue.' });
 				return;
 			}
-
-			// Carte d'erreur stylisée
+			const errorMsg = err instanceof Error ? err.message : String(err);
 			const errorCard = this.contentElWrapper.createDiv({ cls: 'sbm-msg-bubble sbm-msg-error-bubble' });
 			const errorHeader = errorCard.createDiv({ cls: 'sbm-error-card-header' });
 			const titleLeft = errorHeader.createDiv({ cls: 'sbm-error-title-left' });
 			const warnIcon = titleLeft.createSpan({ cls: 'sbm-error-warn-icon' });
 			setIcon(warnIcon, 'alert-triangle');
-			titleLeft.createEl('span', { text: `Erreur IA (${this.plugin.settings.llmProvider.toUpperCase()})` });
-
-			const errorBody = errorCard.createDiv({ cls: 'sbm-error-message-box' });
-			errorBody.setText(errorMsg);
-
+			titleLeft.createEl('span', { text: 'Lecture du coffre impossible' });
+			errorCard.createDiv({ cls: 'sbm-error-message-box', text: errorMsg });
 			const actionsBar = errorCard.createDiv({ cls: 'sbm-error-actions-bar' });
-
 			const retryBtn = actionsBar.createEl('button', { cls: 'sbm-error-action-btn mod-cta', text: '🔄 Réessayer' });
-			retryBtn.addEventListener('click', async () => {
-				await this.triggerBriefingGeneration();
-			});
-
-			const secretsBtn = actionsBar.createEl('button', { cls: 'sbm-error-action-btn', text: '🔑 Gérer les clés d\'API' });
-			secretsBtn.addEventListener('click', () => {
-				new SecretsManagementModal(
-					this.app,
-					this.plugin,
-					() => this.triggerBriefingGeneration(),
-					this.plugin.settings.llmProvider
-				).open();
-			});
-
-			new Notice(`Erreur lors de la génération du briefing : ${errorMsg.slice(0, 80)}`);
+			retryBtn.addEventListener('click', () => void this.triggerBriefingGeneration());
+			new Notice(`Erreur lors de la préparation du briefing : ${errorMsg.slice(0, 80)}`);
 		} finally {
 			this.isGenerating = false;
 			this.currentAbortController = null;
@@ -656,6 +568,49 @@ export class BriefingView extends ItemView {
 				this.regenBtnEl.disabled = false;
 				this.regenBtnEl.removeClass('is-loading');
 			}
+		}
+	}
+
+	/** Copier, enregistrer dans la note du jour, importer les rendez-vous. */
+	private renderDocumentActions(bar: HTMLElement, data: BriefingVaultData): void {
+		const copyBtn = bar.createEl('button', { cls: 'sbm-doc-action-btn', text: '📋 Copier' });
+		copyBtn.title = 'Copier le briefing (mot du jour et plan) dans le presse-papier';
+		copyBtn.addEventListener('click', async () => {
+			try {
+				await navigator.clipboard.writeText(this.generatedBriefingText);
+				new Notice('Briefing copié dans le presse-papier !');
+			} catch {
+				new Notice('Impossible de copier automatiquement dans le presse-papier.');
+			}
+		});
+
+		const saveDailyBtn = bar.createEl('button', { cls: 'sbm-doc-action-btn', text: '📝 Enregistrer dans ma Daily Note' });
+		saveDailyBtn.title = 'Inscrire le mot du jour et le plan dans la note quotidienne';
+		saveDailyBtn.addEventListener('click', async () => {
+			const path = await MorningBriefingService.saveBriefingToDailyNote(this.app, this.plugin, this.generatedBriefingText, data.dateStr);
+			new Notice(`Briefing enregistré dans [[${path}]] !`);
+			saveDailyBtn.setText('📄 Ouvrir la Daily Note');
+			saveDailyBtn.addClass('is-saved');
+			saveDailyBtn.onclick = async () => {
+				await this.app.workspace.openLinkText(path, '', false);
+			};
+		});
+
+		if (data.calendarEvents && data.calendarEvents.length > 0) {
+			const syncRdvBtn = bar.createEl('button', { cls: 'sbm-doc-action-btn', text: '⏰ Importer les RDV dans ma Daily Note' });
+			syncRdvBtn.title = 'Transformer les rendez-vous d\'agenda en tâches dans la note quotidienne pour pouvoir les cocher';
+			syncRdvBtn.addEventListener('click', async () => {
+				const syncRes = await CalendarTaskSyncService.syncCalendarEventsToDailyNote(this.app, this.plugin, { targetDate: data.dateStr });
+				if (!syncRes.success) {
+					new Notice(`[Second Brain] ${syncRes.error || 'Erreur importation agenda.'}`);
+					return;
+				}
+				new Notice(syncRes.tasksCreated === 0
+					? `Tous les rendez-vous (${syncRes.eventsFound}) sont déjà présents dans votre note quotidienne.`
+					: `📅 ${syncRes.tasksCreated} rendez-vous importé(s) en tâche(s) dans votre note quotidienne !`);
+				syncRdvBtn.setText('✅ RDV importés');
+				syncRdvBtn.addClass('is-saved');
+			});
 		}
 	}
 
@@ -766,165 +721,5 @@ export class BriefingView extends ItemView {
 		// 3. Bascule instantanée vers la vue Chat et déclenchement automatique de l'IA
 		await this.plugin.openChatWithConversation(conversation, true);
 		new Notice('Transition vers l\'Assistant IA...');
-	}
-
-	private isTaskMatch(text: string, vaultTitle: string): boolean {
-		const clean = (str: string) =>
-			str
-				.toLowerCase()
-				.replace(/\[\[([^\]]+)\]\]/g, '$1')
-				.replace(/#[\p{L}\p{N}_/-]+/gu, '')
-				.replace(/📅[^\s]+|⚡[^\s]+|\(énergie\s*:[^)]+\)/gi, '')
-				.replace(/[^\p{L}\p{N}]+/gu, ' ')
-				.trim();
-
-		const cleanText = clean(text);
-		const cleanVault = clean(vaultTitle);
-
-		if (!cleanText || !cleanVault) return false;
-		return cleanText.includes(cleanVault);
-	}
-
-	private async upgradeTaskElementsInPlace(
-		textContentEl: HTMLElement,
-		content: string,
-		vaultTasks: ObsidianTask[]
-	): Promise<ObsidianTask[]> {
-		const usedTaskIds = new Set<string>();
-
-		// A. Blocs de code <pre> contenant des tâches Markdown
-		const preElements = Array.from(textContentEl.querySelectorAll('pre'));
-		preElements.forEach(pre => {
-			if (pre.closest('.sbm-inline-task-wrapper') || pre.closest('.sbm-chat-task-card') || pre.closest('.sbm-chat-tasks-container')) return;
-			const rawText = pre.textContent || '';
-			const lines = rawText.split('\n').map(l => l.trim()).filter(Boolean);
-
-			const taskLines: ObsidianTask[] = [];
-			lines.forEach(line => {
-				const matched = vaultTasks.find(vt => {
-					const taskId = `${vt.filePath}:${vt.lineNumber}`;
-					if (usedTaskIds.has(taskId)) return false;
-					return this.isTaskMatch(line, vt.title);
-				});
-
-				if (matched) {
-					usedTaskIds.add(`${matched.filePath}:${matched.lineNumber}`);
-					taskLines.push(matched);
-				} else if (/^\[[ xX/]\]|^[-*0-9.]+\s*\[[ xX/]\]/.test(line) || (line.includes('📅') && line.includes('#tm/'))) {
-					const cleanLine = TaskMutator.cleanTaskPrefix(line);
-					const parsed = TaskParser.parseLine(`- [ ] ${cleanLine}`, 'Coffre', 1, this.plugin.settings);
-					if (parsed) taskLines.push(parsed);
-				}
-			});
-
-			if (taskLines.length > 0) {
-				const tasksContainer = document.createElement('div');
-				tasksContainer.className = 'sbm-chat-tasks-container';
-				// Ordre et masquage selon les règles de priorité des réglages
-				prioritizeTasks(taskLines, this.plugin.settings.priorityRules).forEach(t => {
-					TaskCardWidget.render(tasksContainer, t, this.plugin, () => {});
-				});
-				pre.replaceWith(tasksContainer);
-			}
-		});
-
-		// B. Tableaux markdown <table> contenant des tâches
-		const tableElements = Array.from(textContentEl.querySelectorAll('table'));
-		tableElements.forEach(table => {
-			if (table.closest('.sbm-inline-task-wrapper') || table.closest('.sbm-chat-task-card') || table.closest('.sbm-chat-tasks-container')) return;
-			const rows = Array.from(table.querySelectorAll('tbody tr, tr')).filter(r => !r.closest('thead'));
-			if (rows.length === 0) return;
-
-			const rowTasks: ObsidianTask[] = [];
-			rows.forEach(row => {
-				const cells = Array.from(row.querySelectorAll('td, th'));
-				if (cells.length === 0) return;
-				const rowText = cells.map(c => c.textContent || '').join(' ');
-
-				const matched = vaultTasks.find(vt => {
-					const taskId = `${vt.filePath}:${vt.lineNumber}`;
-					if (usedTaskIds.has(taskId)) return false;
-					return this.isTaskMatch(rowText, vt.title);
-				});
-
-				if (matched) {
-					usedTaskIds.add(`${matched.filePath}:${matched.lineNumber}`);
-					rowTasks.push(matched);
-				}
-			});
-
-			if (rowTasks.length > 0) {
-				const tasksContainer = document.createElement('div');
-				tasksContainer.className = 'sbm-chat-tasks-container';
-				prioritizeTasks(rowTasks, this.plugin.settings.priorityRules).forEach(t => {
-					TaskCardWidget.render(tasksContainer, t, this.plugin, () => {});
-				});
-				table.replaceWith(tasksContainer);
-			}
-		});
-
-		// C. Éléments <li> et <p>
-		const candidateElements = Array.from(textContentEl.querySelectorAll('li, p'));
-
-		candidateElements.forEach(el => {
-			if (el.closest('.sbm-inline-task-wrapper') || el.closest('.sbm-chat-task-card') || el.closest('.sbm-chat-tasks-container')) return;
-
-			if (el.tagName.toLowerCase() === 'li' && el.querySelector('li') !== null) return;
-
-			const text = el.textContent || '';
-			if (!text.trim()) return;
-
-			if (el.tagName.toLowerCase() === 'p') {
-				const isTaskLike =
-					/^[-*0-9.]+\s*\[[ xX/]\]/.test(text.trim()) ||
-					text.includes('📅') ||
-					text.includes('⚡') ||
-					text.includes('#tm/') ||
-					text.includes('#energie/');
-				if (!isTaskLike) return;
-			}
-
-			const matched = vaultTasks.find(vt => {
-				const taskId = `${vt.filePath}:${vt.lineNumber}`;
-				if (usedTaskIds.has(taskId)) return false;
-				return this.isTaskMatch(text, vt.title);
-			});
-
-			if (matched) {
-				const taskId = `${matched.filePath}:${matched.lineNumber}`;
-				usedTaskIds.add(taskId);
-
-				const wrapper = document.createElement('div');
-				wrapper.className = 'sbm-inline-task-wrapper';
-				TaskCardWidget.render(wrapper, matched, this.plugin, () => {});
-				
-				if (el.parentElement && (el.parentElement.tagName.toLowerCase() === 'ul' || el.parentElement.tagName.toLowerCase() === 'ol')) {
-					el.parentElement.style.listStyle = 'none';
-					el.parentElement.style.paddingLeft = '0';
-				}
-				el.replaceWith(wrapper);
-			} else if (
-				/^\[[ xX/]\]/.test(text.trim()) ||
-				el.classList.contains('task-list-item') ||
-				el.querySelector('input[type="checkbox"]') !== null ||
-				(text.includes('📅') && (text.includes('⚡') || text.includes('#tm/')))
-			) {
-				const cleanLine = TaskMutator.cleanTaskPrefix(text);
-				const parsed = TaskParser.parseLine(`- [ ] ${cleanLine}`, 'Coffre', 1, this.plugin.settings);
-				if (parsed) {
-					const wrapper = document.createElement('div');
-					wrapper.className = 'sbm-inline-task-wrapper';
-					TaskCardWidget.render(wrapper, parsed, this.plugin, () => {});
-					
-					if (el.parentElement && (el.parentElement.tagName.toLowerCase() === 'ul' || el.parentElement.tagName.toLowerCase() === 'ol')) {
-						el.parentElement.style.listStyle = 'none';
-						el.parentElement.style.paddingLeft = '0';
-					}
-					el.replaceWith(wrapper);
-				}
-			}
-		});
-
-		return vaultTasks.filter(vt => usedTaskIds.has(`${vt.filePath}:${vt.lineNumber}`));
 	}
 }

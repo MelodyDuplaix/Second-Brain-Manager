@@ -3,6 +3,8 @@ import { ColorRule, PriorityRule } from './services/displayRules';
 import { TaskParser } from './parsers/taskParser';
 import { CustomMatrixTagMapping, MatrixFeature } from './adapters/matrixAdapter';
 import { TaskSyntaxConfig, DEFAULT_SYNTAX_CONFIG } from './models/syntaxConfig';
+import { BriefingPreferences, DEFAULT_BRIEFING_PREFERENCES, normalizeBriefingPreferences } from './models/briefingPreferences';
+import { BriefingMemory, normalizeBriefingMemory } from './models/briefingMemory';
 import { DashboardView, VIEW_TYPE_DASHBOARD } from './views/dashboardView';
 import { GamificationHistoryView, VIEW_TYPE_GAMIFICATION_HISTORY } from './views/gamificationHistoryView';
 import { ChatView, VIEW_TYPE_CHAT } from './views/chatView';
@@ -133,6 +135,8 @@ export interface SecondBrainSettings extends TaskSyntaxConfig, GoogleCalendarSet
 
 	// Instructions personnalisées pour les prompts du LLM
 	customPromptInstructions: string;
+	/** Profil, objectifs, rythme et forme souhaitée des briefings du matin et du soir. */
+	briefingPrefs: BriefingPreferences;
 	/** Dossier des conversations du chat sauvegardées en notes. */
 	chatFolder: string;
 
@@ -236,6 +240,7 @@ export const DEFAULT_SETTINGS: SecondBrainSettings = {
 	priorityProperties: '',
 
 	customPromptInstructions: '',
+	briefingPrefs: DEFAULT_BRIEFING_PREFERENCES,
 	chatFolder: 'Conversations IA',
 
 	sttEngine: 'whisper-local',
@@ -271,6 +276,7 @@ interface StoredData {
 	deletedPurchases?: Record<string, string>;
 	gamificationResetAt?: string;
 	walletBaseline?: WalletBaseline;
+	briefingMemory?: BriefingMemory;
 }
 
 const DEFAULT_STORED_DATA: StoredData = {
@@ -1447,6 +1453,7 @@ export default class SecondBrainPlugin extends Plugin {
 			const merged = new Set(this.settings.startupSidebarViews.map(t => t === VIEW_TYPE_CALENDAR ? VIEW_TYPE_TASK_CALENDAR : t));
 			this.settings.startupSidebarViews = [...merged];
 		}
+		this.settings.briefingPrefs = normalizeBriefingPreferences(this.settings.briefingPrefs);
 		if (this.settings.autoOpenDailyNoteOnBriefing === undefined) {
 			this.settings.autoOpenDailyNoteOnBriefing = true;
 		}
@@ -1476,7 +1483,8 @@ export default class SecondBrainPlugin extends Plugin {
 			deletedCompletions: raw.deletedCompletions || {},
 			deletedPurchases: raw.deletedPurchases || {},
 			gamificationResetAt: raw.gamificationResetAt,
-			walletBaseline: raw.walletBaseline
+			walletBaseline: raw.walletBaseline,
+			briefingMemory: raw.briefingMemory ? normalizeBriefingMemory(raw.briefingMemory) : undefined
 		};
 
 		GamificationService.ensureDataStructures(this.pluginData);
@@ -1509,7 +1517,8 @@ export default class SecondBrainPlugin extends Plugin {
 			deletedCompletions: this.pluginData.deletedCompletions || {},
 			deletedPurchases: this.pluginData.deletedPurchases || {},
 			gamificationResetAt: this.pluginData.gamificationResetAt,
-			walletBaseline: this.pluginData.walletBaseline
+			walletBaseline: this.pluginData.walletBaseline,
+			briefingMemory: this.pluginData.briefingMemory
 		};
 	}
 
@@ -1532,6 +1541,7 @@ export default class SecondBrainPlugin extends Plugin {
 		this.pluginData.deletedPurchases = data.deletedPurchases || {};
 		this.pluginData.gamificationResetAt = data.gamificationResetAt;
 		this.pluginData.walletBaseline = data.walletBaseline;
+		this.pluginData.briefingMemory = data.briefingMemory;
 		GamificationService.ensureDataStructures(this.pluginData);
 	}
 
