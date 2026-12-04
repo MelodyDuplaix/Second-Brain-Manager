@@ -1,4 +1,4 @@
-import { ItemView, WorkspaceLeaf, Notice, MarkdownRenderer, MarkdownView, normalizePath, TFile, TFolder, setIcon } from 'obsidian';
+import { ItemView, WorkspaceLeaf, Notice, MarkdownRenderer, MarkdownView, Menu, normalizePath, TFile, TFolder, setIcon } from 'obsidian';
 import { ChatMessage, LLMConfig } from '../models/llm';
 import { AgentOrchestrator } from '../services/agentOrchestrator';
 import { ActionExecutor } from '../services/actionExecutor';
@@ -14,6 +14,9 @@ import { SecretsManagementModal } from '../modals/secretsManagementModal';
 import { AudioRecorderService } from '../services/audioRecorderService';
 import { SpeechToTextService } from '../services/speechToTextService';
 import SecondBrainPlugin from '../main';
+import type { ConfiguredPrompt } from '../models/prompt';
+import { PromptSession } from '../services/prompts/promptRunner';
+import { INCLUDE_COMMANDS, SlashItem, SlashSuggest, matchSlashCommand } from './chatSlashCommands';
 
 export const VIEW_TYPE_CHAT = 'sbm-chat-view';
 
@@ -43,6 +46,9 @@ export class ChatView extends ItemView {
 	private editingMessageIndex: number | null = null;
 	private lastActiveFile: TFile | null = null;
 	private voiceStatusPillEl: HTMLElement | null = null;
+	private slashSuggest: SlashSuggest | null = null;
+	/** Exécutions d'actions IA lancées par « / », pour appliquer leur résultat à la note. */
+	private promptSessions = new WeakMap<ChatMessage, PromptSession>();
 
 	constructor(leaf: WorkspaceLeaf, plugin: SecondBrainPlugin) {
 		super(leaf);
@@ -212,7 +218,18 @@ export class ChatView extends ItemView {
 			placeholder: 'Votre assistant IA pour Obsidian • @ pour ajouter du contexte • / pour les commandes'
 		});
 
-		this.textareaEl.addEventListener('input', () => this.adjustTextareaHeight());
+		this.textareaEl.addEventListener('input', () => {
+			this.adjustTextareaHeight();
+			this.slashSuggest?.update();
+		});
+		const textarea = this.textareaEl;
+		this.slashSuggest = new SlashSuggest(inputCard, textarea, () => this.slashItems(), item => {
+			textarea.value = `/${item.name} `;
+			textarea.focus();
+			textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+			this.adjustTextareaHeight();
+		});
+		textarea.addEventListener('blur', () => window.setTimeout(() => this.slashSuggest?.close(), 150));
 
 		// 3. Barre d'outils inférieure intégrée DANS le cadre
 		const inputBottomBar = inputCard.createEl('div', { cls: 'sbm-input-bottom-bar' });
@@ -255,9 +272,10 @@ export class ChatView extends ItemView {
 		this.sendBtnEl.addEventListener('click', () => this.handleSendMessage());
 
 		this.textareaEl.addEventListener('keydown', (e: KeyboardEvent) => {
+			if (this.slashSuggest?.handleKey(e)) return;
 			if (e.key === 'Enter' && !e.shiftKey) {
 				const val = this.textareaEl?.value?.trim() || '';
-				if (val === '/include' || val === '/inclure') {
+				if (INCLUDE_COMMANDS.some(c => val === `/${c}`)) {
 					e.preventDefault();
 					if (this.textareaEl) {
 						this.textareaEl.value = '';
@@ -576,7 +594,10 @@ export class ChatView extends ItemView {
 			MarkdownRenderer.render(this.app, cleanedContent, textContentEl, '', this);
 
 			// Intégration in-place des widgets de tâches au cœur du message
-			if (msg.role === 'assistant') {
+			const promptSession = this.promptSessions.get(msg);
+			if (promptSession) {
+				this.renderApplyBar(bubbleEl, msg, promptSession);
+			} else if (msg.role === 'assistant') {
 				this.upgradeTaskElementsInPlace(textContentEl, msg.content, msg.tasks);
 
 				if (msg.proposals && msg.proposals.length > 0) {
@@ -641,6 +662,12 @@ export class ChatView extends ItemView {
 			setIcon(retryBtn, 'rotate-cw');
 			retryBtn.title = 'Réessayer / Régénérer la réponse';
 			retryBtn.addEventListener('click', async () => {
+				const session = this.promptSessions.get(msg);
+				if (session) {
+					this.messages.splice(msgIndex);
+					await this.generatePromptResult(session);
+					return;
+				}
 				this.messages.splice(msgIndex); // Retire cette réponse et les suivantes
 				this.renderFullMessages(true);
 				await this.triggerAssistantGeneration();
@@ -905,6 +932,15 @@ export class ChatView extends ItemView {
 		const text = this.textareaEl.value.trim();
 		if (!text) return;
 
+		const slash = matchSlashCommand(text, this.enabledPrompts());
+		if (slash) {
+			this.textareaEl.value = '';
+			this.adjustTextareaHeight();
+			this.slashSuggest?.close();
+			await this.runSlashPrompt(slash.prompt, slash.rest, text);
+			return;
+		}
+
 		// 1. Ajouter le message utilisateur
 		this.messages.push({ role: 'user', content: text, timestamp: new Date().toISOString() });
 		this.renderFullMessages(true);
@@ -912,6 +948,116 @@ export class ChatView extends ItemView {
 		this.textareaEl.value = '';
 		this.adjustTextareaHeight();
 		await this.triggerAssistantGeneration();
+	}
+
+	private enabledPrompts(): ConfiguredPrompt[] {
+		return this.plugin.getPrompts().filter(p => p.enabled);
+	}
+
+	private slashItems(): SlashItem[] {
+		const prompts: SlashItem[] = this.enabledPrompts().map(p => ({
+			name: p.name,
+			icon: p.icon || 'sparkles',
+			detail: p.description?.trim() || 'Action IA',
+			prompt: p
+		}));
+		return [...prompts, { name: 'inclure', icon: 'folder-open', detail: 'Inclure temporairement un dossier exclu' }];
+	}
+
+	/** Vue Markdown de la note de travail : la dernière note active, sinon la plus récente. */
+	private workingNoteView(): MarkdownView | null {
+		const file = this.lastActiveFile;
+		let found: MarkdownView | null = null;
+		if (file) {
+			this.app.workspace.iterateAllLeaves(leaf => {
+				if (!found && leaf.view instanceof MarkdownView && leaf.view.file?.path === file.path) found = leaf.view;
+			});
+		}
+		if (found) return found;
+		const recent = this.app.workspace.getMostRecentLeaf();
+		if (recent?.view instanceof MarkdownView) return recent.view;
+		const leaf = this.app.workspace.getLeavesOfType('markdown')[0];
+		return leaf?.view instanceof MarkdownView ? leaf.view : null;
+	}
+
+	/**
+	 * `/Nom texte` : l'action traite le texte tapé. `/Nom` seul : elle traite la note de travail
+	 * (sélection, paragraphe… selon sa cible). Le résultat arrive dans la conversation, avec un
+	 * bouton pour l'appliquer à la note.
+	 */
+	private async runSlashPrompt(prompt: ConfiguredPrompt, rest: string, typed: string): Promise<void> {
+		let session: PromptSession | null;
+		if (rest) {
+			const file = this.lastActiveFile ?? this.workingNoteView()?.file ?? null;
+			session = await PromptSession.createDetached(this.plugin, prompt, rest, file);
+		} else {
+			const view = this.workingNoteView();
+			if (!view) {
+				new Notice(`Ouvrez une note, ou tapez le texte à traiter après /${prompt.name}.`);
+				return;
+			}
+			session = await PromptSession.create(this.plugin, prompt, view.editor, view);
+		}
+		if (!session) return;
+		session.destinationOptions = { inChat: true };
+
+		const target = session.targetInfo();
+		const where = rest ? '' : ` _(${target.label.toLowerCase()}${session.noteName ? ` de ${session.noteName}` : ''})_`;
+		this.messages.push({ role: 'user', content: rest ? typed : `${typed}${where}`, timestamp: new Date().toISOString() });
+		this.renderFullMessages(true);
+		await this.generatePromptResult(session);
+	}
+
+	/** Génère le résultat d'une action IA et l'ajoute à la conversation. */
+	private async generatePromptResult(session: PromptSession): Promise<void> {
+		this.renderFullMessages(true);
+		if (!this.messagesContainerEl) return;
+		const pending = this.messagesContainerEl.createDiv({ cls: 'sbm-chat-msg assistant' });
+		const box = pending.createDiv({ cls: 'sbm-msg-bubble sbm-msg-streaming' }).createDiv({ cls: 'sbm-thinking-box' });
+		const spinner = box.createDiv({ cls: 'sbm-thinking-spinner' });
+		for (let i = 0; i < 3; i++) spinner.createSpan({ cls: 'sbm-dot' });
+		box.createSpan({ cls: 'sbm-thinking-label', text: `${session.title}…` });
+		this.scrollToBottom();
+
+		let msg: ChatMessage;
+		try {
+			const result = await session.generate();
+			msg = { role: 'assistant', content: result, timestamp: new Date().toISOString() };
+			this.promptSessions.set(msg, session);
+		} catch (err) {
+			msg = { role: 'assistant', content: `⚠️ ${session.title} : ${err instanceof Error ? err.message : String(err)}`, timestamp: new Date().toISOString() };
+		}
+		pending.remove();
+		this.messages.push(msg);
+		this.renderFullMessages();
+	}
+
+	/** Bouton « appliquer » sous un résultat d'action IA : destination prévue + menu ▾. */
+	private renderApplyBar(bubbleEl: HTMLElement, msg: ChatMessage, session: PromptSession): void {
+		const bar = bubbleEl.createDiv({ cls: 'sbm-chat-apply-bar' });
+		const split = bar.createDiv({ cls: 'sbm-note-action-split' });
+		const primary = session.primary();
+		const main = split.createEl('button', { cls: 'sbm-note-action-btn primary sbm-note-action-split-main' });
+		setIcon(main.createSpan({ cls: 'sbm-note-action-btn-icon' }), primary.icon);
+		main.createSpan({ text: primary.label });
+		const more = split.createEl('button', { cls: 'sbm-note-action-btn primary sbm-note-action-split-more', attr: { 'aria-label': 'Autres destinations' } });
+		setIcon(more, 'chevron-down');
+
+		const apply = async (spec: typeof primary.spec) => {
+			const ok = await session.apply(spec, msg.content);
+			if (ok) {
+				main.addClass('is-applied');
+				window.setTimeout(() => main.removeClass('is-applied'), 1500);
+			}
+		};
+		main.addEventListener('click', () => void apply(primary.spec));
+		more.addEventListener('click', (evt) => {
+			const menu = new Menu();
+			for (const choice of session.destinations()) {
+				menu.addItem(item => item.setTitle(choice.label).setIcon(choice.icon).onClick(() => void apply(choice.spec)));
+			}
+			menu.showAtMouseEvent(evt);
+		});
 	}
 
 	private async triggerAssistantGeneration(): Promise<void> {

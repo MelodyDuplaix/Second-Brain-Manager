@@ -11084,3 +11084,65 @@ body:is(.sbm-density-compact, .sbm-density-dense) .sbm-tcal {
 .sbm-grid-hours-sep {
 	color: var(--text-muted);
 }
+
+/* ── Chat : commandes « / » et application d'un résultat d'action IA ── */
+.sbm-slash-suggest {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: calc(100% + 6px);
+	max-height: 260px;
+	overflow-y: auto;
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m, 8px);
+	box-shadow: var(--shadow-s);
+	padding: 4px;
+	z-index: 20;
+}
+.sbm-slash-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 8px;
+	border-radius: var(--radius-s, 4px);
+	cursor: pointer;
+}
+.sbm-slash-item.is-selected {
+	background: var(--background-modifier-hover);
+}
+.sbm-slash-icon {
+	display: flex;
+	color: var(--text-muted);
+	flex-shrink: 0;
+}
+.sbm-slash-icon svg {
+	width: 16px;
+	height: 16px;
+}
+.sbm-slash-text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+.sbm-slash-name {
+	font-size: var(--font-ui-small);
+	font-weight: 500;
+}
+.sbm-slash-detail {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.is-mobile .sbm-slash-item {
+	padding: 10px 8px;
+}
+.sbm-chat-apply-bar {
+	display: flex;
+	margin-top: 8px;
+}
+.sbm-chat-apply-bar .sbm-note-action-split-main.is-applied {
+	opacity: 0.7;
+}

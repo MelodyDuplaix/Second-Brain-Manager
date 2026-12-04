@@ -83,6 +83,7 @@
   - Rendu Markdown soigné et compact.
   - Prompt de correction qui corrige le texte sans jamais le surligner ni le mettre en forme.
   - Pas de défilement forcé quand on relit plus haut : le suivi reprend en bas, avec un bouton « revenir en bas ».
+  - **Actions IA avec « / »** : `/Nom texte` traite le texte tapé, `/Nom` seul traite la note active ; le résultat arrive dans la conversation avec un bouton pour l'appliquer à la note.
 
 - **Interface** :
   - Densité réglable (Confortable, Compacte, Très compacte) appliquée à toutes les vues du plugin.
