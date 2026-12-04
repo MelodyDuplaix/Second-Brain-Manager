@@ -19,6 +19,7 @@ import { PromptSession } from '../services/prompts/promptRunner';
 import { INCLUDE_COMMANDS, SlashItem, SlashSuggest, matchSlashCommand } from './chatSlashCommands';
 import { conversationFileName, conversationTitle, parseConversation, replaceConversationBody, savableMessages, serializeConversation } from '../services/chatTranscript';
 import { ConversationPickerModal } from '../modals/conversationPickerModal';
+import { TaskMatchMode, isTaskMatch } from './chatTaskMatch';
 
 export const VIEW_TYPE_CHAT = 'sbm-chat-view';
 
@@ -715,54 +716,14 @@ export class ChatView extends ItemView {
 		return bubbleEl;
 	}
 
-	private isTaskMatch(text: string, vaultTitle: string): boolean {
-		const stopWords = new Set([
-			'le', 'la', 'les', 'de', 'du', 'des', 'un', 'une', 'a', 'à', 'pour', 'dans', 'en', 'par',
-			'sur', 'et', 'ou', 'ce', 'cette', 'ces', 'mon', 'ma', 'mes', 'ton', 'ta', 'tes', 'son',
-			'sa', 'ses', 'the', 'of', 'in', 'to', 'for', 'with', 'on', 'at', 'from', 'by', 'about'
-		]);
-
-		const clean = (str: string) =>
-			str
-				.toLowerCase()
-				.replace(/\[\[([^\]]+)\]\]/g, '$1')
-				.replace(/#[\p{L}\p{N}_/-]+/gu, '')
-				.replace(/📅[^\s]+|⚡[^\s]+|\(énergie\s*:[^)]+\)/gi, '')
-				.replace(/[^\p{L}\p{N}]+/gu, ' ')
-				.trim();
-
-		const cleanText = clean(text);
-		const cleanVault = clean(vaultTitle);
-
-		if (!cleanText || !cleanVault) return false;
-
-		const getWords = (s: string) =>
-			s.split(/\s+/).filter(w => w.length >= 2 && !stopWords.has(w));
-
-		const wordsA = getWords(cleanText);
-		const wordsB = getWords(cleanVault);
-
-		if (wordsA.length === 0 || wordsB.length === 0) return false;
-
-		// Si le texte est un long paragraphe explicatif (> 25 mots), ce n'est pas une simple tâche
-		if (wordsA.length > 25 && wordsA.length > wordsB.length * 3) return false;
-
-		// 1. Inclusion directe
-		if (cleanText.includes(cleanVault) || cleanVault.includes(cleanText)) return true;
-
-		// 2. Mots-clés en commun
-		const common = wordsA.filter(w => wordsB.includes(w));
-		const matchRatio = common.length / wordsB.length;
-
-		return matchRatio >= 0.6 || (common.length >= 2 && wordsB.length <= 3 && matchRatio >= 0.5);
-	}
-
 	private async upgradeTaskElementsInPlace(
 		textContentEl: HTMLElement,
 		content: string,
 		attachedTasks?: ObsidianTask[]
 	): Promise<void> {
-		// 1. Récupère les tâches du coffre
+		// 1. Récupère les tâches du coffre. Rapprochement tolérant pour les tâches renvoyées par
+		// l'assistant, strict quand on compare à tout le coffre.
+		const matchMode: TaskMatchMode = attachedTasks && attachedTasks.length > 0 ? 'attached' : 'vault';
 		let vaultTasks: ObsidianTask[] = attachedTasks && attachedTasks.length > 0 ? attachedTasks : [];
 		if (vaultTasks.length === 0) {
 			try {
@@ -789,7 +750,7 @@ export class ChatView extends ItemView {
 				const matched = vaultTasks.find(vt => {
 					const taskId = `${vt.filePath}:${vt.lineNumber}`;
 					if (usedTaskIds.has(taskId)) return false;
-					return this.isTaskMatch(line, vt.title);
+					return isTaskMatch(line, vt.title, matchMode);
 				});
 
 				if (matched) {
@@ -831,7 +792,7 @@ export class ChatView extends ItemView {
 				const matched = vaultTasks.find(vt => {
 					const taskId = `${vt.filePath}:${vt.lineNumber}`;
 					if (usedTaskIds.has(taskId)) return false;
-					return this.isTaskMatch(rowText, vt.title);
+					return isTaskMatch(rowText, vt.title, matchMode);
 				});
 
 				if (matched) {
@@ -881,7 +842,7 @@ export class ChatView extends ItemView {
 			const matched = vaultTasks.find(vt => {
 				const taskId = `${vt.filePath}:${vt.lineNumber}`;
 				if (usedTaskIds.has(taskId)) return false;
-				return this.isTaskMatch(text, vt.title);
+				return isTaskMatch(text, vt.title, matchMode);
 			});
 
 			if (matched) {
