@@ -6712,18 +6712,6 @@ textarea.sbm-prompt-input-field {
 	cursor: pointer;
 }
 
-.sbm-prompt-file-info,
-.sbm-prompt-file-desc {
-	font-size: 0.85em;
-	color: var(--text-muted);
-	margin-bottom: 6px;
-}
-
-.sbm-badge-file {
-	background-color: rgba(var(--color-purple-rgb, 168, 130, 255), 0.15);
-	color: var(--color-purple);
-}
-
 .sbm-badge-pipeline {
 	background-color: var(--background-secondary-alt);
 	color: var(--text-muted);

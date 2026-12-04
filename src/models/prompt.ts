@@ -102,8 +102,6 @@ export interface ConfiguredPrompt {
 	applyMode?: ApplyMode;
 	when?: PromptConditions;
 	postProcess?: PostProcess;
-	/** Prompt lu depuis une note du coffre (jamais enregistré dans les réglages). */
-	sourcePath?: string;
 }
 
 /** Réglages de pipeline par défaut des actions intégrées. */
