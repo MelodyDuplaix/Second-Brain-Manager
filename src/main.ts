@@ -119,6 +119,8 @@ export interface SecondBrainSettings extends TaskSyntaxConfig, GoogleCalendarSet
 
 	// Instructions personnalisées pour les prompts du LLM
 	customPromptInstructions: string;
+	/** Dossier des conversations du chat sauvegardées en notes. */
+	chatFolder: string;
 
 	// Paramètres de Reconnaissance Vocale (Voice-to-Text / STT)
 	sttEngine: 'whisper-local' | 'web-speech';
@@ -220,6 +222,7 @@ export const DEFAULT_SETTINGS: SecondBrainSettings = {
 	priorityProperties: '',
 
 	customPromptInstructions: '',
+	chatFolder: 'Conversations IA',
 
 	sttEngine: 'whisper-local',
 	sttModel: 'whisper-base',

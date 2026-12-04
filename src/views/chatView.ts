@@ -17,6 +17,8 @@ import SecondBrainPlugin from '../main';
 import type { ConfiguredPrompt } from '../models/prompt';
 import { PromptSession } from '../services/prompts/promptRunner';
 import { INCLUDE_COMMANDS, SlashItem, SlashSuggest, matchSlashCommand } from './chatSlashCommands';
+import { conversationFileName, conversationTitle, parseConversation, replaceConversationBody, savableMessages, serializeConversation } from '../services/chatTranscript';
+import { ConversationPickerModal } from '../modals/conversationPickerModal';
 
 export const VIEW_TYPE_CHAT = 'sbm-chat-view';
 
@@ -49,6 +51,8 @@ export class ChatView extends ItemView {
 	private slashSuggest: SlashSuggest | null = null;
 	/** Exécutions d'actions IA lancées par « / », pour appliquer leur résultat à la note. */
 	private promptSessions = new WeakMap<ChatMessage, PromptSession>();
+	/** Note où la conversation actuelle est sauvegardée (mise à jour aux sauvegardes suivantes). */
+	private savedFile: TFile | null = null;
 
 	constructor(leaf: WorkspaceLeaf, plugin: SecondBrainPlugin) {
 		super(leaf);
@@ -109,6 +113,8 @@ export class ChatView extends ItemView {
 	 */
 	public async setConversation(messages: ChatMessage[], autoTrigger = false): Promise<void> {
 		this.cancelCurrentGeneration();
+		this.savedFile = null;
+		this.editingMessageIndex = null;
 		this.messages = [...messages];
 		this.renderFullMessages(true);
 		if (autoTrigger) {
@@ -136,11 +142,24 @@ export class ChatView extends ItemView {
 		const titleLeft = titleRow.createEl('div', { cls: 'sbm-chat-title-left' });
 		titleLeft.createEl('h2', { text: 'Assistant IA' });
 
-		const clearBtn = titleRow.createEl('button', { cls: 'sbm-chat-clear-btn' });
+		const headerActions = titleRow.createDiv({ cls: 'sbm-chat-header-actions' });
+		const saveBtn = headerActions.createEl('button', { cls: 'sbm-chat-clear-btn', attr: { 'aria-label': 'Sauvegarder la conversation dans une note' } });
+		setIcon(saveBtn, 'save');
+		saveBtn.title = 'Sauvegarder la conversation dans une note';
+		saveBtn.addEventListener('click', () => void this.saveConversation());
+		const historyBtn = headerActions.createEl('button', { cls: 'sbm-chat-clear-btn', attr: { 'aria-label': 'Charger une conversation sauvegardée' } });
+		setIcon(historyBtn, 'history');
+		historyBtn.title = 'Charger une conversation sauvegardée';
+		historyBtn.addEventListener('click', () => {
+			new ConversationPickerModal(this.app, this.plugin.settings.chatFolder, file => void this.loadConversation(file)).open();
+		});
+
+		const clearBtn = headerActions.createEl('button', { cls: 'sbm-chat-clear-btn', attr: { 'aria-label': 'Effacer la conversation' } });
 		setIcon(clearBtn, 'trash-2');
 		clearBtn.title = 'Effacer la conversation';
 		clearBtn.addEventListener('click', () => {
 			this.cancelCurrentGeneration();
+			this.savedFile = null;
 			this.messages = [
 				{
 					role: 'assistant',
@@ -948,6 +967,69 @@ export class ChatView extends ItemView {
 		this.textareaEl.value = '';
 		this.adjustTextareaHeight();
 		await this.triggerAssistantGeneration();
+	}
+
+	/**
+	 * Sauvegarde la conversation en note Markdown. La première fois une note est créée dans le
+	 * dossier des conversations ; ensuite la même note est mise à jour (ses propriétés sont gardées).
+	 */
+	private async saveConversation(): Promise<void> {
+		const messages = savableMessages(this.messages);
+		if (!messages.length) {
+			new Notice('Rien à sauvegarder : posez d’abord une question.');
+			return;
+		}
+		if (this.isGenerating) {
+			new Notice('Attendez la fin de la réponse pour sauvegarder.');
+			return;
+		}
+		const vault = this.app.vault;
+		const now = new Date();
+		const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+		try {
+			let file = this.savedFile && vault.getAbstractFileByPath(this.savedFile.path) === this.savedFile ? this.savedFile : null;
+			const updated = !!file;
+			if (file) {
+				await vault.process(file, content => replaceConversationBody(content, this.messages));
+				await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+					fm.messages = messages.length;
+					fm.modifie = stamp;
+				});
+			} else {
+				const folder = normalizePath(this.plugin.settings.chatFolder?.trim() || 'Conversations IA');
+				if (!vault.getAbstractFileByPath(folder)) await vault.createFolder(folder);
+				const base = conversationFileName(this.messages, now);
+				let path = normalizePath(`${folder}/${base}.md`);
+				for (let i = 2; vault.getAbstractFileByPath(path); i++) path = normalizePath(`${folder}/${base} ${i}.md`);
+				file = await vault.create(path, serializeConversation(this.messages, {
+					title: conversationTitle(this.messages),
+					created: stamp,
+					model: this.plugin.settings.llmModel || undefined
+				}));
+			}
+			this.savedFile = file;
+			const saved = file;
+			const frag = createFragment(f => {
+				f.appendText(`${updated ? '💾 Conversation mise à jour' : '💾 Conversation sauvegardée'} : ${saved.basename} `);
+				const open = f.createEl('button', { text: 'Ouvrir' });
+				open.addEventListener('click', () => void this.app.workspace.getLeaf('tab').openFile(saved));
+			});
+			new Notice(frag, 6000);
+		} catch (err) {
+			new Notice(`⚠️ Sauvegarde impossible : ${err instanceof Error ? err.message : String(err)}`);
+		}
+	}
+
+	/** Recharge une conversation sauvegardée (les retouches faites dans la note sont reprises). */
+	private async loadConversation(file: TFile): Promise<void> {
+		const messages = parseConversation(await this.app.vault.read(file));
+		if (!messages) {
+			new Notice(`« ${file.basename} » ne contient pas de conversation du chat.`);
+			return;
+		}
+		await this.setConversation(messages);
+		this.savedFile = file;
+		new Notice(`Conversation chargée : ${file.basename}`);
 	}
 
 	private enabledPrompts(): ConfiguredPrompt[] {

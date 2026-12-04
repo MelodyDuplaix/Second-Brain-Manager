@@ -11146,3 +11146,14 @@ body:is(.sbm-density-compact, .sbm-density-dense) .sbm-tcal {
 .sbm-chat-apply-bar .sbm-note-action-split-main.is-applied {
 	opacity: 0.7;
 }
+
+/* Chat : sauvegarde et chargement des conversations */
+.sbm-chat-header-actions {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+.sbm-chat-header-actions .sbm-chat-clear-btn {
+	display: inline-flex;
+	align-items: center;
+}

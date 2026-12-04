@@ -1113,6 +1113,22 @@ export class MainPage extends BaseSettingsPage {
 			setting.settingEl.addClass('sbm-setting-stacked');
 		});
 
+		aiGroup.addSetting((setting: Setting) => {
+			setting
+				.setName('Dossier des conversations sauvegardées')
+				.setDesc('Le bouton « Sauvegarder » du chat y enregistre la conversation en note Markdown ; le bouton « Conversations » les recharge.')
+				.addText((text) => {
+					text
+						.setPlaceholder('Conversations IA')
+						.setValue(this.plugin.settings.chatFolder ?? '')
+						.onChange(async (value) => {
+							this.plugin.settings.chatFolder = normalizePath(value.trim() || 'Conversations IA');
+							await this.plugin.saveSettings();
+						});
+					new FolderSuggest(this.plugin.app, text.inputEl);
+				});
+		});
+
 		// 1.9 Configuration des Prompts & Actions IA (Sous-page)
 		aiGroup.addPageLink({
 			pageType: 'prompts-page',
