@@ -296,7 +296,9 @@ export function propertyKeys(app: App, file: TFile | null): string[] {
 /** Notification de résultat, avec « Annuler » et une éventuelle action secondaire. */
 export function showOutcome(outcome: ApplyOutcome, fallbackText?: string): void {
 	if (!outcome.ok) {
-		if (fallbackText) void navigator.clipboard?.writeText(fallbackText).catch(() => undefined);
+		// Le texte n'est pas perdu : il part dans le presse-papier, quand il y en a un
+		const clipboard = (globalThis as { navigator?: Navigator }).navigator?.clipboard;
+		if (fallbackText && clipboard) void clipboard.writeText(fallbackText).catch(() => undefined);
 		new Notice(`⚠️ ${outcome.message}`, 7000);
 		return;
 	}
