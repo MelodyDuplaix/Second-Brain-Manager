@@ -43,6 +43,20 @@ import {
 import type { CalendarFilterPreset } from './services/calendarFilters';
 import { DelegationFeature, DelegationSettings, DEFAULT_DELEGATION_SETTINGS } from './models/delegation';
 
+/** Clé globale de l'instance active (voir `retirePreviousInstance`). */
+const LIVE_INSTANCE_KEY = '__secondBrainManagerInstance';
+
+/** Types de vue enregistrés par le plugin. */
+const OWN_VIEW_TYPES = [
+	VIEW_TYPE_DASHBOARD,
+	VIEW_TYPE_GAMIFICATION_HISTORY,
+	VIEW_TYPE_CHAT,
+	VIEW_TYPE_BRIEFING,
+	VIEW_TYPE_EVENING_REVIEW,
+	VIEW_TYPE_CALENDAR,
+	VIEW_TYPE_TASK_CALENDAR
+];
+
 export interface SecondBrainSettings extends TaskSyntaxConfig, GoogleCalendarSettings, TaskExclusionSettings, DailyEntriesSettings, FeatureSettings, DelegationSettings {
 	energyLevel: number;
 	defaultCoinsPerTask: number;
@@ -394,12 +408,15 @@ export default class SecondBrainPlugin extends Plugin {
 	}
 
 	async onload() {
+		this.retirePreviousInstance();
 		await this.loadPluginData();
+		if (this.isSuperseded()) return;
 		MatrixFeature.setEnabled(this.settings.matrixEnabled !== false);
 		this.applyDelegationSettings();
 		this.touchActiveSession();
 		this.registerCustomPromptCommands();
 		await this.syncTasksPluginStatuses();
+		if (this.isSuperseded()) return;
 		this.applyUiDensity();
 		this.register(() => document.body.removeClass('sbm-density-compact', 'sbm-density-dense'));
 		this.applyCalendarColors();
@@ -408,7 +425,11 @@ export default class SecondBrainPlugin extends Plugin {
 			document.body.removeClass('sbm-tasks-by-priority');
 		});
 
+		// Panneaux encore tenus par une instance précédente : reconstruits avec celle-ci
+		this.app.workspace.onLayoutReady(() => void this.rebuildForeignViews());
+
 		// Enregistrement des vues
+		this.releaseLeftoverViewTypes();
 		this.registerView(
 			VIEW_TYPE_DASHBOARD,
 			(leaf) => new DashboardView(leaf, this)
@@ -979,6 +1000,58 @@ export default class SecondBrainPlugin extends Plugin {
 		this.app.workspace.getLeavesOfType(VIEW_TYPE_TASK_CALENDAR).forEach(leaf => {
 			if (leaf.view instanceof TaskCalendarView) leaf.view.recolor();
 		});
+	}
+
+	/**
+	 * Deux rechargements simultanés (ex. developer-toolbox et un rechargement manuel) peuvent
+	 * laisser l'instance précédente active : ses vues restent enregistrées (la nouvelle échoue
+	 * alors avec « existing view type ») et ses menus agissent avec ses anciens réglages.
+	 * On la décharge avant de s'installer.
+	 */
+	private retirePreviousInstance(): void {
+		const registry = globalThis as unknown as Record<string, SecondBrainPlugin | undefined>;
+		const previous = registry[LIVE_INSTANCE_KEY];
+		if (previous && previous !== this) {
+			try {
+				previous.unload();
+			} catch (err) {
+				console.warn('[Second Brain Manager] Ancienne instance non déchargée :', err);
+			}
+		}
+		registry[LIVE_INSTANCE_KEY] = this;
+		this.register(() => {
+			if (registry[LIVE_INSTANCE_KEY] === this) delete registry[LIVE_INSTANCE_KEY];
+		});
+	}
+
+	/**
+	 * Une autre instance a démarré pendant un `await` de ce chargement (rechargements
+	 * simultanés) : celle-ci a été déchargée et ne doit plus rien enregistrer.
+	 */
+	private isSuperseded(): boolean {
+		return (globalThis as unknown as Record<string, unknown>)[LIVE_INSTANCE_KEY] !== this;
+	}
+
+	/** Types de vue encore tenus par une instance qui n'a pas été déchargée (anciennes versions). */
+	private releaseLeftoverViewTypes(): void {
+		const views = (this.app as unknown as { viewRegistry?: { viewByType: Record<string, unknown>; unregisterView(type: string): void } }).viewRegistry;
+		for (const type of OWN_VIEW_TYPES) {
+			if (views?.viewByType[type]) views.unregisterView(type);
+		}
+	}
+
+	/** Recrée les panneaux du plugin rattachés à une autre instance (boutons inactifs, anciens réglages). */
+	private async rebuildForeignViews(): Promise<void> {
+		for (const type of OWN_VIEW_TYPES) {
+			for (const leaf of this.app.workspace.getLeavesOfType(type)) {
+				if ((leaf as WorkspaceLeaf & { isDeferred?: boolean }).isDeferred) continue;
+				const owner = (leaf.view as unknown as { plugin?: unknown }).plugin;
+				if (!owner || owner === this) continue;
+				const state = leaf.getViewState();
+				await leaf.setViewState({ type: 'empty' });
+				await leaf.setViewState(state);
+			}
+		}
 	}
 
 	onunload() {
