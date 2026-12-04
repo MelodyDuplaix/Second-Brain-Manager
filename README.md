@@ -70,6 +70,13 @@
   - Zone de réponse identique à celle du chat pour dialoguer avec l'assistant pendant le briefing.
   - Les tâches proposées et acceptées sont écrites dans le corps de la note (jamais dans les propriétés), à la fin de la section de tâches, ou de la section choisie dans les réglages (« Section des nouvelles tâches »).
 
+- **Actions IA sur les notes (prompts personnalisés)** :
+  - Chaque action choisit le **texte traité** (sélection, ligne, paragraphe, section ou note, avec repli : « sélection, sinon la note »), du **contexte en plus** lu sans être modifié (titre, propriétés, notes ouvertes, liens, rétroliens, note du jour, presse-papier, une précision tapée au lancement…) et une **destination** : remplacer, insérer avant/après, au curseur, en haut/fin de note, sous un titre, dans une propriété, plusieurs propriétés et le titre en un appel, comme titre de la note, nouvelle note, note du jour, presse-papier ou chat.
+  - Fenêtre d'aperçu non bloquante (panneau en bas d'écran sur mobile) : changer le texte traité ou le contexte, ajuster le résultat, choisir une autre destination par la flèche ▾. Mode **direct** au choix : appliqué sans fenêtre, avec « Annuler » dans la notification.
+  - Le texte d'origine est retrouvé au moment d'appliquer : une sélection qui a changé entre-temps n'est jamais écrasée, et l'annulation se fait en une étape (Ctrl+Z).
+  - Variables dans la consigne (`{{texte}}`, `{{titre}}`, `{{date}}`, `{{saisie}}`, `{{prop.nom}}`…), modèle léger par action, conditions d'affichage (sélection, ligne de tâche, dossier, tag).
+  - Commande **« Lancer une action IA… »** (à placer dans la barre d'outils mobile) qui ne montre que les actions applicables ici, avec leur destination réelle.
+
 - **Assistant IA Conversationnel & Streaming en Temps Réel (`ChatView`)** :
   - Multi-fournisseurs : Google Gemini (1.5 / 2.0 Flash / Pro), OpenAI ChatGPT (GPT-4o), Ollama & LM Studio (Local).
   - Déroulement fluide mot à mot (Typewriter Queue à 16ms) avec curseur actif (`▌`).

@@ -1,4 +1,4 @@
-import { Plugin, Notice, PluginSettingTab, App, TFile, normalizePath, Editor, MarkdownView, WorkspaceLeaf, setIcon, debounce, Command } from 'obsidian';
+import { Plugin, Notice, PluginSettingTab, App, TFile, normalizePath, Editor, MarkdownView, WorkspaceLeaf, setIcon, debounce, Command, MarkdownFileInfo } from 'obsidian';
 import { ColorRule, PriorityRule } from './services/displayRules';
 import { TaskParser } from './parsers/taskParser';
 import { CustomMatrixTagMapping, MatrixFeature } from './adapters/matrixAdapter';
@@ -24,8 +24,9 @@ import * as ObsidianApi from 'obsidian';
 import type { SettingDefinitionItem, SettingPage } from 'obsidian';
 import { EnergyLevelModal } from './modals/energyLevelModal';
 import { GoogleCalendarSettings, DEFAULT_GOOGLE_CALENDAR_SETTINGS } from './models/googleCalendar';
-import { NoteActionsService } from './services/noteActionsService';
-import { ConfiguredPrompt, DEFAULT_CONFIGURED_PROMPTS, LEGACY_CORRECT_INSTRUCTIONS } from './models/prompt';
+import { ConfiguredPrompt, DEFAULT_CONFIGURED_PROMPTS, LEGACY_CORRECT_INSTRUCTIONS, normalizePrompt } from './models/prompt';
+import { runPrompt, promptBlocker, editorContextInfo } from './services/prompts/promptRunner';
+import { PromptLauncherModal } from './modals/promptLauncherModal';
 import { VaultContextService } from './services/vaultContextService';
 import { CalendarTaskSyncService } from './services/calendarTaskSyncService';
 import { TaskStatusRegistry } from './models/taskStatusRegistry';
@@ -323,7 +324,8 @@ export default class SecondBrainPlugin extends Plugin {
 	/** Nettoyage des doublons en cours : `detach()` déclenche lui-même un événement de mise en page. */
 	private pruningDuplicateViews = false;
 
-	public getPrompts(): ConfiguredPrompt[] {
+	/** Prompts enregistrés dans les réglages (actions intégrées comprises), complétés et migrés. */
+	public getSettingsPrompts(): ConfiguredPrompt[] {
 		if (!this.settings.configuredPrompts || this.settings.configuredPrompts.length === 0) {
 			this.settings.configuredPrompts = JSON.parse(JSON.stringify(DEFAULT_CONFIGURED_PROMPTS));
 		} else {
@@ -339,58 +341,53 @@ export default class SecondBrainPlugin extends Plugin {
 				correct.systemInstruction = newDefault.systemInstruction;
 			}
 		}
-		return this.settings.configuredPrompts;
+		const prompts = this.settings.configuredPrompts ?? (this.settings.configuredPrompts = []);
+		prompts.forEach(p => normalizePrompt(p));
+		return prompts;
+	}
+
+	/** Tous les prompts (actions intégrées et personnalisées). */
+	public getPrompts(): ConfiguredPrompt[] {
+		return this.getSettingsPrompts();
 	}
 
 	public getPrompt(id: string): ConfiguredPrompt | undefined {
 		return this.getPrompts().find(p => p.id === id);
 	}
 
+
+	/**
+	 * Commandes de la palette des prompts personnalisés (réglages et notes). Resynchronisées à
+	 * chaque appel : un prompt renommé, supprimé ou masqué met à jour sa commande.
+	 */
 	public registerCustomPromptCommands(): void {
+		for (const id of this.registeredPromptCommandIds) this.removeCommandById(id);
+		this.registeredPromptCommandIds.clear();
 		if (!this.isFeatureEnabled('ai')) return;
-		const prompts = this.getPrompts();
-		for (const prompt of prompts) {
-			if (prompt.actionType === 'custom' && prompt.enabled && prompt.showInCommandPalette) {
-				const commandId = `custom-prompt-${prompt.id}`;
-				if (!this.registeredPromptCommandIds.has(commandId)) {
-					this.registeredPromptCommandIds.add(commandId);
-					this.addCommand({
-						id: commandId,
-						name: prompt.name,
-						editorCallback: (editor: Editor, view: MarkdownView) => {
-							const currentPrompt = this.getPrompt(prompt.id);
-							if (currentPrompt && currentPrompt.enabled) {
-								NoteActionsService.handleCustomPromptCommand(this.app, this, currentPrompt, editor, view);
-							}
-						}
-					});
+		for (const prompt of this.getPrompts()) {
+			if (prompt.actionType !== 'custom' || !prompt.enabled || !prompt.showInCommandPalette) continue;
+			const commandId = `custom-prompt-${prompt.id}`;
+			this.registeredPromptCommandIds.add(commandId);
+			this.addCommand({
+				id: commandId,
+				name: prompt.name,
+				icon: prompt.icon || 'sparkles',
+				editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => {
+					const current = this.getPrompt(prompt.id);
+					if (current && current.enabled) void runPrompt(this, current, editor, ctx as MarkdownView);
 				}
-			}
+			});
 		}
 	}
 
+	/** Lance une action (intégrée ou personnalisée) sur l'éditeur. */
 	public executePromptAction(prompt: ConfiguredPrompt, editor: Editor, view: MarkdownView): void {
-		if (prompt.actionType === 'builtin') {
-			switch (prompt.builtinType) {
-				case 'correct':
-					NoteActionsService.handleCorrectCommand(this.app, this, editor, view);
-					break;
-				case 'summarize':
-					NoteActionsService.handleSummarizeCommand(this.app, this, editor, view);
-					break;
-				case 'rephrase':
-					NoteActionsService.handleRephraseCommand(this.app, this, editor, view);
-					break;
-				case 'extract_tasks':
-					NoteActionsService.handleExtractTasksCommand(this.app, this, editor, view);
-					break;
-				case 'breakdown_task':
-					NoteActionsService.handleBreakdownTaskCommand(this.app, this, editor, view);
-					break;
-			}
-		} else {
-			NoteActionsService.handleCustomPromptCommand(this.app, this, prompt, editor, view);
-		}
+		void runPrompt(this, prompt, editor, view);
+	}
+
+	private runPromptById(id: string, editor: Editor, view: MarkdownView): void {
+		const prompt = this.getPrompt(id);
+		if (prompt) void runPrompt(this, prompt, editor, view);
 	}
 
 	async onload() {
@@ -585,39 +582,16 @@ export default class SecondBrainPlugin extends Plugin {
 		this.registerEvent(
 			this.app.workspace.on('editor-menu', (menu, editor, view) => {
 				if (!this.isFeatureEnabled('ai')) return;
-				const prompts = this.getPrompts();
-				const cursor = editor.getCursor();
-				const line = editor.getLine(cursor.line);
-				const isTaskLine = /^[-*0-9.]*\s*\[[ xX/]\]/.test(line.trim());
-				const selection = editor.getSelection();
-				const hasSelection = Boolean(selection.trim());
-
-				let hasAddedSeparator = false;
-
+				const info = editorContextInfo(this.app, editor, (view as MarkdownView).file ?? null);
+				const prompts = this.getPrompts().filter(p => p.enabled && p.showInContextMenu && !promptBlocker(p, info));
+				if (prompts.length === 0) return;
+				menu.addSeparator();
 				for (const prompt of prompts) {
-					if (!prompt.enabled || !prompt.showInContextMenu) continue;
-
-					if (prompt.builtinType === 'breakdown_task' && !isTaskLine) {
-						continue;
-					}
-					if (prompt.requiresSelection && !hasSelection) {
-						continue;
-					}
-
-					if (!hasAddedSeparator) {
-						menu.addSeparator();
-						hasAddedSeparator = true;
-					}
-
 					menu.addItem((item) => {
-						const title = prompt.name.startsWith('Second Brain')
-							? prompt.name
-							: `Second Brain: ${prompt.name}`;
+						const title = prompt.name.startsWith('Second Brain') ? prompt.name : `Second Brain: ${prompt.name}`;
 						item.setTitle(title)
 							.setIcon(prompt.icon || 'sparkles')
-							.onClick(() => {
-								this.executePromptAction(prompt, editor, view as MarkdownView);
-							});
+							.onClick(() => this.executePromptAction(prompt, editor, view as MarkdownView));
 					});
 				}
 			})
@@ -839,11 +813,12 @@ export default class SecondBrainPlugin extends Plugin {
 			},
 			{ feature: 'gamification', command: { id: 'ouvrir-historique-pieces', name: 'Ouvrir l’historique des pièces et statistiques', callback: () => void this.activateHistoryView() } },
 			// Commandes contextuelles d’édition IA sur les notes
-			{ feature: 'ai', command: { id: 'extraire-taches-note', name: 'Extraire les tâches de la note ou de la sélection', editorCallback: (editor: Editor, view: MarkdownView) => NoteActionsService.handleExtractTasksCommand(this.app, this, editor, view) } },
-			{ feature: 'ai', command: { id: 'decomposer-tache-curseur', name: 'Décomposer la tâche sous le curseur', editorCallback: (editor: Editor, view: MarkdownView) => NoteActionsService.handleBreakdownTaskCommand(this.app, this, editor, view) } },
-			{ feature: 'ai', command: { id: 'resumer-note-selection', name: 'Résumer la note ou la sélection', editorCallback: (editor: Editor, view: MarkdownView) => NoteActionsService.handleSummarizeCommand(this.app, this, editor, view) } },
-			{ feature: 'ai', command: { id: 'reformuler-selection', name: 'Reformuler la sélection pour améliorer la clarté', editorCallback: (editor: Editor, view: MarkdownView) => NoteActionsService.handleRephraseCommand(this.app, this, editor, view) } },
-			{ feature: 'ai', command: { id: 'corriger-sans-reformuler', name: 'Corriger sans reformuler', editorCallback: (editor: Editor, view: MarkdownView) => NoteActionsService.handleCorrectCommand(this.app, this, editor, view) } }
+			{ feature: 'ai', command: { id: 'lancer-action-ia', name: 'Lancer une action IA…', icon: 'sparkles', editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => new PromptLauncherModal(this.app, this, editor, ctx as MarkdownView).open() } },
+			{ feature: 'ai', command: { id: 'extraire-taches-note', name: 'Extraire les tâches de la note ou de la sélection', editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => this.runPromptById('extract_tasks', editor, ctx as MarkdownView) } },
+			{ feature: 'ai', command: { id: 'decomposer-tache-curseur', name: 'Décomposer la tâche sous le curseur', editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => this.runPromptById('breakdown_task', editor, ctx as MarkdownView) } },
+			{ feature: 'ai', command: { id: 'resumer-note-selection', name: 'Résumer la note ou la sélection', editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => this.runPromptById('summarize', editor, ctx as MarkdownView) } },
+			{ feature: 'ai', command: { id: 'reformuler-selection', name: 'Reformuler la sélection pour améliorer la clarté', editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => this.runPromptById('rephrase', editor, ctx as MarkdownView) } },
+			{ feature: 'ai', command: { id: 'corriger-sans-reformuler', name: 'Corriger sans reformuler', editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => this.runPromptById('correct', editor, ctx as MarkdownView) } }
 		];
 	}
 
@@ -877,12 +852,7 @@ export default class SecondBrainPlugin extends Plugin {
 			}
 		}
 
-		if (!this.isFeatureEnabled('ai')) {
-			for (const id of this.registeredPromptCommandIds) this.removeCommandById(id);
-			this.registeredPromptCommandIds.clear();
-		} else {
-			this.registerCustomPromptCommands();
-		}
+		this.registerCustomPromptCommands();
 
 		this.closeDisabledFeatureViews();
 		this.updateStatusBar();

@@ -1,413 +1,482 @@
-import { Setting, Notice, setIcon } from 'obsidian';
+import { MarkdownView, Menu, Notice, Setting, setIcon } from 'obsidian';
 import { BaseSettingsPage } from '../baseSettingsPage';
 import { SettingGroup } from '../settingGroup';
-import { ConfiguredPrompt, DEFAULT_CONFIGURED_PROMPTS } from '../../models/prompt';
+import {
+	ConfiguredPrompt,
+	DEFAULT_CONFIGURED_PROMPTS,
+	OUTPUT_LABELS,
+	OutputKind,
+	REFERENCE_ICONS,
+	REFERENCE_LABELS,
+	ReferenceKind,
+	TARGET_LABELS,
+	TargetKind,
+	createCustomPrompt,
+	resetBuiltinPipeline
+} from '../../models/prompt';
 import { ModelDiscoveryService } from '../../services/modelDiscoveryService';
+import { ContextPickerModal } from '../../modals/contextPickerModal';
+import { askText } from '../../modals/promptPickers';
+import { defaultDestinationLabel, runPrompt } from '../../services/prompts/promptRunner';
+import { referenceLabel } from '../../services/prompts/promptContext';
+
+/** Choix proposés pour le texte traité (chaînes de repli courantes). */
+const TARGET_PRESETS: Array<{ label: string; chain: TargetKind[] }> = [
+	{ label: 'Sélection, sinon la note', chain: ['selection', 'body'] },
+	{ label: 'Sélection, sinon le paragraphe', chain: ['selection', 'paragraph'] },
+	{ label: 'Sélection, sinon la section', chain: ['selection', 'section'] },
+	{ label: 'Sélection uniquement', chain: ['selection'] },
+	{ label: 'Ligne du curseur', chain: ['line'] },
+	{ label: 'Paragraphe du curseur', chain: ['paragraph'] },
+	{ label: 'Section du curseur', chain: ['section'] },
+	{ label: 'Note (sans les propriétés)', chain: ['body'] },
+	{ label: 'Note entière (avec les propriétés)', chain: ['note'] },
+	{ label: 'Aucun texte (consigne et contexte seuls)', chain: ['none'] }
+];
+
+const OUTPUT_ORDER: OutputKind[] = ['replace', 'after', 'before', 'cursor', 'note-start', 'note-end', 'under-heading', 'property', 'rename', 'fields', 'new-note', 'daily-note', 'clipboard', 'chat'];
+
+const OUTPUT_HINTS: Partial<Record<OutputKind, string>> = {
+	replace: 'Remplace le texte traité.',
+	after: 'Insère le résultat juste après le texte traité.',
+	before: 'Insère le résultat juste avant le texte traité.',
+	cursor: 'Insère le résultat à la position du curseur.',
+	'note-start': 'Insère en haut de la note, sous les propriétés.',
+	'note-end': 'Ajoute le résultat à la fin de la note.',
+	'under-heading': 'Ajoute le résultat sous un titre de la note.',
+	property: 'Écrit le résultat dans une propriété de la note.',
+	rename: 'Renomme la note avec le résultat.',
+	fields: 'Remplit plusieurs propriétés (et le titre) en un seul appel.',
+	'new-note': 'Crée une note avec le résultat.',
+	'daily-note': 'Ajoute le résultat à la note du jour.',
+	clipboard: 'Copie le résultat, sans toucher à la note.',
+	chat: 'Ouvre le résultat dans le chat pour continuer la discussion.'
+};
+
+const ADDABLE_REFERENCES: ReferenceKind[] = ['title', 'properties', 'note', 'open-notes', 'outlinks', 'backlinks', 'daily-note', 'clipboard', 'input'];
+
+const VARIABLES: Array<{ name: string; desc: string }> = [
+	{ name: 'texte', desc: 'texte traité' },
+	{ name: 'selection', desc: 'sélection' },
+	{ name: 'note', desc: 'note sans propriétés' },
+	{ name: 'titre', desc: 'titre de la note' },
+	{ name: 'date', desc: 'date du jour' },
+	{ name: 'saisie', desc: 'question posée au lancement' },
+	{ name: 'presse-papier', desc: 'presse-papier' },
+	{ name: 'prop.nom', desc: 'valeur d\'une propriété' }
+];
+
+const chainKey = (chain: TargetKind[] | undefined) => (chain ?? []).join('>');
 
 export class PromptsPage extends BaseSettingsPage {
 	private expandedPromptIds: Set<string> = new Set();
+
+	private async save(opts: { commands?: boolean; rerender?: boolean } = {}): Promise<void> {
+		await this.plugin.saveSettings();
+		if (opts.commands) this.plugin.registerCustomPromptCommands();
+		if (opts.rerender) this.rerender();
+	}
 
 	render(): void {
 		this.containerEl.empty();
 		this.renderHeader();
 
-		// Guide descriptif
 		const infoBox = this.containerEl.createDiv({ cls: 'sbm-subpage-info-box' });
-		const infoIcon = infoBox.createSpan({ cls: 'sbm-subpage-info-icon' });
-		setIcon(infoIcon, 'info');
+		setIcon(infoBox.createSpan({ cls: 'sbm-subpage-info-icon' }), 'info');
 		infoBox.createDiv({
-			text: 'Personnalisez les actions et prompts IA de l\'éditeur Markdown. Vous pouvez assigner un modèle d\'IA spécifique à chaque prompt (ex: un modèle léger & ultra-rapide comme Gemini 1.5/2.5 Flash ou GPT-4o mini pour la correction d\'orthographe), personnaliser les consignes système, et contrôler leur visibilité dans le menu contextuel ou la palette.',
+			text: 'Chaque action IA lit un texte (la sélection, le paragraphe, la note…), éventuellement du contexte en plus, puis envoie le résultat où vous voulez : à la place du texte, sous un titre, dans une propriété, comme titre de la note… Lancez-les depuis le clic droit, la palette, ou la commande « Lancer une action IA… » (à placer dans la barre d\'outils mobile).',
 			cls: 'sbm-subpage-info-text'
 		});
 
-		const currentProvider = this.plugin.settings.llmProvider;
-		const knownModels = ModelDiscoveryService.getFallbackForProvider(currentProvider);
+		this.renderCatalog();
+		this.renderCreateGroup();
+	}
+
+	private closeSettings(): void {
+		(this.plugin.app as unknown as { setting?: { close(): void } }).setting?.close();
+	}
+
+	/* ---------- Catalogue ---------- */
+
+	private renderCatalog(): void {
+		const catalogGroup = new SettingGroup(this.containerEl).setHeading('Catalogue des actions IA', 'sparkles');
+		const groupEl = catalogGroup.getGroupEl();
+		for (const prompt of this.plugin.getPrompts()) this.renderCard(groupEl, prompt);
+	}
+
+	private renderCard(parent: HTMLElement, prompt: ConfiguredPrompt): void {
+		const isExpanded = this.expandedPromptIds.has(prompt.id);
+		const card = parent.createDiv({
+			cls: `sbm-prompt-card ${isExpanded ? 'sbm-prompt-card-expanded' : ''} ${!prompt.enabled ? 'sbm-prompt-card-disabled' : ''}`
+		});
+
+		const header = card.createDiv({ cls: 'sbm-prompt-card-header' });
+		const left = header.createDiv({ cls: 'sbm-prompt-header-left' });
+		setIcon(left.createSpan({ cls: 'sbm-prompt-icon' }), prompt.icon || 'sparkles');
+		const titleGroup = left.createDiv({ cls: 'sbm-prompt-title-group' });
+		titleGroup.createDiv({ cls: 'sbm-prompt-title-row' }).createSpan({ text: prompt.name, cls: 'sbm-prompt-name' });
+
+		const badges = titleGroup.createDiv({ cls: 'sbm-prompt-badges-row' });
+		if (prompt.actionType === 'builtin') badges.createSpan({ text: 'Intégré', cls: 'sbm-prompt-badge sbm-badge-builtin' });
+		else badges.createSpan({ text: 'Personnalisé', cls: 'sbm-prompt-badge sbm-badge-custom' });
+		badges.createSpan({
+			text: `${TARGET_LABELS[prompt.target?.[0] ?? 'selection']} → ${defaultDestinationLabel(prompt)}`,
+			cls: 'sbm-prompt-badge sbm-badge-pipeline'
+		});
+		if (prompt.applyMode === 'direct') badges.createSpan({ text: 'Direct', cls: 'sbm-prompt-badge sbm-badge-direct' });
+		if (prompt.model?.trim()) badges.createSpan({ text: `⚡ ${prompt.model}`, cls: 'sbm-prompt-badge sbm-badge-model' });
+
+		const right = header.createDiv({ cls: 'sbm-prompt-header-right' });
+		new Setting(right).setClass('sbm-prompt-header-toggle').addToggle(toggle => {
+			toggle.setTooltip(prompt.enabled ? 'Désactiver cette action' : 'Activer cette action')
+				.setValue(prompt.enabled)
+				.onChange(async val => {
+					prompt.enabled = val;
+					await this.save({ commands: true, rerender: true });
+				});
+		});
+		const expandBtn = right.createEl('button', { cls: 'sbm-prompt-expand-btn', attr: { 'aria-label': isExpanded ? 'Replier' : 'Déplier' } });
+		setIcon(expandBtn, isExpanded ? 'chevron-up' : 'chevron-down');
+		const toggleExpand = (e: Event) => {
+			e.stopPropagation();
+			if (isExpanded) this.expandedPromptIds.delete(prompt.id);
+			else this.expandedPromptIds.add(prompt.id);
+			this.rerender();
+		};
+		expandBtn.addEventListener('click', toggleExpand);
+		header.addEventListener('click', toggleExpand);
+		right.addEventListener('click', e => e.stopPropagation());
+
+		if (!isExpanded) return;
+		const details = card.createDiv({ cls: 'sbm-prompt-card-details' });
+		this.renderDetails(details, prompt);
+	}
+
+	private addTestButton(footer: HTMLElement, prompt: ConfiguredPrompt): void {
+		const test = footer.createEl('button', { cls: 'mod-cta', text: 'Tester' });
+		test.title = 'Ferme les réglages et lance l\'action (avec aperçu) sur la note ouverte';
+		test.addEventListener('click', () => {
+			this.closeSettings();
+			window.setTimeout(() => {
+				const view = this.plugin.app.workspace.getActiveViewOfType(MarkdownView);
+				if (!view) {
+					new Notice('Ouvrez une note pour tester cette action.');
+					return;
+				}
+				void runPrompt(this.plugin, prompt, view.editor, view, { forcePreview: true });
+			}, 50);
+		});
+	}
+
+	/**
+	 * Section titrée dont les réglages forment une seule liste (style natif des groupes de
+	 * réglages) au lieu d'une carte par ligne. Renvoie le conteneur des lignes.
+	 */
+	private section(details: HTMLElement, title: string, icon: string, hint?: string): HTMLElement {
+		const section = details.createDiv({ cls: 'sbm-prompt-section setting-group' });
+		const head = section.createDiv({ cls: 'sbm-prompt-section-title' });
+		setIcon(head.createSpan({ cls: 'sbm-prompt-section-icon' }), icon);
+		head.createSpan({ text: title });
+		if (hint) section.createDiv({ cls: 'sbm-prompt-section-hint', text: hint });
+		return section.createDiv({ cls: 'setting-items' });
+	}
+
+	private renderDetails(details: HTMLElement, prompt: ConfiguredPrompt): void {
 		const globalModel = this.plugin.settings.llmModel;
-		const prompts = this.plugin.getPrompts();
+		const knownModels = ModelDiscoveryService.getFallbackForProvider(this.plugin.settings.llmProvider);
 
-		// Catalogue des prompts existants
-		const catalogGroup = new SettingGroup(this.containerEl).setHeading('Catalogue des prompts & actions IA', 'sparkles');
-
-		prompts.forEach((prompt, index) => {
-			const isExpanded = this.expandedPromptIds.has(prompt.id);
-			const promptCard = catalogGroup.getGroupEl().createDiv({
-				cls: `sbm-prompt-card ${isExpanded ? 'sbm-prompt-card-expanded' : ''} ${!prompt.enabled ? 'sbm-prompt-card-disabled' : ''}`
+		/* Général */
+		const general = this.section(details, 'Général', 'settings-2');
+		new Setting(general).setName('Nom').setDesc('Affiché dans le menu clic droit, la palette et le lanceur').addText(text => {
+			text.setValue(prompt.name).onChange(async val => {
+				if (!val.trim()) return;
+				prompt.name = val.trim();
+				await this.save({ commands: true });
 			});
-
-			// En-tête de la carte
-			const cardHeader = promptCard.createDiv({ cls: 'sbm-prompt-card-header' });
-
-			const headerLeft = cardHeader.createDiv({ cls: 'sbm-prompt-header-left' });
-			const iconEl = headerLeft.createSpan({ cls: 'sbm-prompt-icon' });
-			setIcon(iconEl, prompt.icon || 'sparkles');
-
-			const titleGroup = headerLeft.createDiv({ cls: 'sbm-prompt-title-group' });
-			const titleRow = titleGroup.createDiv({ cls: 'sbm-prompt-title-row' });
-			titleRow.createSpan({ text: prompt.name, cls: 'sbm-prompt-name' });
-
-			// Badges
-			const badgesRow = titleGroup.createDiv({ cls: 'sbm-prompt-badges-row' });
-			if (prompt.actionType === 'builtin') {
-				badgesRow.createSpan({ text: 'Intégré', cls: 'sbm-prompt-badge sbm-badge-builtin' });
-			} else {
-				badgesRow.createSpan({ text: 'Personnalisé', cls: 'sbm-prompt-badge sbm-badge-custom' });
-			}
-
-			// Badge modèle
-			if (prompt.model && prompt.model.trim()) {
-				badgesRow.createSpan({
-					text: `⚡ ${prompt.model}`,
-					cls: 'sbm-prompt-badge sbm-badge-model'
-				});
-			} else {
-				badgesRow.createSpan({
-					text: `Défaut (${globalModel})`,
-					cls: 'sbm-prompt-badge sbm-badge-default-model'
-				});
-			}
-
-			if (prompt.showInContextMenu) {
-				badgesRow.createSpan({ text: '👁️ Clic droit', cls: 'sbm-prompt-badge sbm-badge-location' });
-			}
-			if (prompt.showInCommandPalette) {
-				badgesRow.createSpan({ text: '⌨️ Palette', cls: 'sbm-prompt-badge sbm-badge-location' });
-			}
-
-			const headerRight = cardHeader.createDiv({ cls: 'sbm-prompt-header-right' });
-
-			// Master toggle
-			new Setting(headerRight)
-				.setClass('sbm-prompt-header-toggle')
-				.addToggle((toggle) => {
-					toggle
-						.setTooltip(prompt.enabled ? 'Désactiver cette action' : 'Activer cette action')
-						.setValue(prompt.enabled)
-						.onChange(async (val) => {
-							prompt.enabled = val;
-							await this.plugin.saveSettings();
-							this.rerender();
-						});
-				});
-
-			// Expand / collapse button
-			const expandBtn = headerRight.createEl('button', {
-				cls: 'sbm-prompt-expand-btn',
-				attr: { 'aria-label': isExpanded ? 'Replier' : 'Déplier' }
+		});
+		new Setting(general).setName('Description').addText(text => {
+			text.setValue(prompt.description || '').onChange(async val => {
+				prompt.description = val.trim();
+				await this.save();
 			});
-			setIcon(expandBtn, isExpanded ? 'chevron-up' : 'chevron-down');
-			expandBtn.addEventListener('click', (e) => {
-				e.stopPropagation();
-				if (isExpanded) {
-					this.expandedPromptIds.delete(prompt.id);
+		});
+		const iconSetting = new Setting(general).setName('Icône').setDesc('Nom d\'icône Lucide (ex : languages, sparkles, list-checks)');
+		const iconPreview = iconSetting.controlEl.createSpan({ cls: 'sbm-prompt-icon-preview' });
+		setIcon(iconPreview, prompt.icon || 'sparkles');
+		iconSetting.addText(text => {
+			text.setValue(prompt.icon || '').onChange(async val => {
+				prompt.icon = val.trim() || 'sparkles';
+				iconPreview.empty();
+				setIcon(iconPreview, prompt.icon);
+				await this.save({ commands: true });
+			});
+		});
+		new Setting(general).setName('Modèle IA').setDesc('Un modèle léger et rapide suffit souvent (correction, titres)').addDropdown(dropdown => {
+			dropdown.addOption('', `(Par défaut : ${globalModel})`);
+			knownModels.forEach(m => {
+				const light = /flash|mini|haiku/.test(m.name);
+				dropdown.addOption(m.name, light ? `${m.name} ⚡ (léger)` : m.name);
+			});
+			if (prompt.model && !knownModels.some(m => m.name === prompt.model)) dropdown.addOption(prompt.model, `Personnalisé : ${prompt.model}`);
+			dropdown.addOption('__custom__', '✏️ Saisir un nom de modèle…');
+			dropdown.setValue(prompt.model || '');
+			dropdown.onChange(async val => {
+				if (val === '__custom__') {
+					const name = await askText(this.plugin.app, { title: 'Nom du modèle', placeholder: 'ex : gemini-2.5-flash, gpt-4o-mini' });
+					prompt.model = name?.trim() || prompt.model || '';
 				} else {
+					prompt.model = val;
+				}
+				await this.save({ rerender: true });
+			});
+		});
+
+		/* Entrée */
+		const input = this.section(details, 'Entrée', 'log-in', 'Le texte traité est celui que « Remplacer » remplace. Le contexte est seulement lu.');
+		new Setting(input).setName('Texte traité').setDesc('Le premier disponible est utilisé').addDropdown(dropdown => {
+			TARGET_PRESETS.forEach(p => dropdown.addOption(chainKey(p.chain), p.label));
+			const current = chainKey(prompt.target);
+			if (!TARGET_PRESETS.some(p => chainKey(p.chain) === current)) {
+				dropdown.addOption(current, (prompt.target ?? []).map(t => TARGET_LABELS[t]).join(', sinon '));
+			}
+			dropdown.setValue(current);
+			dropdown.onChange(async val => {
+				prompt.target = val.split('>') as TargetKind[];
+				await this.save({ rerender: true });
+			});
+		});
+		const refsSetting = new Setting(input).setName('Contexte en plus').setDesc('Lu par le modèle, jamais modifié');
+		const chips = refsSetting.controlEl.createDiv({ cls: 'sbm-prompt-ref-chips' });
+		(prompt.references ?? []).forEach((ref, index) => {
+			const chip = chips.createSpan({ cls: 'sbm-prompt-ref-chip' });
+			setIcon(chip.createSpan({ cls: 'sbm-prompt-ref-chip-icon' }), REFERENCE_ICONS[ref.kind]);
+			chip.createSpan({ text: referenceLabel(ref) });
+			const remove = chip.createEl('button', { cls: 'sbm-prompt-ref-chip-remove', attr: { 'aria-label': 'Retirer' } });
+			setIcon(remove, 'x');
+			remove.addEventListener('click', async () => {
+				prompt.references?.splice(index, 1);
+				await this.save({ rerender: true });
+			});
+		});
+		const addRef = chips.createEl('button', { cls: 'sbm-prompt-ref-add', text: '+ Ajouter' });
+		addRef.addEventListener('click', (evt) => this.openAddReferenceMenu(evt, prompt));
+
+		/* Consigne */
+		const instruction = this.section(details, 'Consigne', 'message-square-text').createDiv({ cls: 'sbm-prompt-section-body' });
+		const textarea = instruction.createEl('textarea', { cls: 'sbm-prompt-instruction-textarea' });
+		textarea.value = prompt.systemInstruction;
+		textarea.rows = 6;
+		textarea.placeholder = 'Ex : Traduis le texte en anglais britannique, ton professionnel.';
+		textarea.addEventListener('change', async () => {
+			prompt.systemInstruction = textarea.value.trim();
+			await this.save();
+		});
+		const vars = instruction.createDiv({ cls: 'sbm-prompt-vars' });
+		vars.createSpan({ cls: 'sbm-prompt-vars-label', text: 'Variables :' });
+		for (const v of VARIABLES) {
+			const btn = vars.createEl('button', { cls: 'sbm-prompt-var', text: `{{${v.name}}}`, attr: { title: v.desc } });
+			btn.addEventListener('click', async () => {
+				const start = textarea.selectionStart ?? textarea.value.length;
+				const end = textarea.selectionEnd ?? start;
+				const token = `{{${v.name}}}`;
+				textarea.value = textarea.value.slice(0, start) + token + textarea.value.slice(end);
+				textarea.focus();
+				textarea.setSelectionRange(start + token.length, start + token.length);
+				prompt.systemInstruction = textarea.value.trim();
+				await this.save();
+			});
+		}
+		instruction.createDiv({ cls: 'sbm-prompt-section-hint', text: 'Sans {{texte}}, le texte traité est envoyé à la suite de la consigne.' });
+
+		/* Sortie */
+		this.renderOutputSection(details, prompt);
+
+		/* Affichage */
+		const display = this.section(details, 'Où proposer cette action', 'eye');
+		new Setting(display).setName('Menu clic droit').addToggle(t => t.setValue(prompt.showInContextMenu).onChange(async v => {
+			prompt.showInContextMenu = v;
+			await this.save();
+		}));
+		new Setting(display).setName('Palette de commandes').setDesc('Permet aussi d\'assigner un raccourci ou un bouton de barre d\'outils mobile').addToggle(t => t.setValue(prompt.showInCommandPalette).onChange(async v => {
+			prompt.showInCommandPalette = v;
+			await this.save({ commands: true });
+		}));
+		const when = prompt.when ?? (prompt.when = {});
+		const conditions = this.section(details, 'Conditions', 'filter', 'Facultatif. L\'action n\'est proposée que si toutes les conditions cochées ou remplies sont vraies.');
+		new Setting(conditions).setName('Texte sélectionné').addToggle(t => t.setValue(!!when.selection).onChange(async v => {
+			when.selection = v || undefined;
+			await this.save();
+		}));
+		new Setting(conditions).setName('Curseur sur une tâche').setDesc('Ligne de la forme - [ ]').addToggle(t => t.setValue(!!when.taskLine).onChange(async v => {
+			when.taskLine = v || undefined;
+			await this.save();
+		}));
+		new Setting(conditions).setName('Dossier ou tag de la note').setClass('sbm-prompt-scope')
+			.addText(t => t.setPlaceholder('Dossier').setValue(when.folder ?? '').onChange(async v => {
+				when.folder = v.trim() || undefined;
+				await this.save();
+			}))
+			.addText(t => t.setPlaceholder('#tag').setValue(when.tag ? `#${when.tag}` : '').onChange(async v => {
+				when.tag = v.trim().replace(/^#/, '') || undefined;
+				await this.save();
+			}));
+
+		/* Actions */
+		const footer = details.createDiv({ cls: 'sbm-prompt-actions-footer' });
+		this.addTestButton(footer, prompt);
+		const duplicate = footer.createEl('button', { text: 'Dupliquer' });
+		duplicate.addEventListener('click', async () => {
+			const copy: ConfiguredPrompt = { ...JSON.parse(JSON.stringify(prompt)) as ConfiguredPrompt, id: `custom-${Date.now()}`, name: `${prompt.name} (copie)`, actionType: 'custom', builtinType: undefined };
+			this.plugin.settings.configuredPrompts?.push(copy);
+			this.expandedPromptIds.add(copy.id);
+			await this.save({ commands: true, rerender: true });
+		});
+		if (prompt.actionType === 'builtin') {
+			const reset = footer.createEl('button', { cls: 'sbm-prompt-footer-end', text: 'Réinitialiser' });
+			reset.addEventListener('click', async () => {
+				const def = DEFAULT_CONFIGURED_PROMPTS.find(d => d.id === prompt.id);
+				if (!def) return;
+				Object.assign(prompt, JSON.parse(JSON.stringify(def)) as ConfiguredPrompt);
+				resetBuiltinPipeline(prompt);
+				await this.save({ commands: true, rerender: true });
+				new Notice(`« ${prompt.name} » réinitialisé.`);
+			});
+		} else {
+			const del = footer.createEl('button', { cls: 'mod-warning sbm-prompt-footer-end', text: 'Supprimer' });
+			del.addEventListener('click', async () => {
+				const list = this.plugin.settings.configuredPrompts ?? [];
+				const idx = list.indexOf(prompt);
+				if (idx !== -1) list.splice(idx, 1);
+				this.expandedPromptIds.delete(prompt.id);
+				await this.save({ commands: true, rerender: true });
+				new Notice(`« ${prompt.name} » supprimé.`);
+			});
+		}
+	}
+
+	private openAddReferenceMenu(evt: MouseEvent, prompt: ConfiguredPrompt): void {
+		const refs = prompt.references ?? (prompt.references = []);
+		const menu = new Menu();
+		for (const kind of ADDABLE_REFERENCES) {
+			if (kind !== 'input' && refs.some(r => r.kind === kind)) continue;
+			menu.addItem(item => item.setTitle(REFERENCE_LABELS[kind]).setIcon(REFERENCE_ICONS[kind]).onClick(async () => {
+				if (kind === 'input') {
+					const question = await askText(this.plugin.app, { title: 'Question posée au lancement', placeholder: 'Ex : Dans quelle langue ?' });
+					if (!question) return;
+					refs.push({ kind, value: question });
+				} else {
+					refs.push({ kind });
+				}
+				await this.save({ rerender: true });
+			}));
+		}
+		menu.addSeparator();
+		menu.addItem(item => item.setTitle('Note, dossier ou tag…').setIcon('search').onClick(() => {
+			new ContextPickerModal(this.plugin.app, async picked => {
+				if (picked.type === 'folder') refs.push({ kind: 'folder', value: picked.path });
+				else if (picked.type === 'tag') refs.push({ kind: 'tag', value: picked.path.replace(/^#/, '') });
+				else if (picked.type === 'active-note') refs.push({ kind: 'note' });
+				else refs.push({ kind: 'file', value: picked.path });
+				await this.save({ rerender: true });
+			}, this.plugin.settings).open();
+		}));
+		menu.showAtMouseEvent(evt);
+	}
+
+	private renderOutputSection(details: HTMLElement, prompt: ConfiguredPrompt): void {
+		const out = prompt.output ?? (prompt.output = { kind: 'replace' });
+		const section = this.section(details, 'Sortie', 'log-out', 'Destination du bouton principal. Les autres restent accessibles par la flèche ▾ de la fenêtre de résultat.');
+
+		new Setting(section).setName('Destination').setDesc(OUTPUT_HINTS[out.kind] ?? '').addDropdown(dropdown => {
+			OUTPUT_ORDER.forEach(k => dropdown.addOption(k, OUTPUT_LABELS[k]));
+			dropdown.setValue(out.kind);
+			dropdown.onChange(async val => {
+				prompt.output = { kind: val as OutputKind };
+				if (val === 'fields') prompt.output.fields = ['titre', 'tags'];
+				await this.save({ rerender: true });
+			});
+		});
+
+		const textParam = (name: string, desc: string, placeholder: string, get: () => string, set: (v: string) => void) => {
+			new Setting(section).setName(name).setDesc(desc).addText(t => t.setPlaceholder(placeholder).setValue(get()).onChange(async v => {
+				set(v.trim());
+				await this.save();
+			}));
+		};
+
+		if (out.kind === 'under-heading' || out.kind === 'daily-note') {
+			textParam('Titre de section', out.kind === 'daily-note' ? 'Facultatif : sinon à la fin de la note du jour' : 'Créé en fin de note s\'il n\'existe pas ; vide = demander à chaque fois', 'Ex : Idées', () => out.heading ?? '', v => { out.heading = v || undefined; });
+		}
+		if (out.kind === 'property') {
+			textParam('Propriété', 'Vide = demander à chaque fois', 'Ex : resume, tags', () => out.property ?? '', v => { out.property = v || undefined; });
+			new Setting(section).setName('Ajouter à la liste').setDesc('Ajoute aux valeurs existantes au lieu de les remplacer').addToggle(t => t.setValue(!!out.append).onChange(async v => {
+				out.append = v || undefined;
+				await this.save();
+			}));
+		}
+		if (out.kind === 'fields') {
+			textParam('Champs à remplir', 'Séparés par des virgules. « titre » renomme la note, les autres sont des propriétés.', 'titre, tags, type', () => (out.fields ?? []).join(', '), v => { out.fields = v.split(',').map(s => s.trim()).filter(Boolean); });
+		}
+		if (out.kind === 'new-note') {
+			textParam('Dossier', 'Vide = même dossier que la note', 'Ex : Synthèses', () => out.folder ?? '', v => { out.folder = v || undefined; });
+			new Setting(section).setName('Lien dans la note d\'origine').addToggle(t => t.setValue(out.link !== false).onChange(async v => {
+				out.link = v ? undefined : false;
+				await this.save();
+			}));
+		}
+
+		const format = prompt.format ?? (prompt.format = { kind: 'raw' });
+		new Setting(section).setName('Mise en forme').setDesc('Appliquée quand le résultat est écrit dans une note').addDropdown(dropdown => {
+			dropdown.addOption('raw', 'Texte brut');
+			dropdown.addOption('quote', 'Citation');
+			dropdown.addOption('callout', 'Callout');
+			dropdown.setValue(format.kind);
+			dropdown.onChange(async val => {
+				prompt.format = { kind: val as 'raw' | 'quote' | 'callout', ...(val === 'callout' ? { callout: format.callout ?? 'note', title: format.title } : {}) };
+				await this.save({ rerender: true });
+			});
+		});
+		if (format.kind === 'callout') {
+			new Setting(section).setName('Type et titre du callout').addText(t => t.setPlaceholder('summary').setValue(format.callout ?? '').onChange(async v => {
+				format.callout = v.trim() || 'note';
+				await this.save();
+			})).addText(t => t.setPlaceholder('Titre (facultatif)').setValue(format.title ?? '').onChange(async v => {
+				format.title = v.trim() || undefined;
+				await this.save();
+			}));
+		}
+
+		new Setting(section).setName('Application').setDesc('Direct : le résultat est appliqué sans fenêtre, avec « Annuler » dans la notification (pratique sur mobile).').addDropdown(dropdown => {
+			dropdown.addOption('preview', 'Aperçu avant d\'appliquer');
+			dropdown.addOption('direct', 'Direct');
+			dropdown.setValue(prompt.applyMode ?? 'preview');
+			dropdown.onChange(async val => {
+				prompt.applyMode = val as 'preview' | 'direct';
+				await this.save({ rerender: true });
+			});
+		});
+	}
+
+	/* ---------- Création ---------- */
+
+	private renderCreateGroup(): void {
+		const group = new SettingGroup(this.containerEl).setHeading('Nouvelle action IA', 'plus-circle');
+		let name = '';
+		group.addSetting(setting => {
+			setting
+				.setName('Nom')
+				.setDesc('Créée avec des réglages par défaut, puis ouverte pour que vous la complétiez')
+				.addText(text => text.setPlaceholder('Ex : Traduire en anglais').onChange(v => { name = v.trim(); }))
+				.addButton(btn => btn.setButtonText('Créer').setCta().onClick(async () => {
+					if (!name) {
+						new Notice('Donnez un nom à l\'action.');
+						return;
+					}
+					const prompt = createCustomPrompt(name);
+					this.plugin.getSettingsPrompts().push(prompt);
 					this.expandedPromptIds.add(prompt.id);
-				}
-				this.rerender();
-			});
-
-			cardHeader.addEventListener('click', () => {
-				if (isExpanded) {
-					this.expandedPromptIds.delete(prompt.id);
-				} else {
-					this.expandedPromptIds.add(prompt.id);
-				}
-				this.rerender();
-			});
-
-			// Corps détaillé dépliable
-			if (isExpanded) {
-				const detailsEl = promptCard.createDiv({ cls: 'sbm-prompt-card-details' });
-
-				// 1. Nom
-				new Setting(detailsEl)
-					.setName('Intitulé de l\'action')
-					.setDesc('Nom affiché dans la palette de commandes et le menu contextuel')
-					.addText((text) => {
-						text
-							.setValue(prompt.name)
-							.onChange(async (val) => {
-								prompt.name = val.trim() || prompt.name;
-								await this.plugin.saveSettings();
-							});
-					});
-
-				// 2. Description
-				new Setting(detailsEl)
-					.setName('Description')
-					.setDesc('Rôle et objectif de ce prompt')
-					.addText((text) => {
-						text
-							.setValue(prompt.description || '')
-							.onChange(async (val) => {
-								prompt.description = val.trim();
-								await this.plugin.saveSettings();
-							});
-					});
-
-				// 3. Modèle IA dédié (Sélection de modèle plus léger ou par défaut)
-				new Setting(detailsEl)
-					.setName('Modèle IA pour cette action')
-					.setDesc('Assignez un modèle dédié (ex: modèle léger et rapide) ou utilisez le modèle par défaut du coffre')
-					.addDropdown((dropdown) => {
-						dropdown.addOption('', `(Par défaut : ${globalModel})`);
-
-						// Proposer les modèles connus pour le fournisseur actif
-						knownModels.forEach((m) => {
-							const isLighter = m.name.includes('flash') || m.name.includes('mini') || m.name.includes('haiku');
-							const label = isLighter ? `${m.name} ⚡ (Léger & rapide)` : m.name;
-							dropdown.addOption(m.name, label);
-						});
-
-						const isKnown = !prompt.model || knownModels.some((m) => m.name === prompt.model);
-						if (!isKnown && prompt.model) {
-							dropdown.addOption(prompt.model, `Personnalisé : ${prompt.model}`);
-						}
-						dropdown.addOption('__custom__', '✏️ Saisir un nom de modèle spécifique...');
-
-						dropdown.setValue(!prompt.model ? '' : (isKnown ? prompt.model : prompt.model));
-
-						dropdown.onChange(async (val) => {
-							if (val === '__custom__') {
-								const customName = prompt('Nom du modèle IA personnalisé (ex: gemini-1.5-flash, gpt-4o-mini) :');
-								if (customName && customName.trim()) {
-									prompt.model = customName.trim();
-								} else {
-									prompt.model = '';
-								}
-							} else {
-								prompt.model = val;
-							}
-							await this.plugin.saveSettings();
-							this.rerender();
-						});
-					});
-
-				// 4. Emplacement : Clic droit
-				new Setting(detailsEl)
-					.setName('Afficher dans le menu contextuel (clic droit)')
-					.setDesc('Rendre cette action accessible lors d\'un clic droit dans l\'éditeur')
-					.addToggle((toggle) => {
-						toggle
-							.setValue(prompt.showInContextMenu)
-							.onChange(async (val) => {
-								prompt.showInContextMenu = val;
-								await this.plugin.saveSettings();
-							});
-					});
-
-				// 5. Emplacement : Palette de commandes
-				new Setting(detailsEl)
-					.setName('Disponible dans la palette de commandes')
-					.setDesc('Rendre cette action exécutable via la palette (Ctrl+P / Cmd+P)')
-					.addToggle((toggle) => {
-						toggle
-							.setValue(prompt.showInCommandPalette)
-							.onChange(async (val) => {
-								prompt.showInCommandPalette = val;
-								await this.plugin.saveSettings();
-								this.plugin.registerCustomPromptCommands();
-							});
-					});
-
-				// 6. Condition : Sélection requise
-				new Setting(detailsEl)
-					.setName('Nécessite une sélection de texte')
-					.setDesc('Si activé, l\'action n\'apparaît et ne s\'applique que si du texte est sélectionné')
-					.addToggle((toggle) => {
-						toggle
-							.setValue(Boolean(prompt.requiresSelection))
-							.onChange(async (val) => {
-								prompt.requiresSelection = val;
-								await this.plugin.saveSettings();
-							});
-					});
-
-				// 7. Consigne système / Prompt
-				const promptSection = detailsEl.createDiv({ cls: 'sbm-prompt-instruction-section' });
-				promptSection.createDiv({
-					text: 'Consigne système / Prompt IA :',
-					cls: 'sbm-prompt-instruction-label'
-				});
-				const textarea = promptSection.createEl('textarea', {
-					cls: 'sbm-prompt-instruction-textarea'
-				});
-				textarea.value = prompt.systemInstruction;
-				textarea.rows = 5;
-				textarea.addEventListener('change', async () => {
-					prompt.systemInstruction = textarea.value.trim();
-					await this.plugin.saveSettings();
-				});
-
-				// 8. Actions (Réinitialiser pour builtin, Supprimer pour custom)
-				const actionsFooter = detailsEl.createDiv({ cls: 'sbm-prompt-actions-footer' });
-				if (prompt.actionType === 'builtin') {
-					const resetBtn = actionsFooter.createEl('button', {
-						cls: 'sbm-prompt-btn-secondary',
-						text: '↺ Réinitialiser aux valeurs d\'origine'
-					});
-					resetBtn.addEventListener('click', async () => {
-						const defaultDef = DEFAULT_CONFIGURED_PROMPTS.find((d) => d.id === prompt.id);
-						if (defaultDef) {
-							prompt.name = defaultDef.name;
-							prompt.description = defaultDef.description;
-							prompt.systemInstruction = defaultDef.systemInstruction;
-							prompt.model = defaultDef.model;
-							prompt.showInContextMenu = defaultDef.showInContextMenu;
-							prompt.showInCommandPalette = defaultDef.showInCommandPalette;
-							prompt.requiresSelection = defaultDef.requiresSelection;
-							prompt.enabled = defaultDef.enabled;
-							await this.plugin.saveSettings();
-							new Notice(`Prompt "${prompt.name}" réinitialisé aux valeurs d'origine.`);
-							this.rerender();
-						}
-					});
-				} else {
-					const deleteBtn = actionsFooter.createEl('button', {
-						cls: 'sbm-prompt-btn-danger',
-						text: '🗑️ Supprimer ce prompt personnalisé'
-					});
-					deleteBtn.addEventListener('click', async () => {
-						prompts.splice(index, 1);
-						this.expandedPromptIds.delete(prompt.id);
-						await this.plugin.saveSettings();
-						new Notice(`Prompt "${prompt.name}" supprimé.`);
-						this.rerender();
-					});
-				}
-			}
-		});
-
-		// Section d'ajout d'un nouveau prompt
-		const addGroup = new SettingGroup(this.containerEl).setHeading('Ajouter un nouveau prompt personnalisé', 'plus-circle');
-
-		let newName = '';
-		let newDesc = '';
-		let newModel = '';
-		let newInContextMenu = true;
-		let newInCommandPalette = true;
-		let newRequiresSelection = true;
-		let newInstruction = '';
-
-		addGroup.addSetting((setting) => {
-			setting
-				.setName('Nom du nouveau prompt')
-				.setDesc('Ex: Traduire en anglais, Synthétiser pour un email, Vulgariser...')
-				.addText((text) => {
-					text.setPlaceholder('Ex: Traduire en anglais').onChange((val) => {
-						newName = val.trim();
-					});
-				});
-		});
-
-		addGroup.addSetting((setting) => {
-			setting
-				.setName('Description courte')
-				.setDesc('Brève explication du rôle du prompt')
-				.addText((text) => {
-					text.setPlaceholder('Ex: Traduit le texte sélectionné en anglais professionnel').onChange((val) => {
-						newDesc = val.trim();
-					});
-				});
-		});
-
-		addGroup.addSetting((setting) => {
-			setting
-				.setName('Modèle IA pour ce prompt')
-				.setDesc('Sélectionnez un modèle léger ou laissez par défaut')
-				.addDropdown((dropdown) => {
-					dropdown.addOption('', `(Par défaut : ${globalModel})`);
-					knownModels.forEach((m) => {
-						const isLighter = m.name.includes('flash') || m.name.includes('mini') || m.name.includes('haiku');
-						const label = isLighter ? `${m.name} ⚡ (Léger & rapide)` : m.name;
-						dropdown.addOption(m.name, label);
-					});
-					dropdown.onChange((val) => {
-						newModel = val;
-					});
-				});
-		});
-
-		addGroup.addSetting((setting) => {
-			setting
-				.setName('Afficher dans le menu contextuel (clic droit)')
-				.addToggle((toggle) => {
-					toggle.setValue(newInContextMenu).onChange((val) => {
-						newInContextMenu = val;
-					});
-				});
-		});
-
-		addGroup.addSetting((setting) => {
-			setting
-				.setName('Disponible dans la palette de commandes')
-				.addToggle((toggle) => {
-					toggle.setValue(newInCommandPalette).onChange((val) => {
-						newInCommandPalette = val;
-					});
-				});
-		});
-
-		addGroup.addSetting((setting) => {
-			setting
-				.setName('Nécessite une sélection de texte')
-				.addToggle((toggle) => {
-					toggle.setValue(newRequiresSelection).onChange((val) => {
-						newRequiresSelection = val;
-					});
-				});
-		});
-
-		const newInstructionContainer = addGroup.getGroupEl().createDiv({ cls: 'sbm-prompt-instruction-section' });
-		newInstructionContainer.createDiv({
-			text: 'Consigne système / Prompt IA :',
-			cls: 'sbm-prompt-instruction-label'
-		});
-		const newTextarea = newInstructionContainer.createEl('textarea', {
-			cls: 'sbm-prompt-instruction-textarea'
-		});
-		newTextarea.placeholder = 'Ex: Tu es un traducteur bilingue chevronné. Traduis le texte suivant en anglais britannique fluide et professionnel. Renvoie UNIQUEMENT la traduction sans commentaire.';
-		newTextarea.rows = 4;
-		newTextarea.addEventListener('input', () => {
-			newInstruction = newTextarea.value.trim();
-		});
-
-		addGroup.addSetting((setting) => {
-			setting.addButton((btn) => {
-				btn
-					.setButtonText('+ Créer ce prompt')
-					.setCta()
-					.onClick(async () => {
-						if (!newName) {
-							new Notice('Veuillez renseigner un nom pour le prompt.');
-							return;
-						}
-						if (!newInstruction) {
-							new Notice('Veuillez définir une consigne système pour le prompt.');
-							return;
-						}
-
-						const newPrompt: ConfiguredPrompt = {
-							id: `custom-${Date.now()}`,
-							name: newName,
-							description: newDesc,
-							systemInstruction: newInstruction,
-							model: newModel || '',
-							icon: 'sparkles',
-							showInContextMenu: newInContextMenu,
-							showInCommandPalette: newInCommandPalette,
-							requiresSelection: newRequiresSelection,
-							actionType: 'custom',
-							enabled: true
-						};
-
-						prompts.push(newPrompt);
-						this.expandedPromptIds.add(newPrompt.id);
-						await this.plugin.saveSettings();
-						this.plugin.registerCustomPromptCommands();
-						new Notice(`Prompt "${newName}" créé avec succès !`);
-						this.rerender();
-					});
-			});
+					await this.save({ commands: true, rerender: true });
+				}));
 		});
 	}
 }

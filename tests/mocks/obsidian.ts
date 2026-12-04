@@ -89,12 +89,29 @@ export class Menu {
 	showAtPosition(_pos: { x: number; y: number }) { return this; }
 }
 
+export class SuggestModal<T = unknown> extends Modal {
+	_type?: T;
+	constructor(public app: unknown) {
+		super();
+	}
+	setPlaceholder(_p: string) {}
+	setInstructions(_i: unknown[]) {}
+	getSuggestions(_query: string): T[] { return []; }
+	renderSuggestion(_item: T, _el: HTMLElement) {}
+	onChooseSuggestion(_item: T, _evt: MouseEvent | KeyboardEvent) {}
+}
+
+export function debounce<T extends (...args: any[]) => unknown>(fn: T): T {
+	return fn;
+}
+
 export class FuzzySuggestModal<T = unknown> extends Modal {
 	_type?: T;
 	constructor(public app: unknown) {
 		super();
 	}
 	setPlaceholder(_p: string) {}
+	setInstructions(_i: unknown[]) {}
 	getItems(): T[] { return []; }
 	getItemText(_item: T): string { return ''; }
 	onChooseItem(_item: T, _evt: MouseEvent | KeyboardEvent) {}

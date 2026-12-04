@@ -1,152 +1,82 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { NoteActionModal } from '../../src/modals/noteActionModal';
-import { LLMService } from '../../src/services/llmService';
+import type { PromptSessionUI } from '../../src/services/prompts/promptRunner';
 import { DEFAULT_SETTINGS } from '../../src/main';
 
-describe('NoteActionModal', () => {
-	const mockPlugin = {
-		settings: {
-			...DEFAULT_SETTINGS,
-			llmModel: 'gemini-2.5-pro',
-			llmProvider: 'gemini'
-		},
-		getSecretApiKey: vi.fn().mockResolvedValue('test-key')
+function fakeSession(overrides: Partial<PromptSessionUI> = {}): PromptSessionUI {
+	return {
+		title: 'Corriger',
+		icon: 'check',
+		model: undefined,
+		targetInfo: () => ({ label: 'Sélection', icon: 'text-select', detail: '12 car.' }),
+		targetOptions: () => [],
+		setTarget: () => true,
+		referenceChips: () => [],
+		removeReference: () => undefined,
+		addReference: async () => false,
+		generate: vi.fn(async () => 'Premier résultat'),
+		refine: vi.fn(async () => 'Résultat ajusté'),
+		primary: () => ({ spec: { kind: 'replace' }, label: 'Remplacer la sélection', icon: 'replace' }),
+		destinations: () => [
+			{ spec: { kind: 'replace' }, label: 'Remplacer la sélection', icon: 'replace' },
+			{ spec: { kind: 'note-end' }, label: 'Fin de la note', icon: 'chevrons-down' }
+		],
+		apply: vi.fn(async () => true),
+		...overrides
 	};
+}
 
-	const mockApp = {};
+describe('NoteActionModal', () => {
+	const plugin = { settings: { ...DEFAULT_SETTINGS, llmModel: 'gemini-2.5-pro', llmProvider: 'gemini' } };
 
-	beforeEach(() => {
-		vi.restoreAllMocks();
-	});
-
-	it('should execute initial generation on open and call onApplyReplace on handleReplace', async () => {
-		const onApplyReplace = vi.fn();
-		const onApplyInsert = vi.fn();
-
-		const modal = new NoteActionModal(mockApp as any, mockPlugin as any, {
-			title: 'Corriger sans reformuler',
-			icon: 'check-check',
-			actionType: 'correct',
-			sourceText: 'Texte avec fôtes',
-			generateInitial: vi.fn().mockResolvedValue('Texte sans fautes'),
-			onApplyReplace,
-			onApplyInsert
-		});
-
+	it('génère à l\'ouverture et applique la destination par défaut', async () => {
+		const session = fakeSession();
+		const modal = new NoteActionModal({} as never, plugin as never, session);
 		modal.open();
 		await modal.readyPromise;
-
-		modal.handleReplace();
-		expect(onApplyReplace).toHaveBeenCalledWith('Texte sans fautes');
-		expect(onApplyInsert).not.toHaveBeenCalled();
+		expect(session.generate).toHaveBeenCalledWith('gemini-2.5-pro', 'gemini');
+		expect(await modal.applyPrimary()).toBe(true);
+		expect(session.apply).toHaveBeenCalledWith({ kind: 'replace' }, 'Premier résultat');
 	});
 
-	it('should call onApplyInsert on handleInsert', async () => {
-		const onApplyReplace = vi.fn();
-		const onApplyInsert = vi.fn();
-
-		const modal = new NoteActionModal(mockApp as any, mockPlugin as any, {
-			title: 'Reformuler la sélection',
-			icon: 'sparkles',
-			actionType: 'rephrase',
-			sourceText: 'Texte brut',
-			generateInitial: vi.fn().mockResolvedValue('Texte élégant'),
-			onApplyReplace,
-			onApplyInsert
-		});
-
+	it('applique une autre destination choisie dans le menu', async () => {
+		const session = fakeSession();
+		const modal = new NoteActionModal({} as never, plugin as never, session);
 		modal.open();
 		await modal.readyPromise;
-
-		modal.handleInsert();
-		expect(onApplyInsert).toHaveBeenCalledWith('Texte élégant');
-		expect(onApplyReplace).not.toHaveBeenCalled();
+		await modal.applyDestination(session.destinations()[1]);
+		expect(session.apply).toHaveBeenCalledWith({ kind: 'note-end' }, 'Premier résultat');
 	});
 
-	it('should update result when executeFollowUp is called', async () => {
-		vi.spyOn(LLMService, 'generateResponse').mockResolvedValue({
-			content: 'Texte encore plus concis'
-		} as any);
-
-		const onApplyReplace = vi.fn();
-		const onApplyInsert = vi.fn();
-
-		const modal = new NoteActionModal(mockApp as any, mockPlugin as any, {
-			title: 'Résumer',
-			icon: 'file-text',
-			actionType: 'summarize',
-			sourceText: 'Long texte de départ',
-			generateInitial: vi.fn().mockResolvedValue('Premier résumé'),
-			onApplyReplace,
-			onApplyInsert
-		});
-
+	it('reste ouverte si l\'application échoue', async () => {
+		const session = fakeSession({ apply: vi.fn(async () => false) });
+		const modal = new NoteActionModal({} as never, plugin as never, session);
+		const close = vi.spyOn(modal, 'close');
 		modal.open();
 		await modal.readyPromise;
-
-		await modal.executeFollowUp('Fais plus court');
-
-		modal.handleReplace();
-		expect(onApplyReplace).toHaveBeenCalledWith('Texte encore plus concis');
+		expect(await modal.applyPrimary()).toBe(false);
+		expect(close).not.toHaveBeenCalled();
 	});
 
-	it('should use overrideModel consistently for both header and footer and follow-up requests', async () => {
-		const spy = vi.spyOn(LLMService, 'generateResponse').mockResolvedValue({
-			content: 'Texte raffiné avec le modèle léger'
-		} as any);
-
-		const modal = new NoteActionModal(mockApp as any, mockPlugin as any, {
-			title: 'Corriger sans reformuler',
-			icon: 'check-check',
-			actionType: 'correct',
-			sourceText: 'Texte source',
-			overrideModel: 'gemini-1.5-flash', // Lighter model
-			generateInitial: vi.fn().mockResolvedValue('Texte corrigé initial'),
-			onApplyReplace: vi.fn(),
-			onApplyInsert: vi.fn()
-		});
-
+	it('l\'ajustement remplace le résultat et utilise le modèle choisi', async () => {
+		const session = fakeSession({ model: 'gemini-1.5-flash' });
+		const modal = new NoteActionModal({} as never, plugin as never, session);
 		modal.open();
 		await modal.readyPromise;
-
-		// Verify model is gemini-1.5-flash and not the default gemini-2.5-pro
-		expect((modal as any).currentModel).toBe('gemini-1.5-flash');
-
-		await modal.executeFollowUp('Ajoute une majuscule');
-
-		expect(spy).toHaveBeenCalled();
-		const config = spy.mock.calls[0][1];
-		expect(config.model).toBe('gemini-1.5-flash');
+		expect((modal as unknown as { currentModel: string }).currentModel).toBe('gemini-1.5-flash');
+		(modal as unknown as { currentModel: string }).currentModel = 'gpt-4o-mini';
+		await modal.executeFollowUp('Plus formel');
+		expect(session.refine).toHaveBeenCalledWith('Premier résultat', 'Plus formel', 'gpt-4o-mini', 'gemini');
+		await modal.applyPrimary();
+		expect(session.apply).toHaveBeenCalledWith({ kind: 'replace' }, 'Résultat ajusté');
 	});
 
-	it('should allow modifying currentModel for follow-up responses', async () => {
-		const spy = vi.spyOn(LLMService, 'generateResponse').mockResolvedValue({
-			content: 'Texte raffiné avec le modèle modifié'
-		} as any);
-
-		const modal = new NoteActionModal(mockApp as any, mockPlugin as any, {
-			title: 'Corriger sans reformuler',
-			icon: 'check-check',
-			actionType: 'correct',
-			sourceText: 'Texte source',
-			overrideModel: 'gemini-1.5-flash',
-			generateInitial: vi.fn().mockResolvedValue('Texte corrigé'),
-			onApplyReplace: vi.fn(),
-			onApplyInsert: vi.fn()
-		});
-
+	it('n\'applique rien tant que la génération n\'a pas abouti', async () => {
+		const session = fakeSession({ generate: vi.fn(async () => { throw new Error('quota'); }) });
+		const modal = new NoteActionModal({} as never, plugin as never, session);
 		modal.open();
 		await modal.readyPromise;
-
-		// User changes model to gpt-4o-mini
-		(modal as any).currentModel = 'gpt-4o-mini';
-		(modal as any).updateModelBtn();
-		(modal as any).updateHeaderModelBadge();
-
-		await modal.executeFollowUp('Rends plus formel');
-
-		expect(spy).toHaveBeenCalled();
-		const config = spy.mock.calls[0][1];
-		expect(config.model).toBe('gpt-4o-mini');
+		expect(await modal.applyPrimary()).toBe(false);
+		expect(session.apply).not.toHaveBeenCalled();
 	});
 });
