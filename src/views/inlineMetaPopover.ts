@@ -16,6 +16,7 @@ export interface PopoverFieldConfig {
 
 export class InlineMetaPopover {
 	private popoverEl: HTMLElement | null = null;
+	private listenerDoc: Document | null = null;
 	private outsideClickListener: ((e: MouseEvent) => void) | null = null;
 	private keyListener: ((e: KeyboardEvent) => void) | null = null;
 	private suggest: { isBusy(): boolean; close(): void } | null = null;
@@ -27,10 +28,11 @@ export class InlineMetaPopover {
 
 		const popover = createDiv();
 		popover.className = 'sbm-inline-popover';
-		popover.style.position = 'fixed';
-		popover.style.top = `${rect.bottom + window.scrollY + 6}px`;
-		popover.style.left = `${Math.min(rect.left + window.scrollX, window.innerWidth - 220)}px`;
-		popover.style.zIndex = '1000';
+		const win = targetEl.win;
+		popover.setCssStyles({
+			top: `${rect.bottom + win.scrollY + 6}px`,
+			left: `${Math.min(rect.left + win.scrollX, win.innerWidth - 220)}px`
+		});
 
 		popover.createDiv({ cls: 'sbm-popover-title', text: config.title });
 
@@ -123,7 +125,9 @@ export class InlineMetaPopover {
 			window.setTimeout(() => input.focus(), 50);
 		}
 
-		document.body.appendChild(popover);
+		targetEl.doc.body.appendChild(popover);
+		const doc = targetEl.doc;
+		this.listenerDoc = doc;
 		this.popoverEl = popover;
 
 		this.outsideClickListener = (e: MouseEvent) => {
@@ -142,8 +146,8 @@ export class InlineMetaPopover {
 			}
 		};
 
-		document.addEventListener('mousedown', this.outsideClickListener);
-		document.addEventListener('keydown', this.keyListener);
+		doc.addEventListener('mousedown', this.outsideClickListener);
+		doc.addEventListener('keydown', this.keyListener);
 	}
 
 	public close(): void {
@@ -155,12 +159,12 @@ export class InlineMetaPopover {
 		}
 
 		if (this.outsideClickListener) {
-			document.removeEventListener('mousedown', this.outsideClickListener);
+			this.listenerDoc?.removeEventListener('mousedown', this.outsideClickListener);
 			this.outsideClickListener = null;
 		}
 
 		if (this.keyListener) {
-			document.removeEventListener('keydown', this.keyListener);
+			this.listenerDoc?.removeEventListener('keydown', this.keyListener);
 			this.keyListener = null;
 		}
 	}

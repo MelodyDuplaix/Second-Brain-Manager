@@ -116,7 +116,7 @@ export class ActionPreviewWidget {
 				const normalized = normalizePath(prop.targetPath);
 				const file = app.vault.getFileByPath(normalized) || app.vault.getAbstractFileByPath(normalized);
 				if (file instanceof TFile) {
-					const leaf = app.workspace.getLeaf ? app.workspace.getLeaf(false) : app.workspace.activeLeaf;
+					const leaf = app.workspace.getLeaf(false);
 					if (leaf) {
 						const l = targetLine !== undefined ? targetLine : initialLineNumber;
 						await leaf.openFile(file, { eState: { line: Math.max(0, l - 1) } });
@@ -708,7 +708,7 @@ export class ActionPreviewWidget {
 				} else if (prop.type === 'update_task') {
 					const up = prop;
 					up.newDueDate = null;
-					(up as any).newScheduledDate = null;
+					up.newScheduledDate = null;
 					up.newStartDate = null;
 				}
 				updateUI();
@@ -1036,7 +1036,7 @@ export class ActionPreviewWidget {
 				const val = dateInput.value.trim();
 				upProp.newDueDate = val || null;
 				if (!val) {
-					(upProp as any).newScheduledDate = null;
+					upProp.newScheduledDate = null;
 					upProp.newStartDate = null;
 				}
 				updateUI();
@@ -1057,7 +1057,7 @@ export class ActionPreviewWidget {
 					e.preventDefault();
 					upProp.newDueDate = val;
 					if (val === null) {
-						(upProp as any).newScheduledDate = null;
+						upProp.newScheduledDate = null;
 						upProp.newStartDate = null;
 					}
 					dateInput.value = val || '';
@@ -1513,7 +1513,7 @@ export class ActionPreviewWidget {
 		const normalized = normalizePath(filePath);
 		const file = app.vault.getFileByPath(normalized) || app.vault.getAbstractFileByPath(normalized);
 		if (file instanceof TFile) {
-			const leaf = app.workspace.getLeaf ? app.workspace.getLeaf(false) : app.workspace.activeLeaf;
+			const leaf = app.workspace.getLeaf(false);
 			if (leaf) {
 				await leaf.openFile(file);
 			}

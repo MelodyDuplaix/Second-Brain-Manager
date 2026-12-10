@@ -1,13 +1,7 @@
 import { App, MarkdownView, TFile, TFolder, WorkspaceLeaf, normalizePath, moment } from 'obsidian';
-import { communityPlugin, corePluginOptions, executeCommand, isInRootSplit, listCommands } from '../utils/obsidianInternals';
+import { TemplaterPlugin, communityPlugin, corePluginOptions, executeCommand, isInRootSplit, listCommands } from '../utils/obsidianInternals';
 
 /** Ce que le plugin utilise de Templater pour appliquer un modèle à une note créée. */
-interface TemplaterPlugin {
-	templater?: {
-		overwrite_file_commands?: (file: TFile) => Promise<void>;
-		parse_template?: (config: { target_file: TFile; run_mode: number }, content: string) => Promise<string>;
-	};
-}
 import { TaskParser } from '../parsers/taskParser';
 import { getTaskExclusionRules } from './taskExclusionService';
 import { DynamicRegexBuilder } from '../parsers/regexBuilder';

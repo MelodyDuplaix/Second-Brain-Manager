@@ -488,7 +488,7 @@ export class DashboardView extends ItemView {
 		const normalized = normalizePath(task.filePath);
 		const file = this.app.vault.getFileByPath(normalized) || this.app.vault.getAbstractFileByPath(normalized);
 		if (file instanceof TFile) {
-			const leaf = this.app.workspace.getUnpinnedLeaf();
+			const leaf = this.app.workspace.getLeaf(false);
 			await leaf.openFile(file, { eState: { line: task.lineNumber - 1 } });
 		}
 	}

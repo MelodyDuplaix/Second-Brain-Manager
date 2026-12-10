@@ -6,6 +6,10 @@ export const moment = momentLib;
 if (typeof window === 'undefined') {
 	(globalThis as unknown as { window: typeof globalThis }).window = globalThis;
 }
+// Fenêtre active d'Obsidian (popouts) : la fenêtre globale en test
+if (typeof (globalThis as { activeWindow?: unknown }).activeWindow === 'undefined') {
+	(globalThis as unknown as { activeWindow: typeof globalThis }).activeWindow = globalThis;
+}
 
 export function normalizePath(path: string): string {
 	if (!path) return '';

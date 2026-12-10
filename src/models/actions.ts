@@ -93,6 +93,7 @@ export interface UpdateTaskActionProposal extends BaseActionProposal {
 	newStatus?: string;
 	newDueDate?: string | null;
 	newStartDate?: string | null;
+	newScheduledDate?: string | null;
 	newPriority?: TaskPriority | null;
 	newEnergy?: number | null;
 	newPieces?: number | null;
@@ -136,6 +137,9 @@ export interface RenameNoteActionProposal extends BaseActionProposal {
 	destinationFolder?: string;
 	targetNoteName?: string;
 	linkDirection?: LinkDirection;
+	contextExplanation?: string;
+	appendContent?: string;
+	section?: string;
 }
 
 export interface CreateCalendarEventActionProposal extends BaseActionProposal {

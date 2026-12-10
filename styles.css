@@ -11571,3 +11571,32 @@ textarea.sbm-briefing-pref-textarea {
 .sbm-evening-view-container .sbm-plan-continuity {
 	margin-bottom: 12px;
 }
+
+/* ==========================================================================
+   Utilitaires (remplacent les styles posés en JS)
+   ========================================================================== */
+.sbm-inline-popover {
+	position: fixed;
+	z-index: var(--layer-popover);
+}
+
+.sbm-bare-list {
+	list-style: none;
+	padding-left: 0;
+}
+
+.sbm-reset-desc {
+	line-height: 1.45;
+}
+
+.sbm-input-xs { width: 7em; }
+.sbm-input-sm { width: 110px; }
+.sbm-input-md { width: 150px; }
+.sbm-input-lg { width: 200px; }
+
+.sbm-settings-code-textarea {
+	width: 100%;
+	min-height: 100px;
+	font-family: var(--font-monospace);
+	font-size: 12px;
+}

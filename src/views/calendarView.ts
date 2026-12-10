@@ -5,6 +5,7 @@ import { addMinutesToClock, resolveEventEnd } from '../services/calendarEventsSe
 import SecondBrainPlugin from '../main';
 
 import { asyncHandler } from '../utils/asyncHandler';
+import { ConfirmModal } from '../modals/confirmModal';
 export const VIEW_TYPE_CALENDAR = 'sbm-calendar-view';
 
 export class CalendarView extends ItemView {
@@ -621,19 +622,19 @@ export class CalendarView extends ItemView {
 
 		const deleteBtn = actionsWrap.createEl('button', { cls: 'sbm-cal-item-action-btn is-delete', title: 'Supprimer' });
 		setIcon(deleteBtn, 'trash-2');
-		deleteBtn.addEventListener('click', asyncHandler(async (e) => {
+		deleteBtn.addEventListener('click', (e) => {
 			e.stopPropagation();
-			if (window.confirm(`Voulez-vous supprimer l'événement "${ev.summary}" de Google Calendar ?`)) {
-				try {
-					await GoogleCalendarService.deleteEvent(this.plugin.settings, ev.id, ev.calendarId);
-					new Notice(`Événement "${ev.summary}" supprimé.`);
-					await this.refreshEvents();
-				} catch (err: unknown) {
-					const msg = err instanceof Error ? err.message : String(err);
-					new Notice(`Erreur lors de la suppression: ${msg}`);
-				}
+			new ConfirmModal(this.app, `Supprimer « ${ev.summary} » ?`, 'L’événement sera supprimé de Google Agenda.', asyncHandler(async () => {
+			try {
+				await GoogleCalendarService.deleteEvent(this.plugin.settings, ev.id, ev.calendarId);
+				new Notice(`Événement "${ev.summary}" supprimé.`);
+				await this.refreshEvents();
+			} catch (err: unknown) {
+				const msg = err instanceof Error ? err.message : String(err);
+				new Notice(`Erreur lors de la suppression: ${msg}`);
 			}
-		}));
+			})).open();
+		});
 
 		if (ev.htmlLink) {
 			const linkBtn = actionsWrap.createEl('a', { cls: 'sbm-cal-item-action-btn', href: ev.htmlLink, title: 'Ouvrir dans Google Calendar' });

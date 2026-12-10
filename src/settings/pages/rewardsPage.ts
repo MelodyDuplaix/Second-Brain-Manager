@@ -41,7 +41,7 @@ export function renderRewardsGroups(containerEl: HTMLElement, plugin: SecondBrai
 					.addButton((deleteBtn) => {
 						deleteBtn
 							.setIcon('trash')
-							.setWarning()
+							.setClass('mod-warning')
 							.setTooltip('Supprimer cette récompense')
 							.onClick(async () => {
 								plugin.pluginData.rewards.splice(index, 1);

@@ -1,4 +1,5 @@
-import { App, TFile, normalizePath } from 'obsidian';
+import { App, TFile, moment, normalizePath } from 'obsidian';
+import { TemplaterPlugin, communityPlugin, corePluginOptions } from '../utils/obsidianInternals';
 import { SecondBrainSettings } from '../main';
 import { normalizeCanonicalKey } from './vaultContextService';
 
@@ -36,14 +37,14 @@ export class TemplateService {
 		}
 
 		// 1. Détection via plugin natif Obsidian "Templates"
-		const coreTemplatesFolder = (app as any).internalPlugins?.plugins?.['templates']?.instance?.options?.folder;
+		const coreTemplatesFolder = corePluginOptions(app, 'templates')?.folder;
 		if (coreTemplatesFolder && typeof coreTemplatesFolder === 'string') {
 			return normalizePath(coreTemplatesFolder.trim());
 		}
 
 		// 2. Détection via plugin communautaire "Templater"
-		const templaterFolder = (app as any).plugins?.plugins?.['templater-obsidian']?.settings?.templates_folder ||
-			(app as any).plugins?.plugins?.['templater-obsidian']?.settings?.template_folder;
+		const templaterSettings = communityPlugin<TemplaterPlugin>(app, 'templater-obsidian')?.settings;
+		const templaterFolder = templaterSettings?.templates_folder || templaterSettings?.template_folder;
 		if (templaterFolder && typeof templaterFolder === 'string') {
 			return normalizePath(templaterFolder.trim());
 		}
@@ -261,11 +262,8 @@ export class TemplateService {
 		// Moment format helper
 		const formatWithMoment = (fmt: string, dateVal = dateIso): string => {
 			try {
-				const momentFn = (app as any)?.moment || (window as any)?.moment;
-				if (typeof momentFn === 'function') {
-					const m = momentFn(dateVal, 'YYYY-MM-DD');
-					if (m.isValid()) return m.format(fmt);
-				}
+				const m = moment(dateVal, 'YYYY-MM-DD');
+				if (m.isValid()) return m.format(fmt);
 			} catch {
 				// ignore
 			}
@@ -306,9 +304,9 @@ export class TemplateService {
 			.replace(/\{\{\s*folder\s*\}\}/gi, folder);
 
 		// Format personnalisé {{date:FORMAT}} ou {{DATE:FORMAT}}
-		rendered = rendered.replace(/\{\{\s*DATE:([^}]+)\s*\}\}/gi, (_, fmt) => formatWithMoment(fmt.trim(), dateIso));
-		rendered = rendered.replace(/\{\{\s*date:([^}]+)\s*\}\}/gi, (_, fmt) => formatWithMoment(fmt.trim(), dateIso));
-		rendered = rendered.replace(/\{\{\s*time:([^}]+)\s*\}\}/gi, (_, fmt) => formatWithMoment(fmt.trim(), dateIso));
+		rendered = rendered.replace(/\{\{\s*DATE:([^}]+)\s*\}\}/gi, (_, fmt: string) => formatWithMoment(fmt.trim(), dateIso));
+		rendered = rendered.replace(/\{\{\s*date:([^}]+)\s*\}\}/gi, (_, fmt: string) => formatWithMoment(fmt.trim(), dateIso));
+		rendered = rendered.replace(/\{\{\s*time:([^}]+)\s*\}\}/gi, (_, fmt: string) => formatWithMoment(fmt.trim(), dateIso));
 
 		// 3. Templater Placeholders : <% tp.file.title %>, <% tp.date.now() %>, etc.
 		rendered = rendered
@@ -331,7 +329,7 @@ export class TemplateService {
 			.replace(/<%\s*tp\.date\.tomorrow\(\)\s*%>/gi, tomorrowFr);
 
 		// Format personnalisé <% tp.date.now("FORMAT") %>
-		rendered = rendered.replace(/<%\s*tp\.date\.now\(["']([^"']+)["'][^)]*\)\s*%>/gi, (_, fmt) => formatWithMoment(fmt.trim(), dateIso));
+		rendered = rendered.replace(/<%\s*tp\.date\.now\(["']([^"']+)["'][^)]*\)\s*%>/gi, (_, fmt: string) => formatWithMoment(fmt.trim(), dateIso));
 
 		// 4. QuickAdd generic cleanups : {{VALUE}}, {{VALUE:prompt}}
 		rendered = rendered.replace(/\{\{\s*VALUE(?::[^}]+)?\s*\}\}/gi, '');
@@ -391,7 +389,7 @@ export class TemplateService {
 	 */
 	public static async executeTemplaterIfAvailable(app: App, targetFile: TFile, rawTemplate?: string): Promise<boolean> {
 		try {
-			const templaterPlugin = (app as any).plugins?.plugins?.['templater-obsidian'];
+			const templaterPlugin = communityPlugin<TemplaterPlugin>(app, 'templater-obsidian');
 			if (!templaterPlugin) return false;
 
 			if (templaterPlugin.templater?.overwrite_file_commands) {

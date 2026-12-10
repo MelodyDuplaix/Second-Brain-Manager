@@ -78,13 +78,11 @@ export class NoteActionModal extends Modal {
 		this.loadingEl.createSpan({ text: 'Génération en cours...' });
 
 		this.errorEl = contentBox.createDiv({ cls: 'sbm-note-action-error sbm-hidden' });
-		this.errorEl.style.display = 'none';
 
 		this.resultTextareaEl = contentBox.createEl('textarea', {
 			cls: 'sbm-note-action-textarea sbm-hidden',
 			attr: { placeholder: 'Le résultat généré apparaîtra ici...', spellcheck: 'false' }
 		});
-		this.resultTextareaEl.style.display = 'none';
 		this.resultTextareaEl.addEventListener('input', () => {
 			this.currentResult = this.resultTextareaEl.value;
 		});

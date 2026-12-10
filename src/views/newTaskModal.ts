@@ -152,7 +152,7 @@ export class NewTaskModal extends Modal {
 		form.addEventListener('keydown', (e: KeyboardEvent) => {
 			if (e.key !== 'Enter' || e.isComposing) return;
 			const mod = e.ctrlKey || e.metaKey;
-			if (!mod && (e.target instanceof HTMLButtonElement || suggest.isBusy())) return;
+			if (!mod && ((e.target as HTMLElement | null)?.instanceOf?.(HTMLButtonElement) || suggest.isBusy())) return;
 			e.preventDefault();
 			e.stopPropagation();
 			suggest.close();

@@ -144,7 +144,7 @@ export class TaskCardWidget {
 		});
 		piecesBadge.title = 'Cliquer pour modifier la récompense en pièces';
 		// Gamification désactivée : la récompense n'a plus de sens sur la carte
-		if (plugin.isFeatureEnabled?.('gamification') === false) piecesBadge.style.display = 'none';
+		if (plugin.isFeatureEnabled?.('gamification') === false) piecesBadge.hide();
 		piecesBadge.addEventListener('click', (e) => {
 			const current = (task.pieces || 1).toString();
 			TaskCardWidget.popover.open(e.currentTarget as HTMLElement, {
@@ -332,7 +332,7 @@ export class TaskCardWidget {
 		const normalized = normalizePath(task.filePath);
 		const file = app.vault.getFileByPath(normalized) || app.vault.getAbstractFileByPath(normalized);
 		if (file instanceof TFile) {
-			const leaf = app.workspace.getUnpinnedLeaf();
+			const leaf = app.workspace.getLeaf(false);
 			await leaf.openFile(file, { eState: { line: task.lineNumber - 1 } });
 		}
 	}

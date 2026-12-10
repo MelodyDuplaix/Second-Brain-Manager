@@ -4,9 +4,7 @@ import {
 	ActionResult,
 	CreateTaskActionProposal,
 	UpdateTaskActionProposal,
-	DecomposeTaskActionProposal,
-	CreateCalendarEventActionProposal,
-	UpdateCalendarEventActionProposal
+	DecomposeTaskActionProposal
 } from '../models/actions';
 import { TaskMutator } from '../mutators/taskMutator';
 import { MatrixAdapterFactory } from '../adapters/matrixAdapter';
@@ -44,7 +42,6 @@ export class ActionExecutor {
 			if (newContent !== oldContent) {
 				await this.app.vault.modify(file, newContent);
 				modified = true;
-				console.log(`[Second Brain Manager] Fichier "${file.path}" modifié avec succès sur le disque.`);
 			} else {
 				console.warn(`[Second Brain Manager] Le contenu de "${file.path}" n'a pas changé après application de l'updater.`);
 			}
@@ -73,8 +70,8 @@ export class ActionExecutor {
 				const leaves = this.app.workspace.getLeavesOfType('markdown');
 				for (const leaf of leaves) {
 					const view = leaf.view as MarkdownView;
-					if (view && (view as any).file && view.editor) {
-						const leafPath = (view as any).file.path;
+					if (view?.file && view.editor) {
+						const leafPath = view.file.path;
 						if (normalizeCanonicalKey(leafPath) === targetCanonicalKey) {
 							if (newContent) {
 								view.editor.setValue(newContent);
@@ -102,9 +99,7 @@ export class ActionExecutor {
 			}
 
 			try {
-				console.log(`[Second Brain Manager] Exécution de la proposition (${proposal.type}) pour "${proposal.targetPath}":`, proposal);
 				const result = await this.executeSingleProposal(proposal);
-				console.log(`[Second Brain Manager] Résultat de l'exécution:`, result);
 				results.push(result);
 			} catch (err: unknown) {
 				const errorMsg = err instanceof Error ? err.message : String(err);
@@ -799,30 +794,20 @@ export class ActionExecutor {
 
 				if (proposal.targetNoteName) {
 					const direction = proposal.linkDirection || 'forward';
-					await this.executeNoteLink(currentFile, proposal.targetNoteName, direction, (proposal as any).contextExplanation);
+					await this.executeNoteLink(currentFile, proposal.targetNoteName, direction, proposal.contextExplanation);
 				}
 
-				if ((proposal as any).appendContent) {
-					const textToAppend = (proposal as any).appendContent;
-					const section = (proposal as any).section;
-					await this.app.vault.process(currentFile, (content) => {
-						if (section) {
-							const sectionHeader = `## ${section}`;
-							if (content.includes(sectionHeader)) {
-								return content.replace(sectionHeader, `${sectionHeader}\n\n${textToAppend}`);
-							} else {
-								return `${content.trim()}\n\n${sectionHeader}\n${textToAppend}\n`;
-							}
-						}
-						return `${content.trim()}\n\n${textToAppend}\n`;
-					});
+				if (proposal.appendContent) {
+					const textToAppend = proposal.appendContent;
+					const section = proposal.section;
+					await this.app.vault.process(currentFile, (content) => appendToSection(content, textToAppend, section));
 				}
 
 				const actionsDesc: string[] = [];
 				if (proposal.destinationFolder && destFolder !== fallbackParent) actionsDesc.push(`déplacée vers "${destFolder}"`);
 				if (proposal.newFileName && proposal.newFileName !== file.name) actionsDesc.push(`renommée en "${finalFileName}"`);
 				if (proposal.targetNoteName) actionsDesc.push(`liée à [[${proposal.targetNoteName}]] (${proposal.linkDirection || 'forward'})`);
-				if ((proposal as any).appendContent) actionsDesc.push(`contenu ajouté`);
+				if (proposal.appendContent) actionsDesc.push(`contenu ajouté`);
 
 				const summary = actionsDesc.length > 0
 					? `Note ${actionsDesc.join(', ')}.`
@@ -893,7 +878,7 @@ export class ActionExecutor {
 			}
 
 			case 'open_note': {
-				const openProp = proposal as any;
+				const openProp = proposal;
 				const opened = await this.vaultContext.openNoteInWorkspace(openProp.targetPath, {
 					newLeaf: openProp.newLeaf,
 					lineNumber: openProp.lineNumber
@@ -916,7 +901,7 @@ export class ActionExecutor {
 			}
 
 			case 'execute_command': {
-				const cmdProp = proposal as any;
+				const cmdProp = proposal;
 				const res = this.vaultContext.executeObsidianCommand(cmdProp.commandId);
 				return {
 					proposalId: proposal.id,
@@ -954,7 +939,8 @@ export class ActionExecutor {
 			/\b\d{4}-\d{2}-\d{2}\b/.test(resolved.path) ||
 			/\b\d{2}-\d{2}-\d{4}\b/.test(resolved.path);
 
-		const isExplicitlyNoDate = (proposal as any).dueDate === null || (proposal as any).scheduledDate === null;
+		const loose = proposal as { dueDate?: unknown; scheduledDate?: unknown };
+		const isExplicitlyNoDate = loose.dueDate === null || loose.scheduledDate === null;
 
 		if (isDailyNote && !proposal.scheduledDate && !isExplicitlyNoDate && proposal.dueDate !== undefined) {
 			const isoMatch = resolved.path.match(/\b(\d{4}-\d{2}-\d{2})\b/);
@@ -1081,8 +1067,8 @@ export class ActionExecutor {
 						line = TaskMutator.setDueDate(line, proposal.newDueDate, this.settings);
 					}
 				}
-				if ((proposal as any).newScheduledDate !== undefined) {
-					line = TaskMutator.setScheduledDate(line, (proposal as any).newScheduledDate, this.settings);
+				if (proposal.newScheduledDate !== undefined) {
+					line = TaskMutator.setScheduledDate(line, proposal.newScheduledDate, this.settings);
 				}
 				if (proposal.newStartDate !== undefined) {
 					line = TaskMutator.setStartDate(line, proposal.newStartDate, this.settings);

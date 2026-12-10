@@ -1,10 +1,19 @@
-import type { App, WorkspaceLeaf } from 'obsidian';
+import type { App, TFile, WorkspaceLeaf } from 'obsidian';
 
 /**
  * Parties d'Obsidian absentes de l'API publique, utilisées en lecture par le plugin :
  * réglages des notes quotidiennes, plugins installés, palette de commandes, onglet des réglages.
  * Chaque accès est facultatif : l'absence d'un élément ne doit jamais faire échouer le plugin.
  */
+/** Partie de Templater utilisée : exécution d'un modèle et dossier des modèles. */
+export interface TemplaterPlugin {
+	templater?: {
+		overwrite_file_commands?: (file: TFile) => Promise<void>;
+		parse_template?: (config: { target_file: TFile; run_mode: number }, content: string) => Promise<string>;
+	};
+	settings?: { templates_folder?: string; template_folder?: string };
+}
+
 export interface ObsidianCommand {
 	id: string;
 	name: string;

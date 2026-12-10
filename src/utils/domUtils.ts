@@ -13,7 +13,7 @@ export class DomUtils {
 		attrs?: SvgAttrMap,
 		textContent?: string
 	): SVGElementTagNameMap[K] {
-		const el = document.createElementNS(SVG_NS, tagName);
+		const el = activeDocument.createElementNS(SVG_NS, tagName);
 		if (attrs) {
 			for (const [key, value] of Object.entries(attrs)) {
 				if (value !== undefined) {

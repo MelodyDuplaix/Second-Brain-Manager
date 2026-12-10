@@ -89,7 +89,7 @@ export interface ConfiguredPrompt {
 	icon: string;
 	showInContextMenu: boolean;
 	showInCommandPalette: boolean;
-	/** @deprecated remplacé par `target` ; conservé pour la conversion des anciens réglages. */
+	/** Ancien champ, remplacé par `target` ; conservé pour la conversion des anciens réglages. */
 	requiresSelection?: boolean;
 	actionType: 'builtin' | 'custom';
 	builtinType?: BuiltinPromptType;
@@ -289,7 +289,6 @@ CONSIGNES STRICTES :
 		icon: 'check-check',
 		showInContextMenu: true,
 		showInCommandPalette: true,
-		requiresSelection: false,
 		actionType: 'builtin',
 		builtinType: 'correct',
 		enabled: true
@@ -303,7 +302,6 @@ CONSIGNES STRICTES :
 		icon: 'file-text',
 		showInContextMenu: true,
 		showInCommandPalette: true,
-		requiresSelection: false,
 		actionType: 'builtin',
 		builtinType: 'summarize',
 		enabled: true
@@ -317,7 +315,6 @@ CONSIGNES STRICTES :
 		icon: 'sparkles',
 		showInContextMenu: true,
 		showInCommandPalette: true,
-		requiresSelection: true,
 		actionType: 'builtin',
 		builtinType: 'rephrase',
 		enabled: true
@@ -331,7 +328,6 @@ CONSIGNES STRICTES :
 		icon: 'check-square',
 		showInContextMenu: true,
 		showInCommandPalette: true,
-		requiresSelection: false,
 		actionType: 'builtin',
 		builtinType: 'extract_tasks',
 		enabled: true
@@ -345,7 +341,6 @@ CONSIGNES STRICTES :
 		icon: 'list-tree',
 		showInContextMenu: true,
 		showInCommandPalette: true,
-		requiresSelection: false,
 		actionType: 'builtin',
 		builtinType: 'breakdown_task',
 		enabled: true

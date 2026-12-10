@@ -432,12 +432,17 @@ export default class SecondBrainPlugin extends Plugin {
 		await this.syncTasksPluginStatuses();
 		if (this.isSuperseded()) return;
 		this.applyUiDensity();
-		this.register(() => document.body.removeClass('sbm-density-compact', 'sbm-density-dense'));
+		this.register(() => this.forEachBody(body => body.removeClass('sbm-density-compact', 'sbm-density-dense')));
 		this.applyCalendarColors();
-		this.register(() => {
-			CALENDAR_COLOR_VARS.forEach(([cssVar]) => document.body.style.removeProperty(cssVar));
-			document.body.removeClass('sbm-tasks-by-priority');
-		});
+		this.register(() => this.forEachBody(body => {
+			CALENDAR_COLOR_VARS.forEach(([cssVar]) => body.style.removeProperty(cssVar));
+			body.removeClass('sbm-tasks-by-priority');
+		}));
+		// Fenêtres détachées : leur <body> reçoit les mêmes classes et variables
+		this.registerEvent(this.app.workspace.on('window-open', () => {
+			this.applyUiDensity();
+			this.applyCalendarColors();
+		}));
 
 		// Panneaux encore tenus par une instance précédente : reconstruits avec celle-ci
 		this.app.workspace.onLayoutReady(() => void this.rebuildForeignViews());
@@ -535,7 +540,7 @@ export default class SecondBrainPlugin extends Plugin {
 			this.registerDomEvent(doc, 'click', onCheckboxEvent, { capture: true });
 			this.registerDomEvent(doc, 'change', onCheckboxEvent, { capture: true });
 		};
-		watchCheckboxes(document);
+		watchCheckboxes(this.mainDocument());
 		// Fenêtres détachées : leur document est distinct de celui de la fenêtre principale
 		this.registerEvent(this.app.workspace.on('window-open', (win) => watchCheckboxes(win.doc)));
 
@@ -960,7 +965,7 @@ export default class SecondBrainPlugin extends Plugin {
 			this.pruningDuplicateViews = false;
 		}
 		if (duplicates.length > 0) {
-			console.info(`[Second Brain Manager] ${duplicates.length} onglet(s) en double fermé(s).`);
+			console.debug(`[Second Brain Manager] ${duplicates.length} onglet(s) en double fermé(s).`);
 		}
 		return duplicates.length;
 	}
@@ -993,19 +998,39 @@ export default class SecondBrainPlugin extends Plugin {
 	/** Applique la densité choisie via une classe sur <body> (lue par styles.css). */
 	public applyUiDensity(): void {
 		const density = this.settings.uiDensity || 'compact';
-		document.body.toggleClass('sbm-density-compact', density === 'compact');
-		document.body.toggleClass('sbm-density-dense', density === 'dense');
+		this.forEachBody(body => {
+			body.toggleClass('sbm-density-compact', density === 'compact');
+			body.toggleClass('sbm-density-dense', density === 'dense');
+		});
 	}
 
 	/** Couleurs choisies dans les réglages, exposées en variables CSS (vues, aperçus et fantômes de glisser). */
 	public applyCalendarColors(): void {
-		for (const [cssVar, key] of CALENDAR_COLOR_VARS) {
-			const value = String(this.settings[key] || '').trim();
-			if (value) document.body.style.setProperty(cssVar, value);
-			else document.body.style.removeProperty(cssVar);
-		}
-		// Sans quadrants, les tâches sont colorées selon leur priorité
-		document.body.toggleClass('sbm-tasks-by-priority', this.settings.matrixEnabled === false);
+		const byPriority = this.settings.matrixEnabled === false;
+		this.forEachBody(body => {
+			for (const [cssVar, key] of CALENDAR_COLOR_VARS) {
+				const value = String(this.settings[key] || '').trim();
+				if (value) body.style.setProperty(cssVar, value);
+				else body.style.removeProperty(cssVar);
+			}
+			// Sans quadrants, les tâches sont colorées selon leur priorité
+			body.toggleClass('sbm-tasks-by-priority', byPriority);
+		});
+	}
+
+	/** Document de la fenêtre principale. */
+	private mainDocument(): Document {
+		return this.app.workspace.containerEl?.doc ?? activeDocument;
+	}
+
+	/** <body> de la fenêtre principale et de chaque fenêtre détachée ouverte. */
+	private forEachBody(fn: (body: HTMLElement) => void): void {
+		const docs = new Set<Document>([this.mainDocument()]);
+		this.app.workspace.iterateAllLeaves(leaf => {
+			const doc = leaf.view?.containerEl?.doc;
+			if (doc) docs.add(doc);
+		});
+		docs.forEach(doc => fn(doc.body));
 	}
 
 	/** Applique un changement de couleur : variables CSS et couleurs des agendas, sans recharger les événements. */
@@ -1043,7 +1068,7 @@ export default class SecondBrainPlugin extends Plugin {
 	 * simultanés) : celle-ci a été déchargée et ne doit plus rien enregistrer.
 	 */
 	private isSuperseded(): boolean {
-		return (globalThis as unknown as Record<string, unknown>)[LIVE_INSTANCE_KEY] !== this;
+		return (window as unknown as Record<string, unknown>)[LIVE_INSTANCE_KEY] !== this;
 	}
 
 	/** Types de vue encore tenus par une instance qui n'a pas été déchargée (anciennes versions). */
@@ -1507,7 +1532,7 @@ export default class SecondBrainPlugin extends Plugin {
 		GamificationService.checkAndUnlockBadges(this.pluginData);
 		if (pruned > 0 || raw.walletBaseline === undefined) {
 			if (pruned > 0) {
-				console.info(`[Second Brain Manager] ${pruned} complétion(s) historique(s) en double retirée(s) de l'historique.`);
+				console.debug(`[Second Brain Manager] ${pruned} complétion(s) historique(s) en double retirée(s) de l'historique.`);
 			}
 			await this.savePluginData();
 		}
@@ -1633,7 +1658,7 @@ export default class SecondBrainPlugin extends Plugin {
 		this.notifyGamificationChanged(true);
 		this.refreshTaskViews();
 		if (this.pluginData.wallet.balance !== previousBalance) {
-			console.info(`[Second Brain Manager] Données synchronisées depuis un autre appareil : solde ${previousBalance} → ${this.pluginData.wallet.balance} 🪙.`);
+			console.debug(`[Second Brain Manager] Données synchronisées depuis un autre appareil : solde ${previousBalance} → ${this.pluginData.wallet.balance} 🪙.`);
 		}
 	}
 

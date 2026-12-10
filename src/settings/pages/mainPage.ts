@@ -8,6 +8,7 @@ import { ModelDiscoveryService } from '../../services/modelDiscoveryService';
 import { GoogleCalendarService } from '../../services/googleCalendarService';
 import { GoogleCalendarListEntry, CalendarRole } from '../../models/googleCalendar';
 import { STARTUP_SIDEBAR_VIEWS, UiDensity } from '../../main';
+import type { SecondBrainSettings } from '../../main';
 import { TaskStatusRegistry, TasksStatusType } from '../../models/taskStatusRegistry';
 import { getTaskExclusionRules, ExclusionReason, TaskExclusionSettings } from '../../services/taskExclusionService';
 import { TaskParser } from '../../parsers/taskParser';
@@ -44,10 +45,9 @@ export class MainPage extends BaseSettingsPage {
 
 	/** Couleur d'une variable du thème convertie en hexadécimal (valeur affichée par le sélecteur quand rien n'est choisi). */
 	private themeColorHex(cssColor: string, fallback: string): string {
-		const probe = document.body.createDiv();
-		probe.style.display = 'none';
-		probe.style.color = cssColor;
-		const rgb = getComputedStyle(probe).color;
+		const probe = this.containerEl.doc.body.createDiv({ cls: 'sbm-hidden' });
+		probe.setCssStyles({ color: cssColor });
+		const rgb = probe.win.getComputedStyle(probe).color;
 		probe.remove();
 		const m = rgb.match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/);
 		if (!m) return fallback;
@@ -184,7 +184,7 @@ export class MainPage extends BaseSettingsPage {
 				.setName('Capacité d’une journée')
 				.setDesc('Points d’énergie qu’une journée normale peut absorber. Une tâche sans ⚡ vaut 3 points.')
 				.addSlider((slider) => {
-					slider.setLimits(5, 50, 1).setValue(Number(s.calendarEnergyCapacity) || 15).setDynamicTooltip().onChange(async (val) => {
+					slider.setLimits(5, 50, 1).setValue(Number(s.calendarEnergyCapacity) || 15).onChange(async (val) => {
 						s.calendarEnergyCapacity = val;
 						await save();
 					});
@@ -232,7 +232,7 @@ export class MainPage extends BaseSettingsPage {
 				.setName('Points par heure de créneau')
 				.setDesc('Coût d’une heure d’événement ou d’entrée (au moins 1 point par créneau). 2 : une réunion d’1 h 30 vaut autant qu’une tâche moyenne.')
 				.addSlider((slider) => {
-					slider.setLimits(0.5, 6, 0.5).setValue(Number(s.calendarEnergyPointsPerHour ?? 2)).setDynamicTooltip().onChange(async (val) => {
+					slider.setLimits(0.5, 6, 0.5).setValue(Number(s.calendarEnergyPointsPerHour ?? 2)).onChange(async (val) => {
 						s.calendarEnergyPointsPerHour = val;
 						await save();
 					});
@@ -303,7 +303,7 @@ export class MainPage extends BaseSettingsPage {
 							await this.plugin.saveSettings();
 							this.refreshCalendarViews();
 						});
-						text.inputEl.style.width = '150px';
+						text.inputEl.addClass('sbm-input-md');
 					})
 					.addExtraButton((btn) => {
 						btn.setIcon('arrow-up').setTooltip('Monter').setDisabled(index === 0).onClick(() => {
@@ -583,7 +583,7 @@ export class MainPage extends BaseSettingsPage {
 							updatePreview();
 							await save();
 						});
-					text.inputEl.style.width = '110px';
+					text.inputEl.addClass('sbm-input-sm');
 				});
 		});
 
@@ -713,7 +713,7 @@ export class MainPage extends BaseSettingsPage {
 					slider
 						.setLimits(5, 120, 5)
 						.setValue(Number(s.dailyEntriesDefaultDuration) || 30)
-						.setDynamicTooltip()
+						
 						.onChange(async (val) => {
 							s.dailyEntriesDefaultDuration = val;
 							await save();
@@ -1145,10 +1145,7 @@ export class MainPage extends BaseSettingsPage {
 							await this.plugin.saveSettings();
 						});
 					textArea.inputEl.rows = 5;
-					textArea.inputEl.style.width = '100%';
-					textArea.inputEl.style.minHeight = '100px';
-					textArea.inputEl.style.fontFamily = 'monospace';
-					textArea.inputEl.style.fontSize = '12px';
+					textArea.inputEl.addClass('sbm-settings-code-textarea');
 				});
 			// Champ long : libellé au-dessus, zone de saisie sur toute la largeur
 			setting.settingEl.addClass('sbm-setting-stacked');
@@ -1669,7 +1666,7 @@ export class MainPage extends BaseSettingsPage {
 							setting.setDesc(example(value));
 							await this.plugin.saveSettings();
 						});
-					text.inputEl.style.width = '7em';
+					text.inputEl.addClass('sbm-input-xs');
 				});
 		});
 	}
@@ -2241,8 +2238,8 @@ export class MainPage extends BaseSettingsPage {
 						.addOption('whisper-local', '🧠 Modèle Whisper WebAssembly local (100% Privé & Hors-ligne)')
 						.addOption('web-speech', '⚡ Reconnaissance vocale système native (Web Speech API - 0 Mo)')
 						.setValue(this.plugin.settings.sttEngine || 'whisper-local')
-						.onChange(async (val: any) => {
-							this.plugin.settings.sttEngine = val;
+						.onChange(async (val) => {
+							this.plugin.settings.sttEngine = val as SecondBrainSettings['sttEngine'];
 							await this.plugin.saveSettings();
 							this.rerender();
 						});
@@ -2260,8 +2257,8 @@ export class MainPage extends BaseSettingsPage {
 							.addOption('whisper-tiny', '⚡ Whisper Tiny (~39 Mo - Ultra-rapide & léger)')
 							.addOption('whisper-small', '🎯 Whisper Small (~240 Mo - Haute fidélité & précision)')
 							.setValue(this.plugin.settings.sttModel || 'whisper-base')
-							.onChange(async (val: any) => {
-								this.plugin.settings.sttModel = val;
+							.onChange(async (val) => {
+								this.plugin.settings.sttModel = val as SecondBrainSettings['sttModel'];
 								await this.plugin.saveSettings();
 							});
 					});
@@ -2278,8 +2275,8 @@ export class MainPage extends BaseSettingsPage {
 						.addOption('en', '🇬🇧 Anglais')
 						.addOption('auto', '🌐 Détection automatique multilingue')
 						.setValue(this.plugin.settings.sttLanguage || 'fr')
-						.onChange(async (val: any) => {
-							this.plugin.settings.sttLanguage = val;
+						.onChange(async (val) => {
+							this.plugin.settings.sttLanguage = val as SecondBrainSettings['sttLanguage'];
 							await this.plugin.saveSettings();
 						});
 				});
@@ -2391,7 +2388,7 @@ export class MainPage extends BaseSettingsPage {
 					.addButton((btn) => {
 						btn
 							.setButtonText('Déconnecter')
-							.setWarning()
+							.setClass('mod-warning')
 							.onClick(async () => {
 								await GoogleCalendarService.logoutGoogle(this.plugin);
 								this.discoveredCalendars = null;
@@ -2479,7 +2476,7 @@ export class MainPage extends BaseSettingsPage {
 										conf.ownerName = name.trim();
 										await this.plugin.saveSettings();
 									});
-								text.inputEl.style.width = '200px';
+								text.inputEl.addClass('sbm-input-lg');
 							});
 						}
 					});
@@ -2559,7 +2556,7 @@ export class MainPage extends BaseSettingsPage {
 					slider
 						.setLimits(1, 10, 1)
 						.setValue(this.plugin.settings.energyLevel)
-						.setDynamicTooltip()
+						
 						.onChange(async (value) => {
 							this.plugin.settings.energyLevel = value;
 							await this.plugin.saveSettings();

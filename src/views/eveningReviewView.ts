@@ -460,8 +460,8 @@ export class EveningReviewView extends ItemView {
 			placeholder: 'Répondre au bilan du soir, poser une question ou débriefer de votre journée…'
 		});
 		const adjustHeight = () => {
-			textarea.style.height = 'auto';
-			textarea.style.height = `${Math.min(Math.max(textarea.scrollHeight, 44), 220)}px`;
+			textarea.setCssStyles({ height: 'auto' });
+			textarea.setCssStyles({ height: `${Math.min(Math.max(textarea.scrollHeight, 44), 220)}px` });
 		};
 		textarea.addEventListener('input', adjustHeight);
 
@@ -681,8 +681,7 @@ export class EveningReviewView extends ItemView {
 				TaskCardWidget.render(wrapper, matched, this.plugin, () => {});
 				
 				if (el.parentElement && (el.parentElement.tagName.toLowerCase() === 'ul' || el.parentElement.tagName.toLowerCase() === 'ol')) {
-					el.parentElement.style.listStyle = 'none';
-					el.parentElement.style.paddingLeft = '0';
+					el.parentElement.addClass('sbm-bare-list');
 				}
 				el.replaceWith(wrapper);
 			} else if (
@@ -699,8 +698,7 @@ export class EveningReviewView extends ItemView {
 					TaskCardWidget.render(wrapper, parsed, this.plugin, () => {});
 					
 					if (el.parentElement && (el.parentElement.tagName.toLowerCase() === 'ul' || el.parentElement.tagName.toLowerCase() === 'ol')) {
-						el.parentElement.style.listStyle = 'none';
-						el.parentElement.style.paddingLeft = '0';
+						el.parentElement.addClass('sbm-bare-list');
 					}
 					el.replaceWith(wrapper);
 				}

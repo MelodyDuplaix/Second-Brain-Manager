@@ -1,8 +1,9 @@
-import { ItemView, WorkspaceLeaf, TFile, TAbstractFile, Menu, Notice, Modal, App, setIcon, normalizePath, debounce, Events, Platform } from 'obsidian';
+import { ItemView, WorkspaceLeaf, TFile, TAbstractFile, Menu, Notice, App, setIcon, normalizePath, debounce, Events, Platform } from 'obsidian';
 import { ObsidianTask, TaskPriority } from '../models/task';
 import { TaskMutator } from '../mutators/taskMutator';
 import { MatrixAdapterFactory, MatrixQuadrant, MatrixFeature } from '../adapters/matrixAdapter';
 import { InlineMetaPopover } from './inlineMetaPopover';
+import { ConfirmModal } from '../modals/confirmModal';
 import { VaultContextService } from '../services/vaultContextService';
 import { NewTaskModal } from './newTaskModal';
 import { ActionExecutor } from '../services/actionExecutor';
@@ -1135,8 +1136,7 @@ export class TaskCalendarView extends ItemView {
 		peek.empty();
 		fill(peek);
 		peek.removeClass('is-visible');
-		peek.style.left = '0px';
-		peek.style.top = '0px';
+		peek.setCssStyles({ left: '0px', top: '0px' });
 		const rect = anchor.getBoundingClientRect();
 		const pw = peek.offsetWidth;
 		const ph = peek.offsetHeight;
@@ -2756,8 +2756,7 @@ export class TaskCalendarView extends ItemView {
 		const bottom = Math.min(endH * 60, Math.max(top + GRID_MIN_SPAN, end));
 		d.preview.style.top = `${(top - startH * 60) / 60 * hh + 1}px`;
 		d.preview.style.height = `${Math.max(18, (bottom - top) / 60 * hh - 2)}px`;
-		d.preview.style.left = '2px';
-		d.preview.style.width = 'calc(100% - 4px)';
+		d.preview.setCssStyles({ left: '2px', width: 'calc(100% - 4px)' });
 		const label = d.preview.querySelector('.sbm-tcal-tg-preview-label');
 		const dayLabel = day !== d.item.day ? ` · ${CalendarDate.format(day, { weekday: 'short', day: 'numeric' })}` : '';
 		const showEnd = !(d.item.point && isMoveMode(d.mode));
@@ -4752,33 +4751,3 @@ export class TaskCalendarView extends ItemView {
 	}
 }
 
-class ConfirmModal extends Modal {
-	constructor(
-		app: App,
-		private heading: string,
-		private message: string,
-		private onConfirm: () => void,
-		/** Libellé du bouton de confirmation ; par défaut une suppression */
-		private confirmLabel = 'Supprimer'
-	) {
-		super(app);
-	}
-
-	onOpen(): void {
-		this.titleEl.setText(this.heading);
-		this.contentEl.createEl('p', { text: this.message });
-		const row = this.contentEl.createDiv({ cls: 'modal-button-container' });
-		const cancel = row.createEl('button', { text: 'Annuler' });
-		cancel.addEventListener('click', () => this.close());
-		const ok = row.createEl('button', { text: this.confirmLabel, cls: this.confirmLabel === 'Supprimer' ? 'mod-warning' : 'mod-cta' });
-		ok.addEventListener('click', () => {
-			this.close();
-			this.onConfirm();
-		});
-		window.setTimeout(() => ok.focus(), 30);
-	}
-
-	onClose(): void {
-		this.contentEl.empty();
-	}
-}

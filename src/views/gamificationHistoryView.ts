@@ -710,9 +710,9 @@ export class ResetGamificationModal extends Modal {
 		const eventsCount = Object.keys(this.plugin.pluginData?.completionEvents || {}).length;
 
 		const desc = contentEl.createEl('p', {
+			cls: 'sbm-reset-desc',
 			text: `Voulez-vous archiver votre progression actuelle (${currentBalance} 🪙, série de ${currentStreak} j, ${eventsCount} tâches validées) et repartir sur de nouvelles bases ?`
 		});
-		desc.style.lineHeight = '1.45';
 
 		const noteInfo = contentEl.createDiv({ cls: 'sbm-reset-info-box' });
 		noteInfo.createEl('p', {

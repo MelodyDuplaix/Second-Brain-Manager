@@ -297,7 +297,7 @@ export function propertyKeys(app: App, file: TFile | null): string[] {
 export function showOutcome(outcome: ApplyOutcome, fallbackText?: string): void {
 	if (!outcome.ok) {
 		// Le texte n'est pas perdu : il part dans le presse-papier, quand il y en a un
-		const clipboard = (globalThis as { navigator?: Navigator }).navigator?.clipboard;
+		const clipboard = activeWindow.navigator?.clipboard;
 		if (fallbackText && clipboard) void clipboard.writeText(fallbackText).catch(() => undefined);
 		new Notice(`⚠️ ${outcome.message}`, 7000);
 		return;

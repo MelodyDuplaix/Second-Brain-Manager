@@ -650,8 +650,8 @@ export class BriefingView extends ItemView {
 			placeholder: 'Répondre au briefing, demander un ajustement ou affiner votre programme…'
 		});
 		const adjustHeight = () => {
-			textarea.style.height = 'auto';
-			textarea.style.height = `${Math.min(Math.max(textarea.scrollHeight, 44), 220)}px`;
+			textarea.setCssStyles({ height: 'auto' });
+			textarea.setCssStyles({ height: `${Math.min(Math.max(textarea.scrollHeight, 44), 220)}px` });
 		};
 		textarea.addEventListener('input', adjustHeight);
 

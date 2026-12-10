@@ -1400,10 +1400,10 @@ export class ChatView extends ItemView {
 
 	private adjustTextareaHeight(): void {
 		if (!this.textareaEl) return;
-		this.textareaEl.style.height = 'auto';
+		this.textareaEl.setCssStyles({ height: 'auto' });
 		const scrollH = this.textareaEl.scrollHeight;
 		const targetHeight = Math.min(Math.max(scrollH, 44), 220);
-		this.textareaEl.style.height = `${targetHeight}px`;
+		this.textareaEl.setCssStyles({ height: `${targetHeight}px` });
 	}
 
 	private updateVoiceInlineStatus(status: { text: string; isRecording?: boolean; isTranscribing?: boolean } | null): void {
