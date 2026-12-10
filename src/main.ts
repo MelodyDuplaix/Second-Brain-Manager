@@ -1737,10 +1737,14 @@ export class SecondBrainSettingTab extends PluginSettingTab {
 		const plugin = this.plugin;
 		class EmbeddedSettingsPage extends Base {
 			display(): void {
+				this.renderPage();
+			}
+
+			renderPage(): void {
 				this.containerEl.empty();
 				this.containerEl.addClass('sbm-settings-tab');
 				const PageClass = pageType === 'prompts-page' ? PromptsPage : RewardsPage;
-				const page = new PageClass(this.containerEl, plugin, pageType, () => this.display(), () => {});
+				const page = new PageClass(this.containerEl, plugin, pageType, () => this.renderPage(), () => {});
 				page.embedded = true;
 				page.render();
 			}
@@ -1752,12 +1756,16 @@ export class SecondBrainSettingTab extends PluginSettingTab {
 
 	/** Obsidian < 1.13 : affichage classique avec navigation interne entre pages. */
 	display(): void {
+		this.renderLegacy();
+	}
+
+	private renderLegacy(): void {
 		this.containerEl.empty();
 		this.settingsPageManager = new SettingsPageManager(
 			this.containerEl,
 			this.plugin,
 			this.lastPage,
-			() => this.display()
+			() => this.renderLegacy()
 		);
 	}
 

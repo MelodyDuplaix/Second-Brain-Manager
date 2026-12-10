@@ -236,7 +236,7 @@ export class PromptsPage extends BaseSettingsPage {
 		/* Entrée */
 		const input = this.section(details, t('prompts.input'), 'log-in', t('prompts.inputDesc'));
 		new Setting(input).setName(t('prompts.processedText')).setDesc(t('prompts.processedTextDesc')).addDropdown(dropdown => {
-			TARGET_PRESETS.forEach(p => dropdown.addOption(chainKey(p.chain), p.label));
+			TARGET_PRESETS.forEach(p => { dropdown.addOption(chainKey(p.chain), p.label); });
 			const current = chainKey(prompt.target);
 			if (!TARGET_PRESETS.some(p => chainKey(p.chain) === current)) {
 				dropdown.addOption(current, (prompt.target ?? []).map(t => TARGET_LABELS[t]).join(t('prompts.otherwise')));
@@ -390,7 +390,7 @@ export class PromptsPage extends BaseSettingsPage {
 		const section = this.section(details, t('prompts.output'), 'log-out', t('prompts.outputDesc'));
 
 		new Setting(section).setName(t('prompts.destination')).setDesc(OUTPUT_HINTS[out.kind] ?? '').addDropdown(dropdown => {
-			OUTPUT_ORDER.forEach(k => dropdown.addOption(k, OUTPUT_LABELS[k]));
+			OUTPUT_ORDER.forEach(k => { dropdown.addOption(k, OUTPUT_LABELS[k]); });
 			dropdown.setValue(out.kind);
 			dropdown.onChange(async val => {
 				prompt.output = { kind: val as OutputKind };

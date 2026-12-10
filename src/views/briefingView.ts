@@ -680,9 +680,9 @@ export class BriefingView extends ItemView {
 			placeholder: t('brief.reply')
 		});
 		const adjustHeight = () => {
-			textarea.addClass('sbm-autosize-measuring');
+			// Sans hauteur imposée, scrollHeight donne la hauteur naturelle du texte
+			textarea.style.removeProperty('height');
 			const natural = textarea.scrollHeight;
-			textarea.removeClass('sbm-autosize-measuring');
 			textarea.setCssStyles({ height: `${Math.min(Math.max(natural, 44), 220)}px` });
 		};
 		textarea.addEventListener('input', adjustHeight);

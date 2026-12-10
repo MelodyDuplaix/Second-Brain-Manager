@@ -263,7 +263,7 @@ export class MainPage extends BaseSettingsPage {
 				.setDesc(t('settings.presets.onOpenDesc'))
 				.addDropdown((dropdown) => {
 					dropdown.addOption('', t('settings.presets.lastUsed'));
-					presets.forEach(p => dropdown.addOption(p.id, p.name));
+					presets.forEach(p => { dropdown.addOption(p.id, p.name); });
 					const current = presets.some(p => p.id === s.calendarStartupPreset) ? s.calendarStartupPreset : '';
 					dropdown.setValue(current).onChange(async (val) => {
 						s.calendarStartupPreset = val;
@@ -564,7 +564,7 @@ export class MainPage extends BaseSettingsPage {
 				.setDesc(t('settings.entries.timeFormatDesc'))
 				.addDropdown((dropdown) => {
 					const presets = ['HH:mm', 'H:mm', 'HH[h]mm', 'H[h]mm', 'hh:mm A', 'h:mm a'];
-					presets.forEach(p => dropdown.addOption(p, p));
+					presets.forEach(p => { dropdown.addOption(p, p); });
 					if (!presets.includes(s.dailyEntriesTimeFormat)) dropdown.addOption(s.dailyEntriesTimeFormat, s.dailyEntriesTimeFormat);
 					dropdown.setValue(s.dailyEntriesTimeFormat || 'HH:mm');
 					dropdown.onChange(async (val) => {
@@ -774,7 +774,7 @@ export class MainPage extends BaseSettingsPage {
 				.setName(t('settings.grid.snap'))
 				.setDesc(t('settings.grid.snapDesc'))
 				.addDropdown((dropdown) => {
-					CALENDAR_SNAP_OPTIONS.forEach(m => dropdown.addOption(String(m), m === 1 ? t('settings.grid.oneMinute') : t('settings.grid.minutes', { count: m })));
+					CALENDAR_SNAP_OPTIONS.forEach(m => { dropdown.addOption(String(m), m === 1 ? t('settings.grid.oneMinute') : t('settings.grid.minutes', { count: m })); });
 					dropdown.setValue(String(calendarSnapMinutes(s.calendarSnapMinutes))).onChange(async (val) => {
 						s.calendarSnapMinutes = Number(val);
 						await save();
@@ -979,8 +979,7 @@ export class MainPage extends BaseSettingsPage {
 				});
 
 			// Badges récapitulatifs des fournisseurs configurés
-			const badgesEl = activeDocument.createElement('div');
-			badgesEl.addClass('sbm-configured-providers-badges');
+			const badgesEl = createDiv({ cls: 'sbm-configured-providers-badges' });
 
 			SUPPORTED_PROVIDERS.forEach(p => {
 				const isConfigured = !!p.getSecretId(this.plugin);
@@ -1299,8 +1298,7 @@ export class MainPage extends BaseSettingsPage {
 								await this.plugin.saveSettings();
 							});
 					});
-				const iconEl = activeDocument.createElement('span');
-				iconEl.addClass('sbm-group-heading-icon');
+				const iconEl = createSpan({ cls: 'sbm-group-heading-icon' });
 				setIcon(iconEl, view.icon);
 				setting.nameEl.insertBefore(iconEl, setting.nameEl.firstChild);
 			});

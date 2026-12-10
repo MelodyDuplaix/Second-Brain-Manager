@@ -12,6 +12,7 @@ export class ModelPickerModal extends FuzzySuggestModal<ModelOption> {
 
 	constructor(app: App, plugin: SecondBrainPlugin, onModelSelected: (model: ModelOption) => void, saveToSettings = true) {
 		super(app);
+		this.modalEl.addClass('sbm-modal');
 		this.plugin = plugin;
 		this.onModelSelected = onModelSelected;
 		this.saveToSettings = saveToSettings;

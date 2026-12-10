@@ -1,3 +1,4 @@
+import { markInlineTaskLists } from '../utils/inlineTaskLists';
 import { t, dateLocale } from '../i18n';
 import { ItemView, WorkspaceLeaf, Notice, MarkdownRenderer, setIcon } from 'obsidian';
 import { ObsidianTask } from '../models/task';
@@ -462,9 +463,9 @@ export class EveningReviewView extends ItemView {
 			placeholder: t('eve.reply')
 		});
 		const adjustHeight = () => {
-			textarea.addClass('sbm-autosize-measuring');
+			// Sans hauteur imposée, scrollHeight donne la hauteur naturelle du texte
+			textarea.style.removeProperty('height');
 			const natural = textarea.scrollHeight;
-			textarea.removeClass('sbm-autosize-measuring');
 			textarea.setCssStyles({ height: `${Math.min(Math.max(natural, 44), 220)}px` });
 		};
 		textarea.addEventListener('input', adjustHeight);
@@ -688,6 +689,7 @@ export class EveningReviewView extends ItemView {
 					el.parentElement.addClass('sbm-bare-list');
 				}
 				el.replaceWith(wrapper);
+				markInlineTaskLists(wrapper);
 			} else if (
 				/^\[[ xX/]\]/.test(text.trim()) ||
 				el.classList.contains('task-list-item') ||
@@ -705,6 +707,7 @@ export class EveningReviewView extends ItemView {
 						el.parentElement.addClass('sbm-bare-list');
 					}
 					el.replaceWith(wrapper);
+					markInlineTaskLists(wrapper);
 				}
 			}
 		});

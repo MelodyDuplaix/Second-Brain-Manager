@@ -673,6 +673,7 @@ export class CalendarEventModal extends Modal {
 		presetEndTime?: string
 	) {
 		super(app);
+		this.modalEl.addClass('sbm-modal');
 		this.plugin = plugin;
 		this.existingEvent = existingEvent;
 		this.presetDate = presetDate;

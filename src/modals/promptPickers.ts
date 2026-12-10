@@ -14,6 +14,7 @@ class TextInputModal extends Modal {
 		private resolve: (value: string | null) => void
 	) {
 		super(app);
+		this.modalEl.addClass('sbm-modal');
 	}
 
 	onOpen(): void {
@@ -68,6 +69,7 @@ class PickOrCreateModal extends SuggestModal<PickItem> {
 		private resolve: (value: string | null) => void
 	) {
 		super(app);
+		this.modalEl.addClass('sbm-modal');
 		this.setPlaceholder(opts.placeholder);
 	}
 

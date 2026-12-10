@@ -11,6 +11,7 @@ export class EnergyLevelModal extends Modal {
 
 	constructor(app: App, plugin: SecondBrainPlugin, onSelected?: (energy: number) => void) {
 		super(app);
+		this.modalEl.addClass('sbm-modal');
 		this.plugin = plugin;
 		this.onSelected = onSelected;
 	}

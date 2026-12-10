@@ -10,6 +10,7 @@ export class BriefingEnergyModal extends Modal {
 
 	constructor(app: App, plugin: SecondBrainPlugin, onConfirm: (energy: number) => void) {
 		super(app);
+		this.modalEl.addClass('sbm-modal');
 		this.plugin = plugin;
 		this.onConfirm = onConfirm;
 		this.selectedEnergy = this.plugin.settings.energyLevel || 5;

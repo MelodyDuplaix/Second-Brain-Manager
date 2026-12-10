@@ -1,5 +1,6 @@
 import { t } from '../i18n';
-import { App, MarkdownView, Platform, TFile, TFolder, WorkspaceLeaf, normalizePath, moment } from 'obsidian';
+import { App, MarkdownView, Platform, TFile, TFolder, WorkspaceLeaf, normalizePath } from 'obsidian';
+import { hasMoment, ymdMoment } from '../utils/moment';
 import { TemplaterPlugin, communityPlugin, corePluginOptions, executeCommand, isInRootSplit, listCommands } from '../utils/obsidianInternals';
 
 /** Ce que le plugin utilise de Templater pour appliquer un modèle à une note créée. */
@@ -621,8 +622,8 @@ export class VaultContextService {
 		}
 
 		try {
-			if (typeof moment === 'function') {
-								const m = moment(targetIso, 'YYYY-MM-DD');
+			if (hasMoment()) {
+				const m = ymdMoment(targetIso);
 				if (m.isValid()) {
 					if (config.format) nameVariants.add(m.format(config.format));
 					nameVariants.add(m.format('YYYY-MM-DD'));
@@ -693,8 +694,8 @@ export class VaultContextService {
 		const frDate = isoMatch ? `${isoMatch[3]}-${isoMatch[2]}-${isoMatch[1]}` : targetIso;
 
 		try {
-			if (typeof moment === 'function') {
-								const m = moment(targetIso, 'YYYY-MM-DD');
+			if (hasMoment()) {
+				const m = ymdMoment(targetIso);
 				if (m.isValid() && config.format) {
 					chosenName = m.format(config.format);
 				}

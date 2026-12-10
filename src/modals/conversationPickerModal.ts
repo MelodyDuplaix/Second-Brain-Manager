@@ -27,6 +27,7 @@ function relativeDate(mtime: number): string {
 export class ConversationPickerModal extends FuzzySuggestModal<TFile> {
 	constructor(app: App, private folder: string, private onChoose: (file: TFile) => void) {
 		super(app);
+		this.modalEl.addClass('sbm-modal');
 		this.setPlaceholder(t('conv.placeholder'));
 		this.emptyStateText = t('conv.empty');
 		if (!Platform.isMobile) {

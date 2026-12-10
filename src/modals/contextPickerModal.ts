@@ -18,6 +18,7 @@ export class ContextPickerModal extends FuzzySuggestModal<ContextItem> {
 
 	constructor(app: App, onChoose: (item: ContextItem) => void, settings?: SecondBrainSettings) {
 		super(app);
+		this.modalEl.addClass('sbm-modal');
 		this.onChoose = onChoose;
 		this.settings = settings;
 		if (settings) {

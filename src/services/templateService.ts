@@ -1,4 +1,5 @@
-import { App, TFile, moment, normalizePath } from 'obsidian';
+import { App, TFile, normalizePath } from 'obsidian';
+import { ymdMoment } from '../utils/moment';
 import { TemplaterPlugin, communityPlugin, corePluginOptions } from '../utils/obsidianInternals';
 import { SecondBrainSettings } from '../main';
 import { normalizeCanonicalKey } from './vaultContextService';
@@ -263,7 +264,7 @@ export class TemplateService {
 		// Moment format helper
 		const formatWithMoment = (fmt: string, dateVal = dateIso): string => {
 			try {
-				const m = moment(dateVal, 'YYYY-MM-DD');
+				const m = ymdMoment(dateVal);
 				if (m.isValid()) return m.format(fmt);
 			} catch {
 				// ignore

@@ -8,6 +8,7 @@ export class SecretSelectModal extends Modal {
 
 	constructor(app: App, provider: string, onSelect: (secretId: string) => Promise<void>) {
 		super(app);
+		this.modalEl.addClass('sbm-modal');
 		this.provider = provider;
 		this.onSelect = onSelect;
 	}

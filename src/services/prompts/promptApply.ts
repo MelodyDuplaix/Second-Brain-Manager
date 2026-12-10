@@ -311,15 +311,12 @@ export function showOutcome(outcome: ApplyOutcome, fallbackText?: string): void 
 		new Notice(`✅ ${outcome.message}`);
 		return;
 	}
-	const frag = document.createDocumentFragment();
-	const wrap = frag.appendChild(document.createElement('div'));
-	wrap.className = 'sbm-outcome-notice';
-	wrap.appendChild(document.createElement('span')).textContent = `✅ ${outcome.message}`;
+	const frag = createFragment();
+	const wrap = frag.createDiv({ cls: 'sbm-outcome-notice' });
+	wrap.createSpan({ text: `✅ ${outcome.message}` });
 	const notice = new Notice(frag, 8000);
 	for (const action of actions) {
-		const btn = wrap.appendChild(document.createElement('button'));
-		btn.className = 'sbm-outcome-notice-btn';
-		btn.textContent = action.label;
+		const btn = wrap.createEl('button', { cls: 'sbm-outcome-notice-btn', text: action.label });
 		btn.addEventListener('click', (e) => {
 			e.stopPropagation();
 			notice.hide();
