@@ -151,7 +151,7 @@ export class HttpStreamService {
 
 			const reqHeaders = {
 				...headers,
-				'Content-Length': body ? String(Buffer.byteLength(body, 'utf-8')) : '0'
+				'Content-Length': body ? String(new TextEncoder().encode(body).length) : '0'
 			};
 
 			const agent = this.getAgent(isHttps);
