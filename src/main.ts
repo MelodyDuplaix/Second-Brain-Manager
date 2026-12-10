@@ -1462,15 +1462,8 @@ export default class SecondBrainPlugin extends Plugin {
 			return undefined;
 		}
 
-		// Utilisation de l'API officielle de stockage des secrets si disponible sur l'instance Obsidian
-		const secretStorage = (this.app as unknown as { secretStorage?: { getSecret: (key: string) => Promise<string | null> } }).secretStorage;
-		if (secretStorage && typeof secretStorage.getSecret === 'function') {
-			const secret = await secretStorage.getSecret(secretId);
-			if (secret) return secret;
-		}
-
-		// Fallback sur le stockage local de l'instance
-		return window.localStorage.getItem(`sbm_secret_${secretId}`) || undefined;
+		// Les clés ne vivent que dans le trousseau d'Obsidian (SecretStorage, Obsidian 1.11.4+)
+		return this.app.secretStorage.getSecret(secretId) || undefined;
 	}
 
 	async loadPluginData() {

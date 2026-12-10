@@ -83,17 +83,8 @@ export class SecretsManagementModal extends Modal {
 		});
 
 		// Liste des secrets existants dans le trousseau Obsidian
-		const secretStorage = (this.app as unknown as { secretStorage?: { listSecrets?: () => Promise<string[]> | string[]; setSecret?: (k: string, v: string) => Promise<void> } }).secretStorage;
-		let keyringSecrets: string[] = [];
-
-		if (secretStorage && typeof secretStorage.listSecrets === 'function') {
-			try {
-				const res = await secretStorage.listSecrets();
-				if (Array.isArray(res)) keyringSecrets = res;
-			} catch {
-				// Ignorer
-			}
-		}
+		const secretStorage = this.app.secretStorage;
+		const keyringSecrets: string[] = secretStorage.listSecrets();
 
 		// Cartes par fournisseur
 		const listContainer = contentEl.createDiv({ cls: 'sbm-secrets-providers-list' });
@@ -195,11 +186,7 @@ export class SecretsManagementModal extends Modal {
 
 				if (keyValue) {
 					const secretIdToUse = currentSecretId || provider.defaultSecretId;
-					if (secretStorage && typeof secretStorage.setSecret === 'function') {
-						await secretStorage.setSecret(secretIdToUse, keyValue);
-					} else {
-						window.localStorage.setItem(`sbm_secret_${secretIdToUse}`, keyValue);
-					}
+					secretStorage.setSecret(secretIdToUse, keyValue);
 					provider.setSecretId(this.plugin, secretIdToUse);
 
 					if (provider.id === 'infomaniak') {
