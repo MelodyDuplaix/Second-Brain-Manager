@@ -1241,6 +1241,7 @@ const fr: Record<TranslationKey, string> = {
 	"gam.gains": "📈 Gains (14 derniers jours)",
 	"gam.categories": "🍩 Répartition catégories",
 	"gam.recent": "📊 Activité récente (7 jours)",
+	"gam.otherCategory": "Autres",
 	"gam.uncategorized": "Non classé",
 	"gam.noCategory": "Aucune donnée de catégorie disponible.",
 	"gam.archived": "Score archivé dans \"{path}\". Les compteurs sont remis à 0 !",

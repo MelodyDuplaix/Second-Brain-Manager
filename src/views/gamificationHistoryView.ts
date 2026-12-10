@@ -486,8 +486,10 @@ export class GamificationHistoryView extends ItemView {
 		const dist: Record<string, number> = {};
 		events.forEach(e => {
 			if (e.categoryTags && e.categoryTags.length > 0) {
+				// Une tâche à plusieurs tags partage ses pièces : le total reste celui réellement gagné.
+				const share = e.coins / e.categoryTags.length;
 				e.categoryTags.forEach(tag => {
-					dist[tag] = (dist[tag] || 0) + e.coins;
+					dist[tag] = (dist[tag] || 0) + share;
 				});
 			} else {
 				dist[t('gam.uncategorized')] = (dist[t('gam.uncategorized')] || 0) + e.coins;
@@ -572,7 +574,11 @@ export class GamificationHistoryView extends ItemView {
 		const innerRadius = 45;
 
 		const colors = ['#f59e0b', '#3b82f6', '#10b981', '#ec4899', '#8b5cf6', '#6366f1'];
-		const entries = Object.entries(dist).sort((a, b) => b[1] - a[1]).slice(0, 6);
+		const sorted = Object.entries(dist).sort((a, b) => b[1] - a[1]);
+		// Au-delà de 5 catégories, le reste est regroupé pour que la légende fasse le total.
+		const entries = sorted.length > colors.length
+			? [...sorted.slice(0, colors.length - 1), [t('gam.otherCategory'), sorted.slice(colors.length - 1).reduce((a, [, v]) => a + v, 0)] as [string, number]]
+			: sorted;
 
 		let currentAngle = 0;
 		const svgEl = DomUtils.appendSvgChild(chartWrap, 'svg', {
@@ -612,7 +618,7 @@ export class GamificationHistoryView extends ItemView {
 			y: cy + 5,
 			'text-anchor': 'middle',
 			class: 'sbm-donut-center-text'
-		}, `${total}🪙`);
+		}, `${Math.round(total)}🪙`);
 
 		// Légende
 		const legend = container.createDiv({ cls: 'sbm-donut-legend' });
@@ -621,7 +627,7 @@ export class GamificationHistoryView extends ItemView {
 			const colorBox = row.createSpan({ cls: 'sbm-legend-color' });
 			colorBox.style.backgroundColor = colors[idx % colors.length];
 			const percentage = Math.round((val / total) * 100);
-			row.createSpan({ cls: 'sbm-legend-text', text: `${cat} : ${val} 🪙 (${percentage}%)` });
+			row.createSpan({ cls: 'sbm-legend-text', text: `${cat} : ${Math.round(val)} 🪙 (${percentage}%)` });
 		});
 	}
 

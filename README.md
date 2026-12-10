@@ -70,6 +70,10 @@ Everything works on mobile too, with layouts designed for small screens and touc
 | --- | --- | --- |
 | <img src="docs/images/mobile-chat.png" width="230" alt="Chat on mobile"> | <img src="docs/images/mobile-dashboard.png" width="230" alt="Dashboard on mobile"> | <img src="docs/images/mobile-rewards.png" width="230" alt="Rewards history on mobile"> |
 
+| Trophies | Shop | Stats |
+| --- | --- | --- |
+| <img src="docs/images/mobile-trophies.png" width="230" alt="Trophies on mobile"> | <img src="docs/images/mobile-shop.png" width="230" alt="Rewards shop on mobile"> | <img src="docs/images/mobile-stats.png" width="230" alt="Coin statistics on mobile"> |
+
 ## Your tasks stay plain Markdown
 
 The plugin reads and writes the [Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) format: `📅` due dates, `⏳` scheduled, `🛫` start, `🔁` recurrence, priority emojis, and the custom statuses you defined in the Tasks plugin. Energy is an ordinary tag (`#energie/3` by default, the prefix is configurable). Nothing is hidden in a database: uninstall the plugin and your notes are still readable.

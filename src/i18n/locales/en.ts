@@ -1239,6 +1239,7 @@ const en = {
 	"gam.gains": "📈 Earnings (last 14 days)",
 	"gam.categories": "🍩 By category",
 	"gam.recent": "📊 Recent activity (7 days)",
+	"gam.otherCategory": "Other",
 	"gam.uncategorized": "Uncategorized",
 	"gam.noCategory": "No category data yet.",
 	"gam.archived": "Score archived in \"{path}\". Counters are back to 0!",
