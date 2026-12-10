@@ -124,7 +124,8 @@ export function renderPlan(parent: HTMLElement, plan: DayPlan, ctx: PlanCardsCon
 	tasks.forEach((tk, i) => {
 		const row = body.createDiv({ cls: `sbm-plan-task ${i === 0 && plan.focus ? 'is-focus' : ''}`.trim() });
 		const label = row.createDiv({ cls: 'sbm-plan-task-label' });
-		label.setText(i === 0 && plan.focus ? t('plan.mainTask', { when: humanTiming(tk, ctx.today) }) : humanTiming(tk, ctx.today));
+		const when = humanTiming(tk, ctx.today);
+		label.setText(i === 0 && plan.focus ? t('plan.mainTask', { when }) : when.charAt(0).toLocaleUpperCase() + when.slice(1));
 		const timing = taskTiming(tk, ctx.today).kind;
 		if (timing === 'overdue') label.addClass('is-overdue');
 		TaskCardWidget.render(row, tk, ctx.plugin, () => {});

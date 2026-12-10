@@ -15,6 +15,7 @@ import { DomUtils } from '../utils/domUtils';
 import SecondBrainPlugin from '../main';
 
 import { asyncHandler } from '../utils/asyncHandler';
+import { localYmd } from '../utils/date';
 export const VIEW_TYPE_DASHBOARD = 'sbm-dashboard-view';
 
 export class DashboardView extends ItemView {
@@ -496,7 +497,7 @@ export class DashboardView extends ItemView {
 	}
 
 	private editDateInline(targetEl: HTMLElement, task: ObsidianTask): void {
-		const current = task.dueDate || new Date().toISOString().split('T')[0];
+		const current = task.dueDate || localYmd();
 		this.popover.open(targetEl, {
 			title: t('dash.due'),
 			type: 'date',
@@ -625,7 +626,7 @@ export class DashboardView extends ItemView {
 	}
 
 	private async completeTask(task: ObsidianTask): Promise<void> {
-		const todayStr = new Date().toISOString().split('T')[0];
+		const todayStr = localYmd();
 		try {
 			this.plugin.isPluginPerformingTaskAction = true;
 			this.plugin.recordUserCheckboxInteraction(task.filePath);
@@ -647,7 +648,7 @@ export class DashboardView extends ItemView {
 	private async deferTaskDate(task: ObsidianTask): Promise<void> {
 		const tomorrow = new Date();
 		tomorrow.setDate(tomorrow.getDate() + 1);
-		const tomorrowStr = tomorrow.toISOString().split('T')[0];
+		const tomorrowStr = localYmd(tomorrow);
 
 		await this.mutateTaskLine(task, (line) => TaskMutator.setDueDate(line, tomorrowStr, this.plugin.settings));
 	}

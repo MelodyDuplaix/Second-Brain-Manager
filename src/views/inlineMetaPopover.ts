@@ -1,5 +1,6 @@
 import { t } from '../i18n';
 import { asyncHandler } from '../utils/asyncHandler';
+import { localYmd } from '../utils/date';
 
 export interface PopoverFieldConfig {
 	title: string;
@@ -60,10 +61,10 @@ export class InlineMetaPopover {
 
 			if (config.type === 'date') {
 				const quickRow = form.createDiv({ cls: 'sbm-popover-quick-dates' });
-				const todayStr = new Date().toISOString().split('T')[0];
+				const todayStr = localYmd();
 				const tomorrow = new Date();
 				tomorrow.setDate(tomorrow.getDate() + 1);
-				const tomorrowStr = tomorrow.toISOString().split('T')[0];
+				const tomorrowStr = localYmd(tomorrow);
 
 				const addQuickBtn = (label: string, val: string) => {
 					const btn = quickRow.createEl('button', {

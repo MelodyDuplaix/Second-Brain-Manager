@@ -11,6 +11,7 @@ import { MatrixFeature } from '../adapters/matrixAdapter';
 import { SecondBrainSettings } from '../main';
 import { JsonUtils } from '../utils/jsonUtils';
 import { allocateBudget, compactForModel, noteCharBudget, truncateText } from './llmLimits';
+import { localYmd } from '../utils/date';
 
 /** Part du budget de contexte réservée aux notes jointes ; le reste sert aux lectures d'outils. */
 const ATTACHED_NOTES_SHARE = 0.6;
@@ -76,7 +77,7 @@ export class AgentOrchestrator {
 		attachedContextNotes?: Array<{ path: string; title: string; content: string }>,
 		activeFile?: TFile | null
 	): string {
-		const today = new Date().toISOString().split('T')[0];
+		const today = localYmd();
 		const energy = this.settings.energyLevel;
 		const structure = this.vaultContext.getVaultStructure();
 		const toolDocs = ToolRegistry.getSystemPromptToolDocumentation();

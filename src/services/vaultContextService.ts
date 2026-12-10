@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import { App, MarkdownView, TFile, TFolder, WorkspaceLeaf, normalizePath, moment } from 'obsidian';
+import { App, MarkdownView, Platform, TFile, TFolder, WorkspaceLeaf, normalizePath, moment } from 'obsidian';
 import { TemplaterPlugin, communityPlugin, corePluginOptions, executeCommand, isInRootSplit, listCommands } from '../utils/obsidianInternals';
 
 /** Ce que le plugin utilise de Templater pour appliquer un modèle à une note créée. */
@@ -30,6 +30,7 @@ export interface NoteConnections {
 
 import { TemplateService, TemplateInfo, TemplateDetails } from './templateService';
 import { compactForModel, cutIndex, noteCharBudget } from './llmLimits';
+import { localYmd } from '../utils/date';
 
 /** Part du budget de notes pour une page lue par l'outil read_note (plusieurs lectures par tour sont courantes). */
 const READ_NOTE_SHARE = 0.35;
@@ -603,7 +604,7 @@ export class VaultContextService {
 	 * Prend en charge tous les formats de date (YYYY-MM-DD, DD-MM-YYYY, formats personnalisés) et tous les dossiers de coffre.
 	 */
 	public async getDailyNote(dateStr?: string): Promise<{ path: string; exists: boolean; content?: string }> {
-		const targetIso = dateStr ? (DynamicRegexBuilder.normalizeDate(dateStr) || dateStr) : new Date().toISOString().split('T')[0];
+		const targetIso = dateStr ? (DynamicRegexBuilder.normalizeDate(dateStr) || dateStr) : localYmd();
 		const config = this.getDailyNotesConfig();
 
 		const nameVariants = new Set<string>();
@@ -674,7 +675,7 @@ export class VaultContextService {
 		dateStr?: string,
 		templatePath?: string
 	): Promise<{ file: TFile | null; path: string; created: boolean; content: string }> {
-		const targetIso = dateStr ? (DynamicRegexBuilder.normalizeDate(dateStr) || dateStr) : new Date().toISOString().split('T')[0];
+		const targetIso = dateStr ? (DynamicRegexBuilder.normalizeDate(dateStr) || dateStr) : localYmd();
 		const config = this.getDailyNotesConfig();
 
 		// 1. Vérification si la note existe déjà
@@ -815,13 +816,19 @@ export class VaultContextService {
 	public async openDailyNoteInWorkspace(dailyFile: TFile): Promise<void> {
 		if (!dailyFile) return;
 
+		// Sur mobile, activer la zone centrale replie le tiroir latéral : le briefing qui
+		// vient d'être lancé disparaîtrait. La note s'ouvre alors en arrière-plan.
+		const mobile = Platform.isMobile;
+		const { leftSplit, rightSplit } = this.app.workspace;
+		const openDrawer = mobile ? [leftSplit, rightSplit].find(split => split && !split.collapsed) : undefined;
+
 		try {
 			// 1. Vérifie si la note est déjà ouverte dans un onglet markdown existant
 			const markdownLeaves = this.app.workspace.getLeavesOfType('markdown');
 			for (const leaf of markdownLeaves) {
 				const view = leaf.view;
 				if (view instanceof MarkdownView && view.file?.path === dailyFile.path) {
-					this.app.workspace.setActiveLeaf(leaf, { focus: true });
+					if (!mobile) this.app.workspace.setActiveLeaf(leaf, { focus: true });
 					return;
 				}
 			}
@@ -831,10 +838,11 @@ export class VaultContextService {
 			const targetLeaf: WorkspaceLeaf | null = rootMarkdownLeaves[0] ?? this.app.workspace.getLeaf(false);
 
 			if (targetLeaf && typeof targetLeaf.openFile === 'function') {
-				await targetLeaf.openFile(dailyFile, { active: true });
+				await targetLeaf.openFile(dailyFile, { active: !mobile });
 			} else if (typeof this.app.workspace.openLinkText === 'function') {
 				await this.app.workspace.openLinkText(dailyFile.path, '', false);
 			}
+			if (openDrawer?.collapsed) openDrawer.expand();
 		} catch (err) {
 			console.warn('[Second Brain Manager] Erreur lors de l\'ouverture de la note quotidienne:', err);
 		}

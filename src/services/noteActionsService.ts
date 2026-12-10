@@ -7,6 +7,7 @@ import { stripCodeFence } from './prompts/promptText';
 import type SecondBrainPlugin from '../main';
 import type { SecondBrainSettings } from '../main';
 import { llmLimits } from './llmLimits';
+import { localYmd } from '../utils/date';
 
 const PROVIDER_ENDPOINTS: Partial<Record<LLMProvider, string>> = {
 	openai: 'https://api.openai.com/v1',
@@ -60,7 +61,7 @@ export class NoteActionsService {
 
 	/** Consignes de format ajoutées à l'extraction de tâches (syntaxe configurée du coffre). */
 	public static taskRules(settings: SecondBrainSettings): string {
-		const todayStr = new Date().toISOString().split('T')[0];
+		const todayStr = localYmd();
 		const taskSyntaxDesc = TaskMutator.getTaskSyntaxPromptDescription(settings);
 		return `CONSIGNES DE FORMAT DES TÂCHES :
 1. Chaque action commence par un verbe d'action (infinitif en français, impératif en anglais), dans la langue du texte.

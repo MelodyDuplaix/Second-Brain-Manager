@@ -9,6 +9,7 @@ import { colorTaskCard } from '../services/ruleStyling';
 
 import { asyncHandler } from '../utils/asyncHandler';
 import { plainLinks } from '../utils/text';
+import { localYmd } from '../utils/date';
 export class TaskCardWidget {
 	private static popover = new InlineMetaPopover();
 
@@ -50,7 +51,7 @@ export class TaskCardWidget {
 		const badgesRow = cardEl.createDiv({ cls: 'sbm-chat-task-badges' });
 
 		// Échéance modifiable
-		const today = new Date().toISOString().split('T')[0];
+		const today = localYmd();
 		const isOverdue = task.dueDate && task.dueDate < today && !task.completed;
 		const dueText = task.dueDate ? `📅 ${task.dueDate}${isOverdue ? t('card.overdue') : ''}` : t('dash.addDate');
 		const dueBadge = badgesRow.createSpan({
@@ -258,7 +259,7 @@ export class TaskCardWidget {
 		deferBtn.addEventListener('click', asyncHandler(async () => {
 			const tomorrow = new Date();
 			tomorrow.setDate(tomorrow.getDate() + 1);
-			const tomorrowStr = tomorrow.toISOString().split('T')[0];
+			const tomorrowStr = localYmd(tomorrow);
 
 			await TaskCardWidget.mutateTaskLine(plugin, task, (line) =>
 				TaskMutator.setDueDate(line, tomorrowStr, plugin.settings)

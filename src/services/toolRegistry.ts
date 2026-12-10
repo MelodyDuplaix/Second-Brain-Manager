@@ -10,6 +10,7 @@ import { CalendarTaskSyncService } from './calendarTaskSyncService';
 import { normalizePath } from 'obsidian';
 import { locateEdit } from './noteEdit';
 import type { SecondBrainSettings } from '../main';
+import { localYmd } from '../utils/date';
 
 /** Argument texte d'un outil : chaîne, nombre ou booléen convertis, le reste ignoré. */
 function str(value: unknown, fallback = ''): string {
@@ -1029,7 +1030,7 @@ export class ToolRegistry {
 
 			case 'propose_create_calendar_event': {
 				const title = str(args.title) || 'Nouvel événement';
-				const startDate = str(args.startDate) || new Date().toISOString().split('T')[0];
+				const startDate = str(args.startDate) || localYmd();
 				const startTime = optStr(args.startTime);
 				const endDate = optStr(args.endDate);
 				const endTime = optStr(args.endTime);

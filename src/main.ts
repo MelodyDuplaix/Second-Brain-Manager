@@ -1,6 +1,7 @@
 import { t } from './i18n';
 import { toText } from './utils/text';
 import { Plugin, Notice, PluginSettingTab, App, TFile, normalizePath, Editor, MarkdownView, WorkspaceLeaf, setIcon, debounce, Command, MarkdownFileInfo } from 'obsidian';
+import { localYmd } from './utils/date';
 import { ColorRule, PriorityRule } from './services/displayRules';
 import { TaskParser } from './parsers/taskParser';
 import { CustomMatrixTagMapping, MatrixFeature } from './adapters/matrixAdapter';
@@ -1220,8 +1221,7 @@ export default class SecondBrainPlugin extends Plugin {
 		if (this.settings.autoOpenDailyNoteOnBriefing !== false) {
 			try {
 				const vaultContext = new VaultContextService(this.app, this.settings);
-				const todayStr = new Date().toISOString().split('T')[0];
-				const dailyRes = await vaultContext.getOrCreateDailyNote(todayStr, this.settings.dailyNoteTemplatePath);
+				const dailyRes = await vaultContext.getOrCreateDailyNote(localYmd(), this.settings.dailyNoteTemplatePath);
 				if (dailyRes.file) {
 					await vaultContext.openDailyNoteInWorkspace(dailyRes.file);
 				}

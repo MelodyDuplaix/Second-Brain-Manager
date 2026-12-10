@@ -8,6 +8,7 @@ import { TaskMutator } from '../mutators/taskMutator';
 import { SecondBrainSettings } from '../main';
 import SecondBrainPlugin from '../main';
 import { CreateTaskActionProposal } from '../models/actions';
+import { localYmd } from '../utils/date';
 
 export interface CalendarSyncOptions {
 	targetDate?: string; // YYYY-MM-DD (défaut: aujourd'hui)
@@ -187,7 +188,7 @@ export class CalendarTaskSyncService {
 		options: CalendarSyncOptions = {}
 	): Promise<CalendarSyncResult> {
 		const settings: SecondBrainSettings = 'settings' in pluginOrSettings ? pluginOrSettings.settings : pluginOrSettings;
-		const targetDate = options.targetDate || new Date().toISOString().split('T')[0];
+		const targetDate = options.targetDate || localYmd();
 		const tag = options.tag !== undefined ? options.tag : '#rdv';
 
 		if (!settings.googleRefreshToken) {
@@ -303,7 +304,7 @@ export class CalendarTaskSyncService {
 		options: CalendarSyncOptions = {}
 	): Promise<{ proposals: CreateTaskActionProposal[]; eventsFound: number; alreadyExisting: number; dailyNotePath: string }> {
 		const settings: SecondBrainSettings = 'settings' in pluginOrSettings ? pluginOrSettings.settings : pluginOrSettings;
-		const targetDate = options.targetDate || new Date().toISOString().split('T')[0];
+		const targetDate = options.targetDate || localYmd();
 		const tag = options.tag !== undefined ? options.tag : '#rdv';
 
 		if (!settings.googleRefreshToken) {

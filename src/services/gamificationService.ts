@@ -17,6 +17,7 @@ import {
 } from '../models/gamification';
 import { MatrixAdapterFactory } from '../adapters/matrixAdapter';
 import { PluginDataSyncService, WalletBaseline } from './pluginDataSyncService';
+import { localYmd, localYmdOf } from '../utils/date';
 
 export interface PluginData {
 	wallet: Wallet;
@@ -120,10 +121,6 @@ export class GamificationService {
 		return `${task.filePath}::${task.title}${done}${occurrence > 0 ? `::#${occurrence + 1}` : ''}`;
 	}
 
-	private static localYmd(d: Date): string {
-		return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-	}
-
 	/**
 	 * Tâche cochée il y a plus d'un jour (date ✅ antérieure à hier) : c'est de l'historique déjà
 	 * présent dans la note, pas une complétion qui vient d'avoir lieu. On ne l'enregistre pas.
@@ -131,7 +128,7 @@ export class GamificationService {
 	public static isStaleCompletion(task: ObsidianTask, now: Date = new Date()): boolean {
 		if (!task.completedDate || !/^\d{4}-\d{2}-\d{2}$/.test(task.completedDate)) return false;
 		const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-		return task.completedDate < this.localYmd(yesterday);
+		return task.completedDate < localYmd(yesterday);
 	}
 
 	/** Complétion déjà enregistrée, y compris sous l'ancien format d'identifiant (avec numéro de ligne). */
@@ -143,7 +140,7 @@ export class GamificationService {
 		for (const [id, event] of Object.entries(data.completionEvents)) {
 			if (!id.startsWith(prefix) || !id.endsWith(suffix)) continue;
 			if (!task.completedDate) return id;
-			const eventDay = event.doneDate || (event.completedAt ? this.localYmd(new Date(event.completedAt)) : '');
+			const eventDay = event.doneDate || (event.completedAt ? localYmd(new Date(event.completedAt)) : '');
 			if (eventDay === task.completedDate) return id;
 		}
 		return null;
@@ -163,7 +160,7 @@ export class GamificationService {
 			const at = new Date(e.completedAt);
 			if (isNaN(at.getTime())) continue;
 			const dayBefore = new Date(at.getFullYear(), at.getMonth(), at.getDate() - 1);
-			if (doneDate < this.localYmd(dayBefore)) {
+			if (doneDate < localYmd(dayBefore)) {
 				delete data.completionEvents[id];
 				removed++;
 			}
@@ -175,7 +172,7 @@ export class GamificationService {
 	 * Met à jour la série de jours consécutifs (streak) lors de l'accomplissement d'une tâche.
 	 */
 	public static updateStreak(streak: StreakData, targetDateStr?: string): { streakIncreased: boolean; currentStreak: number; longestStreak: number } {
-		const todayStr = targetDateStr || new Date().toISOString().split('T')[0];
+		const todayStr = targetDateStr || localYmd();
 
 		if (!streak.lastCompletionDate) {
 			streak.currentStreak = 1;
@@ -514,11 +511,11 @@ export class GamificationService {
 	public static getTodayCoins(data: PluginData, todayDateStr?: string): number {
 		this.ensureDataStructures(data);
 
-		const targetDate = todayDateStr || new Date().toISOString().split('T')[0];
+		const targetDate = todayDateStr || localYmd();
 		let total = 0;
 
 		Object.values(data.completionEvents).forEach(event => {
-			if (event.completedAt && event.completedAt.startsWith(targetDate)) {
+			if (event.completedAt && localYmdOf(event.completedAt) === targetDate) {
 				total += event.coins;
 			}
 		});
@@ -534,10 +531,10 @@ export class GamificationService {
 		for (let i = days - 1; i >= 0; i--) {
 			const d = new Date(now);
 			d.setDate(d.getDate() - i);
-			const dateStr = d.toISOString().split('T')[0];
+			const dateStr = localYmd(d);
 
 			const totalCoins = Object.values(data.completionEvents)
-				.filter(e => e.completedAt && e.completedAt.startsWith(dateStr))
+				.filter(e => e.completedAt && localYmdOf(e.completedAt) === dateStr)
 				.reduce((acc, curr) => acc + curr.coins, 0);
 
 			result.push({ date: dateStr, coins: totalCoins });
@@ -571,7 +568,7 @@ export class GamificationService {
 		this.ensureDataStructures(data);
 
 		const now = new Date();
-		const dateStr = now.toISOString().split('T')[0];
+		const dateStr = localYmd(now);
 		const timeStr = `${String(now.getHours()).padStart(2, '0')}-${String(now.getMinutes()).padStart(2, '0')}`;
 		const readableDateTime = now.toLocaleString(dateLocale(), { dateStyle: 'full', timeStyle: 'short' });
 

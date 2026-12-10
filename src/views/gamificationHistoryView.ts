@@ -6,6 +6,7 @@ import { BADGE_CATEGORY_LABELS, BadgeDefinition, RewardPurchase, getActiveBadgeD
 import SecondBrainPlugin from '../main';
 
 import { asyncHandler } from '../utils/asyncHandler';
+import { localYmd, localYmdOf } from '../utils/date';
 export const VIEW_TYPE_GAMIFICATION_HISTORY = 'sbm-gamification-history-view';
 
 export class GamificationHistoryView extends ItemView {
@@ -470,10 +471,10 @@ export class GamificationHistoryView extends ItemView {
 		for (let i = 13; i >= 0; i--) {
 			const d = new Date(now);
 			d.setDate(d.getDate() - i);
-			const dateStr = d.toISOString().split('T')[0];
+			const dateStr = localYmd(d);
 
 			const totalCoins = events
-				.filter(e => e.completedAt && e.completedAt.startsWith(dateStr))
+				.filter(e => e.completedAt && localYmdOf(e.completedAt) === dateStr)
 				.reduce((acc, curr) => acc + curr.coins, 0);
 
 			result.push({ date: dateStr, coins: totalCoins });

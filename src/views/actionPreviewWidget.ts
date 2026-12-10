@@ -18,6 +18,7 @@ import { MatrixQuadrant, MatrixFeature } from '../adapters/matrixAdapter';
 
 
 import { asyncHandler } from '../utils/asyncHandler';
+import { localYmd } from '../utils/date';
 export class ActionPreviewWidget {
 	/** Préfixe du tag d'énergie réglé par l'utilisateur, pour afficher le tag tel qu'il sera écrit. */
 	private static energyPrefix = 'energie';
@@ -602,10 +603,10 @@ export class ActionPreviewWidget {
 	): void {
 		quickBar.empty();
 
-		const todayStr = new Date().toISOString().split('T')[0];
+		const todayStr = localYmd();
 		const tomorrow = new Date();
 		tomorrow.setDate(tomorrow.getDate() + 1);
-		const tomorrowStr = tomorrow.toISOString().split('T')[0];
+		const tomorrowStr = localYmd(tomorrow);
 
 		const isTask = prop.type === 'update_task' || prop.type === 'create_task' || prop.type === 'decompose_task';
 
@@ -899,13 +900,13 @@ export class ActionPreviewWidget {
 			});
 
 			const dateChips = dateCard.createDiv({ cls: 'sbm-edit-chips-row' });
-			const todayStr = new Date().toISOString().split('T')[0];
+			const todayStr = localYmd();
 			const tomorrow = new Date();
 			tomorrow.setDate(tomorrow.getDate() + 1);
-			const tomorrowStr = tomorrow.toISOString().split('T')[0];
+			const tomorrowStr = localYmd(tomorrow);
 			const nextWeek = new Date();
 			nextWeek.setDate(nextWeek.getDate() + 7);
-			const nextWeekStr = nextWeek.toISOString().split('T')[0];
+			const nextWeekStr = localYmd(nextWeek);
 
 			const addChip = (label: string, val: string | undefined) => {
 				const chip = dateChips.createEl('button', { cls: 'sbm-edit-chip-btn', text: label });
@@ -1060,13 +1061,13 @@ export class ActionPreviewWidget {
 			});
 
 			const dateChips = dateCard.createDiv({ cls: 'sbm-edit-chips-row' });
-			const todayStr = new Date().toISOString().split('T')[0];
+			const todayStr = localYmd();
 			const tomorrow = new Date();
 			tomorrow.setDate(tomorrow.getDate() + 1);
-			const tomorrowStr = tomorrow.toISOString().split('T')[0];
+			const tomorrowStr = localYmd(tomorrow);
 			const nextWeek = new Date();
 			nextWeek.setDate(nextWeek.getDate() + 7);
-			const nextWeekStr = nextWeek.toISOString().split('T')[0];
+			const nextWeekStr = localYmd(nextWeek);
 
 			const addChip = (label: string, val: string | null) => {
 				const chip = dateChips.createEl('button', { cls: 'sbm-edit-chip-btn', text: label });

@@ -2,6 +2,7 @@ import { App, TFile, moment, normalizePath } from 'obsidian';
 import { TemplaterPlugin, communityPlugin, corePluginOptions } from '../utils/obsidianInternals';
 import { SecondBrainSettings } from '../main';
 import { normalizeCanonicalKey } from './vaultContextService';
+import { localYmd, parseLocalYmd } from '../utils/date';
 
 export interface TemplateInfo {
 	name: string;
@@ -242,21 +243,21 @@ export class TemplateService {
 		const title = context.title || 'Sans titre';
 		const folder = context.folder || '';
 		const now = new Date();
-		const dateIso = context.date || now.toISOString().split('T')[0];
+		const dateIso = context.date || localYmd(now);
 		const timeStr = context.time || `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
 		const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateIso);
 		const frDate = isoMatch ? `${isoMatch[3]}-${isoMatch[2]}-${isoMatch[1]}` : dateIso;
 
-		const dateObj = new Date(dateIso);
+		const dateObj = parseLocalYmd(dateIso);
 		const yesterday = new Date(dateObj);
 		yesterday.setDate(yesterday.getDate() - 1);
-		const yesterdayIso = yesterday.toISOString().split('T')[0];
+		const yesterdayIso = localYmd(yesterday);
 		const yesterdayFr = `${String(yesterday.getDate()).padStart(2, '0')}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${yesterday.getFullYear()}`;
 
 		const tomorrow = new Date(dateObj);
 		tomorrow.setDate(tomorrow.getDate() + 1);
-		const tomorrowIso = tomorrow.toISOString().split('T')[0];
+		const tomorrowIso = localYmd(tomorrow);
 		const tomorrowFr = `${String(tomorrow.getDate()).padStart(2, '0')}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${tomorrow.getFullYear()}`;
 
 		// Moment format helper

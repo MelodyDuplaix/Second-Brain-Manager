@@ -2,6 +2,7 @@ import { t } from '../i18n';
 import { ObsidianTask } from '../models/task';
 import { ActionProposal } from '../models/actions';
 import { MatrixFeature } from '../adapters/matrixAdapter';
+import { localYmd } from '../utils/date';
 
 export class TaskSafetyGuard {
 	/**
@@ -40,7 +41,7 @@ export class TaskSafetyGuard {
 		}
 
 		const upProp = proposal;
-		const today = todayStr || new Date().toISOString().split('T')[0];
+		const today = todayStr || localYmd();
 
 		const isCritical = task ? this.isExplicitlyCritical(task) : false;
 

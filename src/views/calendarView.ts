@@ -8,6 +8,7 @@ import SecondBrainPlugin from '../main';
 
 import { asyncHandler } from '../utils/asyncHandler';
 import { ConfirmModal } from '../modals/confirmModal';
+import { localYmd } from '../utils/date';
 export const VIEW_TYPE_CALENDAR = 'sbm-calendar-view';
 
 export class CalendarView extends ItemView {
@@ -728,7 +729,7 @@ export class CalendarEventModal extends Modal {
 
 		// Date & Heure
 		const now = new Date();
-		const defaultDate = this.presetDate || now.toISOString().split('T')[0];
+		const defaultDate = this.presetDate || localYmd(now);
 		const defaultTime = this.presetTime || `${String(now.getHours()).padStart(2, '0')}:00`;
 
 		const defaultStartDateTime = this.existingEvent?.start.dateTime;

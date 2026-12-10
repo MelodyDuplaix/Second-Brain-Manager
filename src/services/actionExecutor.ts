@@ -15,6 +15,7 @@ import { VaultContextService, normalizeCanonicalKey, isTFile } from './vaultCont
 import { TemplateService } from './templateService';
 import { SecondBrainSettings } from '../main';
 import { appendToSection, applyEdit } from './noteEdit';
+import { localYmd } from '../utils/date';
 
 export class ActionExecutor {
 	private app: App;
@@ -175,7 +176,7 @@ export class ActionExecutor {
 				const parts = frMatch[1].split('-');
 				targetDate = `${parts[2]}-${parts[1]}-${parts[0]}`;
 			} else {
-				targetDate = new Date().toISOString().split('T')[0];
+				targetDate = localYmd();
 			}
 
 			const dailyCheck = await this.vaultContext.getDailyNote(targetDate);
@@ -956,7 +957,7 @@ export class ActionExecutor {
 				const parts = frMatch[1].split('-');
 				proposal.scheduledDate = `${parts[2]}-${parts[1]}-${parts[0]}`;
 			} else {
-				proposal.scheduledDate = new Date().toISOString().split('T')[0];
+				proposal.scheduledDate = localYmd();
 			}
 		}
 
@@ -1059,7 +1060,7 @@ export class ActionExecutor {
 
 				if (proposal.newStatus !== undefined) {
 					if (proposal.newStatus === 'done' || proposal.newStatus === 'completed') {
-						const todayStr = new Date().toISOString().split('T')[0];
+						const todayStr = localYmd();
 						line = TaskMutator.setCompleted(line, true, todayStr, this.settings);
 					} else {
 						line = TaskMutator.setStatus(line, proposal.newStatus, this.settings);
