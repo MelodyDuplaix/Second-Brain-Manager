@@ -63,7 +63,7 @@ Command **Open morning briefing**, or the sun icon in the ribbon.
 
 Good to know:
 
-- **Coming back after a break**: when you haven't opened the briefing for a few days, it switches to a "get back on track" mode. It triages what piled up instead of handing you everything at once. The command **Get back on track after a break** opens it directly.
+- **Recovery mode**: when things have piled up, the briefing switches to a "recovery" mode. Instead of handing you everything at once, it puts the overdue items in a *To decide* list you go through one card at a time. It turns on by itself after 3 days without a briefing, with 10 or more overdue tasks, or with 12 or more items waiting in the inbox. To start it whenever you want, run **Get back on track after a break**: it opens the briefing in recovery mode for today (click *Normal briefing* to cancel).
 - **Continuity**: the briefing reads last night's review, and the evening review compares the day with the morning plan.
 - **Nothing is created behind your back**: changes are proposed and you check what to apply. Proposals that duplicate an existing task or appointment are dropped. Accepted tasks go into the note's body (never its properties), at the end of its task section or under the heading set in *Settings → General → New tasks section*.
 - **Daily note**: by default, starting the briefing creates today's daily note from your template and opens it (*Settings → General*). On mobile, the briefing panel stays open.

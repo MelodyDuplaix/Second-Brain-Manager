@@ -1,4 +1,5 @@
 import { t, dateLocale } from '../i18n';
+import { localYmd } from '../utils/date';
 import { ItemView, WorkspaceLeaf, Notice, MarkdownRenderer, setIcon } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import { MatrixFeature } from '../adapters/matrixAdapter';
@@ -35,6 +36,8 @@ export class BriefingView extends ItemView {
 	private selectedPriorityFiles: string[] = [];
 	private selectedPriorityTags: string[] = [];
 	private customAdhocPriority = '';
+	/** Jour pour lequel le mode reprise a été demandé (commande « Reprendre après une pause ») */
+	private recoveryRequestedFor: string | null = null;
 
 	private contentElWrapper: HTMLElement | null = null;
 	private responseAreaEl: HTMLElement | null = null;
@@ -74,6 +77,19 @@ export class BriefingView extends ItemView {
 		this.generatedBriefingText = '';
 		await this.render();
 		void this.triggerBriefingGeneration();
+	}
+
+	/** Mode reprise forcé pour aujourd'hui : on revient à l'écran de préparation pour le lancer. */
+	public async requestRecovery(): Promise<void> {
+		this.recoveryRequestedFor = localYmd();
+		this.cancelCurrentGeneration();
+		this.generatedBriefingText = '';
+		this.briefingVaultData = null;
+		await this.render();
+	}
+
+	private isRecoveryRequested(): boolean {
+		return this.recoveryRequestedFor === localYmd();
 	}
 
 	async onClose(): Promise<void> {
@@ -393,6 +409,17 @@ export class BriefingView extends ItemView {
 			this.customAdhocPriority = adhocInput.value;
 		});
 
+		// Mode reprise demandé par la commande : visible, et annulable
+		if (this.isRecoveryRequested()) {
+			const notice = preflightCard.createDiv({ cls: 'sbm-preflight-recovery' });
+			notice.createSpan({ text: t('brief.recoveryForced') });
+			const off = notice.createEl('button', { cls: 'mod-muted sbm-preflight-recovery-off', text: t('brief.recoveryForcedOff') });
+			off.addEventListener('click', asyncHandler(async () => {
+				this.recoveryRequestedFor = null;
+				await this.render();
+			}));
+		}
+
 		// 5. Bouton Principal de Démarrage
 		const startActionSection = preflightCard.createDiv({ cls: 'sbm-preflight-cta-section' });
 		const startBtn = startActionSection.createEl('button', {
@@ -451,7 +478,8 @@ export class BriefingView extends ItemView {
 				priorityFiles: this.selectedPriorityFiles,
 				priorityTags: this.selectedPriorityTags,
 				adhocPriority: this.customAdhocPriority,
-				energy: this.selectedEnergy
+				energy: this.selectedEnergy,
+				forceRecovery: this.isRecoveryRequested()
 			});
 			if (signal.aborted) return;
 			const plan = buildDayPlan(data);

@@ -3458,18 +3458,6 @@ textarea.sbm-chat-textarea:focus {
 }
 
 /* ==========================================================================
-   Vue Dédiée de la Reprise après Pause (Soft Landing & Focus)
-   ========================================================================== */
-
-.sbm-recovery-header-icon {
-	color: var(--text-warning, #f39c12) !important;
-}
-
-.sbm-recovery-view-header {
-	border-bottom: 1px solid var(--background-modifier-border);
-}
-
-/* ==========================================================================
    Trophées, Badges & Séries (Streaks)
    ========================================================================== */
 
@@ -5400,6 +5388,22 @@ textarea.sbm-chat-textarea:focus {
 	background-color: var(--background-modifier-hover);
 	border-color: var(--interactive-accent);
 	color: var(--text-normal);
+}
+
+.sbm-preflight-recovery {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	padding: calc(8px * var(--sbm-density, 1)) calc(10px * var(--sbm-density, 1));
+	border-radius: var(--radius-m);
+	background: var(--background-modifier-hover);
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}
+
+.sbm-preflight-recovery span {
+	flex: 1 1 200px;
 }
 
 .sbm-preflight-cta-section {

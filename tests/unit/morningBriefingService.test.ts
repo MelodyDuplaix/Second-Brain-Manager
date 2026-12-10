@@ -169,6 +169,34 @@ describe('MorningBriefingService', () => {
 		expect(read).toHaveBeenCalledTimes(1);
 	});
 
+	it('only switches to recovery mode past 10 overdue tasks, or when asked', async () => {
+		vi.spyOn(VaultContextService.prototype, 'getFilterService').mockReturnValue({
+			isFolderExcluded: () => false,
+			isFileNameExcluded: () => false,
+			isFileExcluded: () => false,
+			isTaskPrioritized: () => false,
+			getPriorityTags: () => [],
+			getPriorityProperties: () => []
+		} as any);
+		vi.spyOn(VaultContextService.prototype, 'getVaultStructure').mockReturnValue({
+			folders: [], projects: [], contacts: [], domains: [], inboxFiles: [], templates: [], totalMarkdownFiles: 1
+		});
+		vi.spyOn(VaultContextService.prototype, 'getOrCreateDailyNote').mockResolvedValue({ path: 'j.md', content: '' } as any);
+		vi.spyOn(VaultContextService.prototype, 'getDailyNote').mockResolvedValue({ content: '' } as any);
+		const collect = (overdue: number, forceRecovery = false) => {
+			const markdown = Array.from({ length: overdue }, (_, i) => `- [ ] Retard ${i} 📅 2020-01-01`).join('\n');
+			const app = {
+				vault: { getMarkdownFiles: () => [{ path: 'Projet.md', basename: 'Projet' }], cachedRead: async () => markdown }
+			} as unknown as App;
+			const plugin = { settings: { ...DEFAULT_SETTINGS, energyLevel: 5 }, isFeatureEnabled: () => false };
+			return MorningBriefingService.collectBriefingData(app, plugin as any, { forceRecovery });
+		};
+
+		expect((await collect(9)).isRecoveryMode).toBe(false);
+		expect((await collect(10)).isRecoveryMode).toBe(true);
+		expect((await collect(2, true)).isRecoveryMode).toBe(true);
+	});
+
 	it('excludes completed and cancelled tasks even if they appear in input sections', () => {
 		const completedTask: ObsidianTask = {
 			...mockTasks[0],

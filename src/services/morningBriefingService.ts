@@ -64,6 +64,18 @@ export function notePreview(raw: string, max: number): string {
 }
 
 
+/**
+ * Seuils du mode reprise automatique : volontairement hauts, pour qu'il ne se déclenche
+ * que lorsqu'il y a vraiment un tri à faire (sinon la commande le force à la demande).
+ */
+export const RECOVERY_THRESHOLDS = {
+	/** Les tâches en retard depuis plus d'une semaine en font partie : pas de seuil séparé */
+	overdue: 10,
+	inboxTasks: 12,
+	inboxNotes: 12,
+	inactivityDays: 3
+} as const;
+
 export interface BriefingVaultData {
 	dateStr: string;
 	formattedDate: string;
@@ -145,7 +157,7 @@ export class MorningBriefingService {
 	public static calculateInactivity(lastActiveTimestamp?: string | number): { inactivityText: string; inactivityDays: number } {
 		const now = Date.now();
 		if (!lastActiveTimestamp) {
-			return { inactivityText: 'Reprise de session', inactivityDays: 0 };
+			return { inactivityText: t('brief.away.session'), inactivityDays: 0 };
 		}
 
 		const lastTime = typeof lastActiveTimestamp === 'string'
@@ -153,7 +165,7 @@ export class MorningBriefingService {
 			: lastActiveTimestamp;
 
 		if (isNaN(lastTime)) {
-			return { inactivityText: 'Reprise de session', inactivityDays: 0 };
+			return { inactivityText: t('brief.away.session'), inactivityDays: 0 };
 		}
 
 		const diffMs = Math.max(0, now - lastTime);
@@ -162,19 +174,19 @@ export class MorningBriefingService {
 
 		if (diffDays >= 30) {
 			const months = Math.floor(diffDays / 30);
-			return { inactivityText: `Reprise après ${months} mois de pause`, inactivityDays: diffDays };
+			return { inactivityText: t('brief.away.months', { count: months }), inactivityDays: diffDays };
 		} else if (diffDays >= 7) {
 			const weeks = Math.floor(diffDays / 7);
-			return { inactivityText: `Reprise après ${weeks} semaine(s) de pause`, inactivityDays: diffDays };
+			return { inactivityText: t('brief.away.weeks', { count: weeks }), inactivityDays: diffDays };
 		} else if (diffDays >= 2) {
-			return { inactivityText: `Reprise après ${diffDays} jours de pause`, inactivityDays: diffDays };
+			return { inactivityText: t('brief.away.days', { count: diffDays }), inactivityDays: diffDays };
 		} else if (diffDays === 1) {
-			return { inactivityText: `Reprise de session (hier)`, inactivityDays: 1 };
+			return { inactivityText: t('brief.away.yesterday'), inactivityDays: 1 };
 		} else if (diffHours >= 2) {
-			return { inactivityText: `Reprise après ${diffHours} heures de pause`, inactivityDays: 0 };
+			return { inactivityText: t('brief.away.hours', { count: diffHours }), inactivityDays: 0 };
 		}
 
-		return { inactivityText: 'Session active', inactivityDays: 0 };
+		return { inactivityText: t('brief.away.active'), inactivityDays: 0 };
 	}
 
 	/** Libellé du mode selon l'énergie déclarée. */
@@ -269,6 +281,8 @@ export class MorningBriefingService {
 			priorityTags?: string[];
 			adhocPriority?: string;
 			energy?: number;
+			/** Mode reprise demandé explicitement (commande « Reprendre après une pause ») */
+			forceRecovery?: boolean;
 		}
 	): Promise<BriefingVaultData> {
 		const today = new Date();
@@ -295,6 +309,7 @@ export class MorningBriefingService {
 		let selectedPriorityTags: string[] = [];
 		let adhocPriority: string | undefined;
 		let requestedEnergy: number | undefined;
+		let forceRecovery = false;
 
 		if (typeof focusProjectOrOptions === 'string') {
 			focusProject = focusProjectOrOptions;
@@ -305,6 +320,7 @@ export class MorningBriefingService {
 			selectedPriorityTags = focusProjectOrOptions.priorityTags || [];
 			adhocPriority = focusProjectOrOptions.adhocPriority?.trim() || undefined;
 			requestedEnergy = focusProjectOrOptions.energy;
+			forceRecovery = focusProjectOrOptions.forceRecovery === true;
 		}
 
 		const energy = requestedEnergy !== undefined ? requestedEnergy : plugin.settings.energyLevel;
@@ -480,11 +496,13 @@ export class MorningBriefingService {
 			.filter(p => !dismissed.includes(noteKey(p.path)));
 		const previousFocus = this.resolvePreviousFocus(lastFocusBefore(memory, dateStr), exclusionRules.filter(results.flat()), dateStr);
 
-		// Déclenchement automatique du mode Reprise & Décongestion si encombrement ou pause prolongée (>= 3 jours)
-		// Les notes à traiter une par une (mode « traiter ») ne déclenchent pas un tri général
-		const notesClutter = prefs.inboxMode === 'file' && inboxNotePreviews.length >= 6;
-		const isCluttered = overdueTasks.length >= 4 || staleTasks.length >= 2 || inboxTasks.length >= 6 || notesClutter;
-		const isRecoveryMode = isCluttered || inactivityDays >= 3;
+		// Déclenchement automatique du mode Reprise & Décongestion si fort encombrement ou pause prolongée (>= 3 jours),
+		// ou à la demande. Les notes à traiter une par une (mode « traiter ») ne déclenchent pas un tri général
+		const notesClutter = prefs.inboxMode === 'file' && inboxNotePreviews.length >= RECOVERY_THRESHOLDS.inboxNotes;
+		const isCluttered = overdueTasks.length >= RECOVERY_THRESHOLDS.overdue
+			|| inboxTasks.length >= RECOVERY_THRESHOLDS.inboxTasks
+			|| notesClutter;
+		const isRecoveryMode = forceRecovery || isCluttered || inactivityDays >= RECOVERY_THRESHOLDS.inactivityDays;
 
 		// Lecture ou création automatique de la note quotidienne du jour (avec template et Templater)
 		let dailyNoteContent: string | undefined;

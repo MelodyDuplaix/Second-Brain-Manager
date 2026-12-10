@@ -14,7 +14,6 @@ import { ChatView, VIEW_TYPE_CHAT } from './views/chatView';
 import { BriefingView, VIEW_TYPE_BRIEFING } from './views/briefingView';
 import { EveningReviewView, VIEW_TYPE_EVENING_REVIEW } from './views/eveningReviewView';
 import { CalendarView, VIEW_TYPE_CALENDAR } from './views/calendarView';
-import { VIEW_TYPE_RECOVERY } from './views/recoveryView';
 import { TaskCalendarView, VIEW_TYPE_TASK_CALENDAR } from './views/taskCalendarView';
 import { Wallet, Reward, CompletionEvent, StreakData, UserBadge, WorkflowCounts, RewardPurchase } from './models/gamification';
 import { GamificationService, PluginData } from './services/gamificationService';
@@ -326,7 +325,6 @@ const VIEW_TAB_HEADERS: Record<string, { icon: string; title: string }> = {
 	[VIEW_TYPE_TASK_CALENDAR]: { icon: 'calendar-check-2', title: t('view.calendar') },
 	[VIEW_TYPE_BRIEFING]: { icon: 'sun', title: t('view.morningBriefing') },
 	[VIEW_TYPE_EVENING_REVIEW]: { icon: 'moon', title: t('view.eveningReview') },
-	[VIEW_TYPE_RECOVERY]: { icon: 'coffee', title: t('view.recovery') },
 	[VIEW_TYPE_CHAT]: { icon: 'bot', title: t('view.chat') },
 	[VIEW_TYPE_CALENDAR]: { icon: 'calendar', title: t('view.googleCalendar') },
 	[VIEW_TYPE_GAMIFICATION_HISTORY]: { icon: 'coins', title: t('view.gamification') },
@@ -745,7 +743,7 @@ export default class SecondBrainPlugin extends Plugin {
 	private static readonly FEATURE_VIEWS: Record<FeatureKey, string[]> = {
 		calendar: [VIEW_TYPE_TASK_CALENDAR, VIEW_TYPE_CALENDAR],
 		ai: [VIEW_TYPE_CHAT],
-		briefings: [VIEW_TYPE_BRIEFING, VIEW_TYPE_EVENING_REVIEW, VIEW_TYPE_RECOVERY],
+		briefings: [VIEW_TYPE_BRIEFING, VIEW_TYPE_EVENING_REVIEW],
 		gamification: [VIEW_TYPE_GAMIFICATION_HISTORY],
 		delegated: []
 	};
@@ -814,7 +812,7 @@ export default class SecondBrainPlugin extends Plugin {
 		return [
 			{ feature: 'briefings', command: { id: 'ouvrir-briefing', name: t('command.openBriefing'), callback: () => void this.activateBriefingView() } },
 			{ feature: 'briefings', command: { id: 'ouvrir-revue-soir', name: t('command.openEveningReview'), callback: () => void this.activateEveningReviewView() } },
-			{ feature: 'briefings', command: { id: 'ouvrir-reprise-pause', name: t('command.resumeAfterBreak'), callback: () => void this.activateBriefingView() } },
+			{ feature: 'briefings', command: { id: 'ouvrir-reprise-pause', name: t('command.resumeAfterBreak'), callback: () => void this.activateRecoveryView() } },
 			{ feature: 'ai', command: { id: 'ouvrir-chat-ia', name: t('command.openChat'), callback: () => void this.activateChatView() } },
 			{
 				feature: 'ai',
@@ -1251,8 +1249,10 @@ export default class SecondBrainPlugin extends Plugin {
 
 	async activateRecoveryView() {
 		if (this.featureUnavailable('briefings')) return;
-		// La reprise après pause et le tri large sont intégrés directement dans le Briefing du matin
+		// La reprise après pause est un mode du briefing du matin : la commande le force pour aujourd'hui
 		await this.activateBriefingView();
+		const view = this.getLeavesByViewType(VIEW_TYPE_BRIEFING)[0]?.view;
+		if (view instanceof BriefingView) await view.requestRecovery();
 	}
 
 	async activateHistoryView() {
