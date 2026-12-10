@@ -1,7 +1,7 @@
 {
 	"id": "second-brain-manager",
 	"name": "Second Brain Manager",
-	"version": "0.15.0",
+	"version": "1.0.0",
 	"minAppVersion": "1.8.7",
 	"description": "Plan your day from your vault: morning briefings, a task calendar, an AI assistant that works on your notes, and optional rewards for finished tasks.",
 	"author": "Melody Duplaix",
