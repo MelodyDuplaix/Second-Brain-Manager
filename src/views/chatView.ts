@@ -24,7 +24,8 @@ import { ConversationPickerModal } from '../modals/conversationPickerModal';
 import { TaskMatchMode, isTaskMatch } from './chatTaskMatch';
 import { llmLimits } from '../services/llmLimits';
 import type { ObsidianTask } from '../models/task';
-
+
+
 import { asyncHandler } from '../utils/asyncHandler';
 export const VIEW_TYPE_CHAT = 'sbm-chat-view';
 
@@ -839,7 +840,7 @@ export class ChatView extends ItemView {
 					text.includes('📅') ||
 					text.includes('⚡') ||
 					text.includes('#tm/') ||
-					text.includes('#energie/');
+					text.includes(`#${this.plugin.settings.energyTagPrefix || 'energie'}/`);
 				if (!isTaskLike) return;
 			}
 

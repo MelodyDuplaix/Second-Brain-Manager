@@ -1,4 +1,5 @@
 import { t, dateLocale } from '../i18n';
+import { plainLinks } from '../utils/text';
 import { App, Menu, Notice, setIcon } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import { ActionProposal } from '../models/actions';
@@ -224,7 +225,7 @@ export class DecisionList {
 	private addTask(task: ObsidianTask): void {
 		const { handle, main, actions } = this.card();
 		const { today, app, plugin, prefs } = this.ctx;
-		const title = main.createSpan({ cls: 'sbm-decision-title', text: task.title });
+		const title = main.createSpan({ cls: 'sbm-decision-title', text: plainLinks(task.title) });
 		title.title = t('card.open', { path: task.filePath });
 		title.addEventListener('click', () => void TaskCardWidget.openTaskLocation(app, task));
 		const when = main.createSpan({ cls: 'sbm-decision-when', text: humanTiming(task, today) });
@@ -305,7 +306,7 @@ export function renderUpcoming(parent: HTMLElement, tasks: ObsidianTask[], ctx: 
 	for (const tk of tasks) {
 		const row = body.createDiv({ cls: 'sbm-plan-upcoming-row' });
 		row.createSpan({ cls: 'sbm-plan-upcoming-when', text: humanTiming(tk, ctx.today) });
-		const title = row.createSpan({ cls: 'sbm-plan-upcoming-title', text: tk.title });
+		const title = row.createSpan({ cls: 'sbm-plan-upcoming-title', text: plainLinks(tk.title) });
 		title.title = t('plan.openTask', { path: tk.filePath });
 		title.addEventListener('click', () => void TaskCardWidget.openTaskLocation(ctx.app, tk));
 	}

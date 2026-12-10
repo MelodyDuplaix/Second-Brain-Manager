@@ -11610,3 +11610,21 @@ textarea.sbm-briefing-pref-textarea {
 	left: 2px;
 	width: calc(100% - 4px);
 }
+
+/* Sous-tâches proposées par l'IA dans l'aperçu d'une décomposition */
+.sbm-preview-subtasks {
+	flex-basis: 100%;
+	margin: 2px 0 0;
+	padding-left: 1.4em;
+	font-size: 0.85em;
+	list-style: '☐  ';
+}
+
+.sbm-preview-subtasks li {
+	padding: 1px 0;
+}
+
+.sbm-preview-subtask-meta {
+	color: var(--text-muted);
+	font-size: 0.9em;
+}

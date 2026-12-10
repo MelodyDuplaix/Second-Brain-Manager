@@ -21,6 +21,11 @@ export class ActionExecutor {
 	private settings: SecondBrainSettings;
 	private vaultContext: VaultContextService;
 
+	/** Préfixe du tag d'énergie tel qu'il sera écrit dans les tâches. */
+	get energyTagPrefix(): string {
+		return this.settings.energyTagPrefix || 'energie';
+	}
+
 	constructor(app: App, settings: SecondBrainSettings, vaultContext?: VaultContextService) {
 		this.app = app;
 		this.settings = settings;

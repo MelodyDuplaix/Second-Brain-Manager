@@ -6,8 +6,9 @@ import { MatrixAdapterFactory, MatrixQuadrant, MatrixFeature } from '../adapters
 import { InlineMetaPopover } from './inlineMetaPopover';
 import SecondBrainPlugin from '../main';
 import { colorTaskCard } from '../services/ruleStyling';
-
+
 import { asyncHandler } from '../utils/asyncHandler';
+import { plainLinks } from '../utils/text';
 export class TaskCardWidget {
 	private static popover = new InlineMetaPopover();
 
@@ -28,7 +29,7 @@ export class TaskCardWidget {
 		checkbox.checked = task.completed || task.status === 'done';
 
 		const titleContainer = topRow.createDiv({ cls: 'sbm-chat-task-title-wrap' });
-		const titleEl = titleContainer.createSpan({ cls: 'sbm-chat-task-title', text: task.title });
+		const titleEl = titleContainer.createSpan({ cls: 'sbm-chat-task-title', text: plainLinks(task.title) });
 
 		// Clic sur le titre pour ouvrir la note à la ligne exacte
 		titleEl.title = t('card.openAt', { path: task.filePath, line: task.lineNumber });

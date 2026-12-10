@@ -83,7 +83,7 @@ import { applyRuleColorTo, taskRuleSubject } from '../services/ruleStyling';
 import { getTaskExclusionRules } from '../services/taskExclusionService';
 import { TaskStatusRegistry } from '../models/taskStatusRegistry';
 import SecondBrainPlugin from '../main';
-
+
 import { asyncHandler } from '../utils/asyncHandler';
 export const VIEW_TYPE_TASK_CALENDAR = 'sbm-task-calendar-view';
 
@@ -1827,8 +1827,9 @@ export class TaskCalendarView extends ItemView {
 
 		if (this.layout !== 'compact') {
 			const seg = tools.createDiv({ cls: 'sbm-tcal-segmented' });
+			const modeKeys = t('cal.modeKeys').split(',');
 			const modes: Array<[CalendarMode, string, string]> = [
-				['day', t('cal.mode.day'), 'J'], ['week', t('cal.mode.week'), 'S'], ['month', t('cal.mode.month'), 'M'], ['agenda', t('cal.mode.agenda'), 'A']
+				['day', t('cal.mode.day'), modeKeys[0]], ['week', t('cal.mode.week'), modeKeys[1]], ['month', t('cal.mode.month'), modeKeys[2]], ['agenda', t('cal.mode.agenda'), modeKeys[3]]
 			];
 			modes.forEach(([mode, label, key]) => {
 				const b = seg.createEl('button', { text: label, cls: this.state.mode === mode ? 'is-active' : '' });
@@ -1899,7 +1900,7 @@ export class TaskCalendarView extends ItemView {
 			const sameMonth = first.slice(0, 7) === last.slice(0, 7);
 			const start = CalendarDate.format(first, sameMonth ? { day: 'numeric' } : { day: 'numeric', month: 'short' });
 			const end = CalendarDate.format(last, { day: 'numeric', month: 'long', year: 'numeric' });
-			return `${start} – ${end} · S${CalendarDate.isoWeekNumber(first)}`;
+			return `${start} – ${end} · ${t('cal.weekLabel', { n: CalendarDate.isoWeekNumber(first) })}`;
 		}
 		if (mode === 'agenda') {
 			const start = CalendarDate.startOfWeek(a);
@@ -2215,7 +2216,7 @@ export class TaskCalendarView extends ItemView {
 		// En-têtes des jours
 		const head = wrap.createDiv({ cls: 'sbm-tcal-tg-head' });
 		const corner = head.createDiv({ cls: 'sbm-tcal-tg-gutter sbm-tcal-tg-corner' });
-		if (!single) corner.setText(`S${CalendarDate.isoWeekNumber(days[0])}`);
+		if (!single) corner.setText(t('cal.weekLabel', { n: CalendarDate.isoWeekNumber(days[0]) }));
 		days.forEach(day => {
 			const dayTasks = buckets.get(day) || [];
 			const h = head.createDiv({ cls: 'sbm-tcal-tg-dayhead' });

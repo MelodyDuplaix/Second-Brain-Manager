@@ -42,7 +42,7 @@ export default defineConfig([
 				acronyms: ["Q1", "Q2", "Q3", "Q4"],
 				ignoreWords: IGNORE_WORDS,
 				// Fragments insérés en milieu de phrase, exemples et extraits de syntaxe
-				ignoreRegex: ["^[a-z ,(|]", "^E\\.g\\. ", "e\\.g\\.", "“", "\\n", "/1/ai", "\\([A-Z]\\)$", "^Mo,", "^Tokens:", "^Alex,", "#q1", "#due/", "\\[\\[", "^[A-Z]\\w+/[A-Z]", "00 - ", "^Q[1-4] · "],
+				ignoreRegex: ["^[a-z ,(|]", "^E\\.g\\. ", "e\\.g\\.", "“", "\\n", "/1/ai", "\\([A-Z]\\)$", "^Mo,", "^Tokens:", "^Alex,", "#q1", "#due/", "\\[\\[", "^[A-Z]\\w+/[A-Z]", "00 - ", "^Q[1-4] · ", "^[A-Z](,[A-Z])+$"],
 			}],
 		},
 	},

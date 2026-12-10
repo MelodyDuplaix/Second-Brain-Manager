@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { plainLinks } from '../utils/text';
 import { ItemView, WorkspaceLeaf, Notice, TFile, normalizePath } from 'obsidian';
 import { setIcon } from 'obsidian';
 import { ObsidianTask, TaskPriority } from '../models/task';
@@ -359,7 +360,7 @@ export class DashboardView extends ItemView {
 			const infoEl = cardEl.createDiv({ cls: 'sbm-task-info' });
 
 			const titleRow = infoEl.createDiv({ cls: 'sbm-task-title-row' });
-			const titleEl = titleRow.createSpan({ cls: 'sbm-task-title sbm-clickable-link', text: task.title });
+			const titleEl = titleRow.createSpan({ cls: 'sbm-task-title sbm-clickable-link', text: plainLinks(task.title) });
 			titleEl.title = t('dash.openTask', { path: task.filePath, line: task.lineNumber });
 			titleEl.addEventListener('click', asyncHandler(async () => {
 				await this.openTaskLocation(task);

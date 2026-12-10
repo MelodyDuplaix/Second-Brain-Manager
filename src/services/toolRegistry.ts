@@ -1,5 +1,7 @@
+import { t } from '../i18n';
 import { VaultContextService } from './vaultContextService';
-import { MatrixFeature } from '../adapters/matrixAdapter';
+import { MatrixFeature, MatrixAdapterFactory } from '../adapters/matrixAdapter';
+import { TaskParser } from '../parsers/taskParser';
 import { ToolDefinition, ActionProposal } from '../models/actions';
 import { TaskMutator } from '../mutators/taskMutator';
 import { GoogleCalendarService } from './googleCalendarService';
@@ -265,7 +267,7 @@ export class ToolRegistry {
 				type: 'object',
 				properties: {
 					filePath: { type: 'string', description: 'Fichier cible où insérer la tâche. Si la tâche concerne un projet, un contact ou un sujet précis, ciblez prioritairement la note correspondante (ex: "01 - Projets/Alpha.md", "03 - Contacts/Claire.md") plutôt que le journal. Réservez le journal quotidien aux tâches généralistes ou aux demandes explicites.' },
-					taskTitle: { type: 'string', description: 'Intitulé brut de la tâche sans puce. Si vous mentionnez une personne, un contact, un projet ou une autre note, utilisez systématiquement un wikilink [[Nom]] (ex: "Appeler [[Claire Dupont]] pour valider le devis").' },
+					taskTitle: { type: 'string', description: 'Intitulé brut de la tâche sans puce. Si vous mentionnez une personne, un contact, un projet ou une autre note, utilisez systématiquement un wikilink [[Nom]] (ex: "Appeler [[Claire Dupont]] pour valider le devis"). Ne liez pas la note cible elle-même (targetPath) : la tâche y est déjà.' },
 					dueDate: { type: 'string', description: 'Date d\'échéance (YYYY-MM-DD).' },
 					startDate: { type: 'string', description: 'Date de début (YYYY-MM-DD).' },
 					priority: { type: 'string', description: 'Priorité', enum: ['highest', 'high', 'medium', 'normal', 'low', 'lowest'] },
@@ -306,7 +308,7 @@ export class ToolRegistry {
 					parentLineNumber: { type: 'number', description: 'Ligne de la tâche parente.' },
 					subtasks: {
 						type: 'array',
-						description: 'Liste des intitulés bruts des sous-tâches décomposées, sans cases à cocher "- [ ]" ni puces. Utilisez systématiquement des wikilinks [[Nom]] pour toute personne, contact ou note mentionnée (ex: ["Appeler [[Claire]]", "Finaliser pour [[Projet Alpha]]"]).',
+						description: 'Liste des intitulés bruts des sous-tâches décomposées, sans cases à cocher "- [ ]" ni puces. Utilisez systématiquement des wikilinks [[Nom]] pour toute personne, contact ou note mentionnée (ex: ["Appeler [[Claire]]", "Relire avec [[Sophie]]"]), sauf la note qui contient déjà la tâche parente : ne répétez pas son nom dans les intitulés.',
 						items: { type: 'string' }
 					}
 				},
@@ -490,6 +492,20 @@ export class ToolRegistry {
 	/**
 	 * Exécute un appel d'outil (lecture ou génération d'action).
 	 */
+	/** Tâche présente à une ligne d'une note (titre, échéance, quadrant…), ou null si la ligne n'en est pas une. */
+	private async readTaskAt(filePath: string, lineNumber: number): Promise<{ title: string; dueDate?: string; quadrant?: string; priority?: string; energy?: number; status?: string } | null> {
+		if (!this.settings) return null;
+		const note = await this.vaultContext.readRawNote(filePath);
+		const line = note?.content.split('\n')[lineNumber - 1];
+		if (line === undefined) return null;
+		const task = TaskParser.parseLine(line, filePath, lineNumber, this.settings);
+		if (!task) return null;
+		const quadrant = MatrixFeature.isEnabled()
+			? MatrixAdapterFactory.createAdapter(this.settings.matrixProvider, this.settings.customMatrixMapping).getQuadrant(task) || undefined
+			: undefined;
+		return { title: task.title, dueDate: task.dueDate, quadrant, priority: task.priority, energy: task.energy, status: task.status };
+	}
+
 	public async executeTool(toolCall: ToolCallRequest): Promise<ToolExecutionResult> {
 		const { name, arguments: args } = toolCall;
 
@@ -802,7 +818,7 @@ export class ToolRegistry {
 				const proposal: ActionProposal = {
 					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'create_note',
-					description: `📄 Créer la note "${fileName}" dans "${folder}"${templateLabel}`,
+					description: t('tool.createNote', { name: fileName, folder }) + (templateName ? t('tool.templateSuffix', { name: templateName }) : ''),
 					selected: true,
 					targetPath,
 					folder,
@@ -829,11 +845,10 @@ export class ToolRegistry {
 				const located = locateEdit(note.content, { section, find });
 				if ('error' in located) return { output: `Erreur : modification impossible dans "${targetPath}", ${located.error}.` };
 
-				const where = find ? 'un passage' : section ? `la section « ${section} »` : 'le contenu';
 				const proposal: ActionProposal = {
 					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'edit_note',
-					description: `✏️ Modifier ${where} de "${note.file.basename}"`,
+					description: find ? t('tool.editPassage', { note: note.file.basename }) : section ? t('tool.editSection', { section, note: note.file.basename }) : t('tool.editContent', { note: note.file.basename }),
 					selected: true,
 					targetPath: normalizePath(note.file.path),
 					section,
@@ -855,7 +870,7 @@ export class ToolRegistry {
 				const proposal: ActionProposal = {
 					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'append_to_note',
-					description: `📝 Ajouter du contenu dans "${targetPath}"${section ? ` (Section ${section})` : ''}`,
+					description: section ? t('tool.appendSection', { path: targetPath, section }) : t('tool.append', { path: targetPath }),
 					selected: true,
 					targetPath,
 					entryText,
@@ -884,7 +899,7 @@ export class ToolRegistry {
 				const proposal: ActionProposal = {
 					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'create_task',
-					description: `⏰ Créer la tâche « ${taskTitle} » dans "${targetPath}"`,
+					description: t('preview.createIn', { title: taskTitle, path: targetPath }),
 					selected: true,
 					targetPath,
 					taskTitle,
@@ -907,19 +922,38 @@ export class ToolRegistry {
 			case 'propose_update_task': {
 				const targetPath = normalizePath(str(args.filePath));
 				const lineNumber = Number(args.lineNumber || 1);
+				const newDueDate = optStr(args.newDueDate);
+				const newPriority = args.newPriority as 'highest' | 'high' | 'medium' | 'normal' | 'low' | 'lowest' | undefined;
+				const newEnergy = typeof args.newEnergy === 'number' ? args.newEnergy : undefined;
+				const newMatrixQuadrant = args.newMatrixQuadrant as 'q1' | 'q2' | 'q3' | 'q4' | undefined;
+				const newStatus = optStr(args.newStatus);
+
+				// Valeurs actuelles de la tâche, pour que l'aperçu montre un vrai avant → après
+				const current = await this.readTaskAt(targetPath, lineNumber);
 
 				const proposal: ActionProposal = {
 					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'update_task',
-					description: `✏️ Modifier la tâche à la ligne ${lineNumber} dans "${targetPath}"`,
+					description: t('tool.updateTask', { line: lineNumber, path: targetPath }),
 					selected: true,
 					targetPath,
 					lineNumber,
-					newStatus: optStr(args.newStatus),
-					newDueDate: optStr(args.newDueDate),
-					newPriority: args.newPriority as 'highest' | 'high' | 'medium' | 'normal' | 'low' | 'lowest' | undefined,
-					newEnergy: typeof args.newEnergy === 'number' ? args.newEnergy : undefined,
-					newMatrixQuadrant: args.newMatrixQuadrant as 'q1' | 'q2' | 'q3' | 'q4' | undefined
+					taskTitle: current?.title,
+					newStatus,
+					newDueDate,
+					newPriority,
+					newEnergy,
+					newMatrixQuadrant,
+					diff: current ? {
+						taskTitle: current.title,
+						filePath: targetPath,
+						lineNumber,
+						oldDueDate: current.dueDate ?? null,
+						oldQuadrant: current.quadrant ?? null,
+						oldPriority: current.priority ?? null,
+						oldEnergy: current.energy ?? null,
+						oldStatus: current.status ?? null
+					} : undefined
 				};
 
 				return {
@@ -940,7 +974,7 @@ export class ToolRegistry {
 				const proposal: ActionProposal = {
 					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'decompose_task',
-					description: `🧩 Décomposer la tâche (ligne ${parentLineNumber}) en ${subtasks.length} sous-tâches`,
+					description: t('tool.breakDown', { line: parentLineNumber, count: subtasks.length }),
 					selected: true,
 					targetPath,
 					parentLineNumber,
@@ -961,7 +995,7 @@ export class ToolRegistry {
 				const proposal: ActionProposal = {
 					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'link_notes',
-					description: `🔗 Lier "${targetPath}" avec [[${targetNoteName}]]`,
+					description: t('tool.link', { path: targetPath, target: targetNoteName }),
 					selected: true,
 					targetPath,
 					targetNoteName,
@@ -981,7 +1015,7 @@ export class ToolRegistry {
 				const proposal: ActionProposal = {
 					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'move_note',
-					description: `📁 Déplacer "${targetPath}" vers "${destinationFolder}"`,
+					description: t('tool.move', { path: targetPath, folder: destinationFolder }),
 					selected: true,
 					targetPath,
 					destinationFolder
@@ -1007,7 +1041,7 @@ export class ToolRegistry {
 				const proposal: ActionProposal = {
 					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'create_calendar_event',
-					description: `📅 Agenda Google : Créer "${title}" le ${startDate}${timeLabel}`,
+					description: t('tool.calCreate', { title, date: startDate }) + (startTime ? t('tool.calAt', { time: endTime ? `${startTime}-${endTime}` : startTime }) : t('tool.calAllDay')),
 					selected: true,
 					targetPath: 'Google Calendar',
 					title,
@@ -1040,7 +1074,7 @@ export class ToolRegistry {
 				const proposal: ActionProposal = {
 					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'update_calendar_event',
-					description: `📅 Agenda Google : Mettre à jour l'événement "${title || eventId}"`,
+					description: t('tool.calUpdate', { title: title || eventId }),
 					selected: true,
 					targetPath: 'Google Calendar',
 					eventId,
@@ -1120,7 +1154,7 @@ export class ToolRegistry {
 				const proposal: ActionProposal = {
 					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'open_note',
-					description: `📖 Ouvrir la note "[[${filePath}]]" dans l'éditeur${newLeaf ? ' (nouvel onglet)' : ''}`,
+					description: t(newLeaf ? 'tool.openNoteTab' : 'tool.openNote', { path: filePath }),
 					selected: true,
 					targetPath: filePath,
 					newLeaf,
@@ -1139,7 +1173,7 @@ export class ToolRegistry {
 				const proposal: ActionProposal = {
 					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'execute_command',
-					description: `⚡ Exécuter la commande Obsidian "${commandId}"`,
+					description: t('tool.runCommand', { id: commandId }),
 					selected: true,
 					targetPath: commandId,
 					commandId

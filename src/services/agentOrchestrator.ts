@@ -214,6 +214,7 @@ ${taskSyntaxDocs}
    - NE METS JAMAIS de backticks autour des wikilinks (Écris [[Claire]] et JAMAIS \\\`[[Claire]]\\\`).
    - LORS DE TOUTE ACTION (CRÉATION OU MODIFICATION DE TÂCHES, MODIFICATION DE NOTES, PROPOSITIONS MULTIPLES SIMULTANÉES) :
      -> Dès que tu mentionnes une personne, un contact, une note, un projet, un document ou un concept dans l'intitulé d'une tâche (\`taskTitle\`), dans une sous-tâche (\`subtasks\`), dans le corps d'une note (\`content\`, \`entryText\`) ou dans tes explications, tu DOIS SYSTÉMATIQUEMENT créer un wikilink [[...]].
+     -> Exception : ne lie pas la note où la tâche est écrite et n'ajoute pas son nom à l'intitulé (une tâche rangée dans [[Refonte du site]] s'intitule "Rédiger l'accroche", pas "Rédiger l'accroche pour [[Refonte du site]]").
      -> Exemples concrets dans les tâches et sous-tâches :
         * "Appeler [[Claire Dupont]] pour valider le devis" (et non "Appeler Claire pour valider le devis")
         * "Envoyer le compte-rendu de réunion à [[François]] et [[Sophie]]"

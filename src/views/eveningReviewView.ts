@@ -665,7 +665,7 @@ export class EveningReviewView extends ItemView {
 					text.includes('📅') ||
 					text.includes('⚡') ||
 					text.includes('#tm/') ||
-					text.includes('#energie/');
+					text.includes(`#${this.plugin.settings.energyTagPrefix || 'energie'}/`);
 				if (!isTaskLike) return;
 			}
 

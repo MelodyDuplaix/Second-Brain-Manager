@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { plainLinks } from '../utils/text';
 import { App, Notice, normalizePath, TFile, TFolder, setIcon } from 'obsidian';
 import {
 	ActionProposal,
@@ -14,9 +15,13 @@ import { FolderSuggest } from '../suggesters/folderSuggest';
 import { FileSuggest } from '../suggesters/fileSuggest';
 import { TaskPriority } from '../models/task';
 import { MatrixQuadrant, MatrixFeature } from '../adapters/matrixAdapter';
-
+
+
 import { asyncHandler } from '../utils/asyncHandler';
 export class ActionPreviewWidget {
+	/** Préfixe du tag d'énergie réglé par l'utilisateur, pour afficher le tag tel qu'il sera écrit. */
+	private static energyPrefix = 'energie';
+
 	public static render(
 		containerEl: HTMLElement,
 		proposals: ActionProposal[],
@@ -24,6 +29,7 @@ export class ActionPreviewWidget {
 		app?: App,
 		onExecuted?: (results: ActionResult[]) => void
 	): HTMLElement {
+		this.energyPrefix = executor.energyTagPrefix;
 		const widgetEl = containerEl.createDiv({ cls: 'sbm-action-preview-card' });
 
 		// Sauvegarde des propositions initiales pour pouvoir réinitialiser individuellement
@@ -156,8 +162,9 @@ export class ActionPreviewWidget {
 			this.renderDiffsRow(diffsRow, prop);
 
 			// C. Raison / Explication de l'IA
-			const reasonText = (prop as UpdateTaskActionProposal).reason || (prop as UpdateTaskActionProposal).diff?.reason || (prop.description !== initialTaskTitle ? prop.description : '');
-			if (reasonText && !reasonText.startsWith('Action sur') && !reasonText.startsWith('Modifier la')) {
+			// Seule une vraie justification s'affiche : la description générée répète le titre et la cible.
+			const reasonText = (prop as UpdateTaskActionProposal).reason || (prop as UpdateTaskActionProposal).diff?.reason;
+			if (reasonText) {
 				const reasonEl = itemContent.createDiv({ cls: 'sbm-preview-reason-box' });
 				reasonEl.createSpan({ text: '💡 ' });
 				reasonEl.createSpan({ text: reasonText });
@@ -391,6 +398,7 @@ export class ActionPreviewWidget {
 	 * Rendu des diffs comparés pour toutes les actions actives.
 	 */
 	private static renderDiffsRow(diffsRow: HTMLElement, prop: ActionProposal): void {
+		const energyPrefix = this.energyPrefix;
 		diffsRow.empty();
 
 		const fileBasename = prop.targetPath.replace(/\.md$/, '').split('/').pop() || prop.targetPath;
@@ -438,13 +446,13 @@ export class ActionPreviewWidget {
 
 			// 4. Énergie
 			if (upProp.newEnergy !== undefined || diff?.newEnergy !== undefined) {
-				const oldE = diff?.oldEnergy ? `#energie/${diff.oldEnergy}` : t('preview.notSet');
+				const oldE = diff?.oldEnergy ? `#${energyPrefix}/${diff.oldEnergy}` : t('preview.notSet');
 				const newE = upProp.newEnergy !== undefined ? upProp.newEnergy : diff?.newEnergy;
 				if (newE !== undefined) {
 					const energyPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
 					energyPill.createSpan({ text: '⚡ ' });
 					energyPill.createSpan({ text: `${oldE} ➔ `, cls: 'sbm-diff-old' });
-					energyPill.createSpan({ text: `#energie/${newE}`, cls: 'sbm-diff-new' });
+					energyPill.createSpan({ text: `#${energyPrefix}/${newE}`, cls: 'sbm-diff-new' });
 				}
 			}
 
@@ -511,7 +519,7 @@ export class ActionPreviewWidget {
 			if (crProp.energy !== undefined) {
 				const energyPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
 				energyPill.createSpan({ text: '⚡ ' });
-				energyPill.createSpan({ text: `#energie/${crProp.energy}`, cls: 'sbm-diff-new' });
+				energyPill.createSpan({ text: `#${energyPrefix}/${crProp.energy}`, cls: 'sbm-diff-new' });
 			}
 			if (crProp.priority) {
 				const prioPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
@@ -539,6 +547,17 @@ export class ActionPreviewWidget {
 				const locPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
 				locPill.createSpan({ text: '📍 ' });
 				locPill.createSpan({ text: calProp.location, cls: 'sbm-diff-new' });
+			}
+		} else if (prop.type === 'decompose_task') {
+			const list = diffsRow.createEl('ul', { cls: 'sbm-preview-subtasks' });
+			for (const st of prop.subtasks) {
+				const item = list.createEl('li');
+				// Intitulé en clair, métadonnées (dates, tags) en retrait
+				const title = plainLinks(st.title);
+				const cut = title.search(/\s(?:[📅⏳🛫✅⏫🔼🔽⏬🔺]|#[^\s#])/u);
+				item.createSpan({ text: cut > 0 ? title.slice(0, cut) : title });
+				if (cut > 0) item.createSpan({ cls: 'sbm-preview-subtask-meta', text: title.slice(cut) });
+				if (st.energy !== undefined) item.createSpan({ cls: 'sbm-preview-subtask-meta', text: ` #${energyPrefix}/${st.energy}` });
 			}
 		} else if (prop.type === 'update_calendar_event') {
 			const calProp = prop;

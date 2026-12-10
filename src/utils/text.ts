@@ -14,3 +14,11 @@ export function toText(value: unknown): string {
 export function toError(err: unknown): Error {
 	return err instanceof Error ? err : new Error(toText(err) || 'Erreur inconnue');
 }
+
+/** Task title for display: wikilinks and markdown links reduced to their visible text. */
+export function plainLinks(text: string): string {
+	return text
+		.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
+		.replace(/\[\[([^\]]+)\]\]/g, '$1')
+		.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+}
