@@ -1,3 +1,5 @@
+import { t, dateLocale } from '../i18n';
+import type { App } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import type { BriefingMemory } from '../models/briefingMemory';
 import {
@@ -15,6 +17,7 @@ import {
 } from '../models/gamification';
 import { MatrixAdapterFactory } from '../adapters/matrixAdapter';
 import { PluginDataSyncService, WalletBaseline } from './pluginDataSyncService';
+import { localYmd, localYmdOf } from '../utils/date';
 
 export interface PluginData {
 	wallet: Wallet;
@@ -118,10 +121,6 @@ export class GamificationService {
 		return `${task.filePath}::${task.title}${done}${occurrence > 0 ? `::#${occurrence + 1}` : ''}`;
 	}
 
-	private static localYmd(d: Date): string {
-		return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-	}
-
 	/**
 	 * Tâche cochée il y a plus d'un jour (date ✅ antérieure à hier) : c'est de l'historique déjà
 	 * présent dans la note, pas une complétion qui vient d'avoir lieu. On ne l'enregistre pas.
@@ -129,7 +128,7 @@ export class GamificationService {
 	public static isStaleCompletion(task: ObsidianTask, now: Date = new Date()): boolean {
 		if (!task.completedDate || !/^\d{4}-\d{2}-\d{2}$/.test(task.completedDate)) return false;
 		const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-		return task.completedDate < this.localYmd(yesterday);
+		return task.completedDate < localYmd(yesterday);
 	}
 
 	/** Complétion déjà enregistrée, y compris sous l'ancien format d'identifiant (avec numéro de ligne). */
@@ -141,7 +140,7 @@ export class GamificationService {
 		for (const [id, event] of Object.entries(data.completionEvents)) {
 			if (!id.startsWith(prefix) || !id.endsWith(suffix)) continue;
 			if (!task.completedDate) return id;
-			const eventDay = event.doneDate || (event.completedAt ? this.localYmd(new Date(event.completedAt)) : '');
+			const eventDay = event.doneDate || (event.completedAt ? localYmd(new Date(event.completedAt)) : '');
 			if (eventDay === task.completedDate) return id;
 		}
 		return null;
@@ -161,7 +160,7 @@ export class GamificationService {
 			const at = new Date(e.completedAt);
 			if (isNaN(at.getTime())) continue;
 			const dayBefore = new Date(at.getFullYear(), at.getMonth(), at.getDate() - 1);
-			if (doneDate < this.localYmd(dayBefore)) {
+			if (doneDate < localYmd(dayBefore)) {
 				delete data.completionEvents[id];
 				removed++;
 			}
@@ -173,7 +172,7 @@ export class GamificationService {
 	 * Met à jour la série de jours consécutifs (streak) lors de l'accomplissement d'une tâche.
 	 */
 	public static updateStreak(streak: StreakData, targetDateStr?: string): { streakIncreased: boolean; currentStreak: number; longestStreak: number } {
-		const todayStr = targetDateStr || new Date().toISOString().split('T')[0];
+		const todayStr = targetDateStr || localYmd();
 
 		if (!streak.lastCompletionDate) {
 			streak.currentStreak = 1;
@@ -341,10 +340,10 @@ export class GamificationService {
 		this.ensureDataStructures(data);
 		const reward = data.rewards.find(r => r.id === rewardId);
 		if (!reward || !reward.enabled) {
-			return { ok: false, message: 'Cette récompense n’est pas disponible.', newlyUnlockedBadges: [] };
+			return { ok: false, message: t('gam.unavailable'), newlyUnlockedBadges: [] };
 		}
 		if (data.wallet.balance < reward.cost) {
-			return { ok: false, message: `Il vous manque ${reward.cost - data.wallet.balance} pièce(s) pour « ${reward.name} ».`, newlyUnlockedBadges: [] };
+			return { ok: false, message: t('gam.missingFor', { count: reward.cost - data.wallet.balance, name: reward.name }), newlyUnlockedBadges: [] };
 		}
 		data.wallet.balance -= reward.cost;
 		data.wallet.lifetimeSpent = (data.wallet.lifetimeSpent || 0) + reward.cost;
@@ -357,7 +356,7 @@ export class GamificationService {
 		};
 		(data.rewardPurchases as RewardPurchase[]).push(purchase);
 		const newlyUnlockedBadges = this.checkAndUnlockBadges(data);
-		return { ok: true, message: `🎁 Profitez de : ${reward.name} !`, purchase, newlyUnlockedBadges };
+		return { ok: true, message: t('gam.enjoy', { name: reward.name }), purchase, newlyUnlockedBadges };
 	}
 
 	/** Annule un échange (clic par erreur) : les pièces sont rendues. */
@@ -512,11 +511,11 @@ export class GamificationService {
 	public static getTodayCoins(data: PluginData, todayDateStr?: string): number {
 		this.ensureDataStructures(data);
 
-		const targetDate = todayDateStr || new Date().toISOString().split('T')[0];
+		const targetDate = todayDateStr || localYmd();
 		let total = 0;
 
 		Object.values(data.completionEvents).forEach(event => {
-			if (event.completedAt && event.completedAt.startsWith(targetDate)) {
+			if (event.completedAt && localYmdOf(event.completedAt) === targetDate) {
 				total += event.coins;
 			}
 		});
@@ -532,10 +531,10 @@ export class GamificationService {
 		for (let i = days - 1; i >= 0; i--) {
 			const d = new Date(now);
 			d.setDate(d.getDate() - i);
-			const dateStr = d.toISOString().split('T')[0];
+			const dateStr = localYmd(d);
 
 			const totalCoins = Object.values(data.completionEvents)
-				.filter(e => e.completedAt && e.completedAt.startsWith(dateStr))
+				.filter(e => e.completedAt && localYmdOf(e.completedAt) === dateStr)
 				.reduce((acc, curr) => acc + curr.coins, 0);
 
 			result.push({ date: dateStr, coins: totalCoins });
@@ -552,7 +551,7 @@ export class GamificationService {
 					dist[tag] = (dist[tag] || 0) + e.coins;
 				});
 			} else {
-				dist['Non classé'] = (dist['Non classé'] || 0) + e.coins;
+				dist[t('gam.uncategorized')] = (dist[t('gam.uncategorized')] || 0) + e.coins;
 			}
 		});
 		return dist;
@@ -563,15 +562,15 @@ export class GamificationService {
 	 * dans une note Markdown du coffre et remet toutes les statistiques de gamification à zéro.
 	 */
 	public static async archiveAndResetGamification(
-		app: any,
+		app: App,
 		data: PluginData
 	): Promise<{ success: boolean; archivePath: string; oldBalance: number; tasksCount: number }> {
 		this.ensureDataStructures(data);
 
 		const now = new Date();
-		const dateStr = now.toISOString().split('T')[0];
+		const dateStr = localYmd(now);
 		const timeStr = `${String(now.getHours()).padStart(2, '0')}-${String(now.getMinutes()).padStart(2, '0')}`;
-		const readableDateTime = now.toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' });
+		const readableDateTime = now.toLocaleString(dateLocale(), { dateStyle: 'full', timeStyle: 'short' });
 
 		const oldBalance = data.wallet.balance || 0;
 		const oldLifetime = data.wallet.lifetimeEarned || 0;
@@ -584,19 +583,19 @@ export class GamificationService {
 
 		// Badges débloqués
 		const unlockedBadges = getActiveBadgeDefinitions().filter(b => data.badges[b.id]?.unlockedAt).map(b => {
-			const uDate = data.badges[b.id].unlockedAt ? new Date(data.badges[b.id].unlockedAt!).toLocaleDateString('fr-FR') : '';
-			return `- **${b.name}** : ${b.description} *(Débloqué le ${uDate})*`;
+			const uDate = data.badges[b.id].unlockedAt ? new Date(data.badges[b.id].unlockedAt!).toLocaleDateString(dateLocale()) : '';
+			return t('gam.archiveTrophy', { name: b.name, description: b.description, date: uDate });
 		});
 
 		// Tableau des tâches complétées
-		let taskTable = '| Date & Heure | Tâche | Catégories | Gain |\n| :--- | :--- | :--- | :--- |\n';
+		let taskTable = t('gam.archiveTableHead');
 		if (events.length === 0) {
-			taskTable += '| - | Aucune tâche enregistrée | - | 0 🪙 |\n';
+			taskTable += t('gam.archiveTableEmpty');
 		} else {
 			events.forEach(e => {
-				const d = e.completedAt ? new Date(e.completedAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '-';
+				const d = e.completedAt ? new Date(e.completedAt).toLocaleString(dateLocale(), { dateStyle: 'short', timeStyle: 'short' }) : '-';
 				const tags = (e.categoryTags || []).join(' ') || '-';
-				const cleanTitle = (e.taskText || 'Tâche').replace(/\|/g, '-');
+				const cleanTitle = (e.taskText || t('newTask.task')).replace(/\|/g, '-');
 				taskTable += `| ${d} | ${cleanTitle} | ${tags} | +${e.coins} 🪙 |\n`;
 			});
 		}
@@ -611,26 +610,7 @@ streak_archive: ${oldStreak}
 tasks_count: ${tasksCount}
 ---
 
-# 🪙 Bilan & Archive de Score Gamification
-
-> **Bilan généré le ${readableDateTime}**
-> Cette note conserve l'historique complet de votre progression avant remise à zéro du compteur de pièces.
-
-## 📊 Statistiques du Portefeuille
-- **Solde final archivé** : **${oldBalance} 🪙**
-- **Total de pièces gagnées à vie** : **${oldLifetime} 🪙**
-- **Total dépensé / utilisé** : **${oldSpent} 🪙**
-- **Série active au moment du reset** : **${oldStreak} jour${oldStreak > 1 ? 's' : ''}** (Record personnel : **${oldLongestStreak} jour${oldLongestStreak > 1 ? 's' : ''}**)
-- **Nombre total de tâches validées** : **${tasksCount}**
-
-## 🏆 Trophées Débloqués (${unlockedBadges.length})
-${unlockedBadges.length > 0 ? unlockedBadges.join('\n') : '*Aucun trophée débloqué lors de cette session.*'}
-
-## 📜 Historique des Tâches Récompensées
-${taskTable}
-
----
-*Généré automatiquement par le plugin Second Brain Manager.*
+${t('gam.archiveBody', { date: readableDateTime, balance: oldBalance, lifetime: oldLifetime, spent: oldSpent, streak: oldStreak, best: oldLongestStreak, tasks: tasksCount, trophyCount: unlockedBadges.length, trophies: unlockedBadges.length > 0 ? unlockedBadges.join('\n') : t('gam.noTrophies'), table: taskTable })}
 `;
 
 		const folderName = '00 - Archives';

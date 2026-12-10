@@ -1,3 +1,4 @@
+import { toText } from '../../utils/text';
 import { App, MarkdownView, TFile, normalizePath } from 'obsidian';
 import type { ChatMessage } from '../../models/llm';
 import { ConfiguredPrompt, REFERENCE_LABELS, ReferenceSource } from '../../models/prompt';
@@ -71,7 +72,7 @@ function pad(n: number): string {
 
 function frontmatterOf(env: PromptEnvironment): Record<string, unknown> | undefined {
 	if (!env.file) return undefined;
-	return env.app.metadataCache.getFileCache(env.file)?.frontmatter as Record<string, unknown> | undefined;
+	return env.app.metadataCache.getFileCache(env.file)?.frontmatter;
 }
 
 /** Valeur d'une variable `{{nom}}` de la consigne. */
@@ -94,7 +95,7 @@ export function variableValue(name: string, env: PromptEnvironment, target: Reso
 	if (prop) {
 		const value = frontmatterOf(env)?.[prop[1]];
 		if (value === undefined || value === null) return '';
-		return Array.isArray(value) ? value.map(String).join(', ') : String(value);
+		return Array.isArray(value) ? value.map(toText).join(', ') : toText(value);
 	}
 	return undefined;
 }
@@ -114,7 +115,7 @@ class ReferenceReader {
 	}
 
 	private async readNotes(files: Array<TFile | null | undefined>): Promise<string> {
-		const unique = Array.from(new Map(files.filter(f => this.allowed(f)).map(f => [f!.path, f!])).values()).slice(0, MAX_NOTES);
+		const unique = Array.from(new Map(files.filter(f => this.allowed(f)).map(f => [f.path, f])).values()).slice(0, MAX_NOTES);
 		const texts: string[] = [];
 		for (const f of unique) texts.push(compactForModel(await this.env.app.vault.cachedRead(f)));
 		// Les notes d'une même source se partagent son budget : les courtes restent entières
@@ -245,6 +246,8 @@ export async function gatherReferences(env: PromptEnvironment, refs: ReferenceSo
 }
 
 const BASE_ROLE = 'Tu es l\'assistant de rédaction "Second Brain Manager".';
+/** Le résultat suit la langue de la note, pas celle de ces consignes. */
+const SAME_LANGUAGE = 'Écris dans la langue du texte traité (une note en anglais donne un résultat en anglais), sauf si la consigne demande une autre langue.';
 const PLAIN_OUTPUT = 'Renvoie directement le texte résultant sans méta-commentaire, sans introduction, sans conclusion et sans bloc markdown englobant.';
 
 /** Consigne de sortie JSON des champs multiples. */
@@ -271,7 +274,7 @@ export function buildMessages(input: BuildMessagesInput): { messages: ChatMessag
 	const contextBlock = references.length
 		? `<contexte>\n${references.map(r => `### ${r.label}\n${r.content}`).join('\n\n')}\n</contexte>`
 		: '';
-	const rules = [formatRules, outputRule].filter(Boolean).join('\n\n');
+	const rules = [formatRules, SAME_LANGUAGE, outputRule].filter(Boolean).join('\n\n');
 
 	if (usesTargetVariable(input.instruction)) {
 		const system = `${BASE_ROLE}\n${contextBlock ? 'Le bloc <contexte> sert uniquement de référence.\n' : ''}${rules}`;

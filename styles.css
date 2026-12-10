@@ -3458,18 +3458,6 @@ textarea.sbm-chat-textarea:focus {
 }
 
 /* ==========================================================================
-   Vue Dédiée de la Reprise après Pause (Soft Landing & Focus)
-   ========================================================================== */
-
-.sbm-recovery-header-icon {
-	color: var(--text-warning, #f39c12) !important;
-}
-
-.sbm-recovery-view-header {
-	border-bottom: 1px solid var(--background-modifier-border);
-}
-
-/* ==========================================================================
    Trophées, Badges & Séries (Streaks)
    ========================================================================== */
 
@@ -5400,6 +5388,22 @@ textarea.sbm-chat-textarea:focus {
 	background-color: var(--background-modifier-hover);
 	border-color: var(--interactive-accent);
 	color: var(--text-normal);
+}
+
+.sbm-preflight-recovery {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	padding: calc(8px * var(--sbm-density, 1)) calc(10px * var(--sbm-density, 1));
+	border-radius: var(--radius-m);
+	background: var(--background-modifier-hover);
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}
+
+.sbm-preflight-recovery span {
+	flex: 1 1 200px;
 }
 
 .sbm-preflight-cta-section {
@@ -8496,6 +8500,12 @@ body.sbm-tcal-dragging {
 	grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 
+/* En largeur moyenne, c'est le corps qui défile : la grille n'a pas de hauteur fixe, et des lignes en 1fr
+   prendraient toutes la hauteur de la semaine la plus chargée. Chaque semaine suit donc son contenu. */
+.sbm-tcal.is-medium .sbm-tcal-month-grid {
+	grid-template-rows: repeat(6, auto);
+}
+
 @media (hover: none) {
 	.sbm-tcal-add {
 		opacity: 0.6;
@@ -11570,4 +11580,66 @@ textarea.sbm-briefing-pref-textarea {
 
 .sbm-evening-view-container .sbm-plan-continuity {
 	margin-bottom: 12px;
+}
+
+/* ==========================================================================
+   Utilitaires (remplacent les styles posés en JS)
+   ========================================================================== */
+.sbm-inline-popover {
+	position: fixed;
+	z-index: var(--layer-popover);
+}
+
+.sbm-bare-list {
+	list-style: none;
+	padding-left: 0;
+}
+
+.sbm-reset-desc {
+	line-height: 1.45;
+}
+
+.sbm-input-xs { width: 7em; }
+.sbm-input-sm { width: 110px; }
+.sbm-input-md { width: 150px; }
+.sbm-input-lg { width: 200px; }
+
+.sbm-settings-code-textarea {
+	width: 100%;
+	min-height: 100px;
+	font-family: var(--font-monospace);
+	font-size: 12px;
+}
+
+/* Mesure de la hauteur naturelle d'une zone de saisie extensible */
+.sbm-autosize-measuring {
+	height: auto !important;
+}
+
+.sbm-tcal-tg-item.is-preview {
+	left: 2px;
+	width: calc(100% - 4px);
+}
+
+/* Sous-tâches proposées par l'IA dans l'aperçu d'une décomposition */
+.sbm-preview-subtasks {
+	flex-basis: 100%;
+	margin: 2px 0 0;
+	padding-left: 1.4em;
+	font-size: 0.85em;
+	list-style: '☐  ';
+}
+
+.sbm-preview-subtasks li {
+	padding: 1px 0;
+}
+
+.sbm-preview-subtask-meta {
+	color: var(--text-muted);
+	font-size: 0.9em;
+}
+
+/* Limites de jetons : la valeur automatique (« Auto (1,000,000) ») reste lisible */
+.sbm-token-input {
+	width: 12em;
 }

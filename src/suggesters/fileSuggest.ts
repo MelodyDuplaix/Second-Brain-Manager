@@ -1,8 +1,8 @@
 import { AbstractInputSuggest, App, TFile } from 'obsidian';
 
 export class FileSuggest extends AbstractInputSuggest<TFile> {
-	constructor(app: App, textInputEl: HTMLInputElement) {
-		super(app, textInputEl);
+	constructor(app: App, private readonly inputEl: HTMLInputElement) {
+		super(app, inputEl);
 	}
 
 	getSuggestions(inputStr: string): TFile[] {
@@ -18,14 +18,14 @@ export class FileSuggest extends AbstractInputSuggest<TFile> {
 	}
 
 	renderSuggestion(file: TFile, el: HTMLElement): void {
-		el.createEl('div', { text: file.basename, cls: 'sbm-suggest-title' });
+		el.createDiv({ text: file.basename, cls: 'sbm-suggest-title' });
 		el.createEl('small', { text: file.path, cls: 'sbm-suggest-path' });
 	}
 
 	selectSuggestion(file: TFile): void {
 		this.setValue(file.path);
-		this.textInputEl.dispatchEvent(new Event('input'));
-		this.textInputEl.dispatchEvent(new Event('change'));
+		this.inputEl.dispatchEvent(new Event('input'));
+		this.inputEl.dispatchEvent(new Event('change'));
 		this.close();
 	}
 }

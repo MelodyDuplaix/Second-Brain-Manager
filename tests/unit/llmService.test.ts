@@ -65,7 +65,7 @@ describe('LLMService', () => {
 			window.fetch = vi.fn().mockResolvedValue({
 				ok: false,
 				status: 401
-			} as unknown as Response);
+			});
 
 			const noProductConfig: LLMConfig = {
 				provider: 'infomaniak',
@@ -99,7 +99,7 @@ describe('LLMService', () => {
 					],
 					model: 'bge_multilingual_gemma2'
 				})
-			} as unknown as Response);
+			});
 
 			const config: LLMConfig = {
 				provider: 'infomaniak',
@@ -157,7 +157,7 @@ describe('LLMService', () => {
 				ok: true,
 				status: 200,
 				body: mockReadableStream
-			} as unknown as Response);
+			});
 
 			const messages: ChatMessage[] = [{ role: 'user', content: 'Hello' }];
 

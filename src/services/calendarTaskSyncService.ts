@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { App } from 'obsidian';
 import { GoogleCalendarEvent } from '../models/googleCalendar';
 import { GoogleCalendarService } from './googleCalendarService';
@@ -7,6 +8,7 @@ import { TaskMutator } from '../mutators/taskMutator';
 import { SecondBrainSettings } from '../main';
 import SecondBrainPlugin from '../main';
 import { CreateTaskActionProposal } from '../models/actions';
+import { localYmd } from '../utils/date';
 
 export interface CalendarSyncOptions {
 	targetDate?: string; // YYYY-MM-DD (défaut: aujourd'hui)
@@ -185,8 +187,8 @@ export class CalendarTaskSyncService {
 		pluginOrSettings: SecondBrainPlugin | SecondBrainSettings,
 		options: CalendarSyncOptions = {}
 	): Promise<CalendarSyncResult> {
-		const settings: SecondBrainSettings = (pluginOrSettings as any).settings ? (pluginOrSettings as any).settings : (pluginOrSettings as SecondBrainSettings);
-		const targetDate = options.targetDate || new Date().toISOString().split('T')[0];
+		const settings: SecondBrainSettings = 'settings' in pluginOrSettings ? pluginOrSettings.settings : pluginOrSettings;
+		const targetDate = options.targetDate || localYmd();
 		const tag = options.tag !== undefined ? options.tag : '#rdv';
 
 		if (!settings.googleRefreshToken) {
@@ -198,7 +200,7 @@ export class CalendarTaskSyncService {
 				tasksAlreadyExisting: 0,
 				createdTasks: [],
 				skippedTasks: [],
-				error: 'Google Calendar n\'est pas configuré ou connecté. Veuillez renseigner vos identifiants dans les réglages du plugin.'
+				error: t('csync.notConfigured')
 			};
 		}
 
@@ -219,7 +221,7 @@ export class CalendarTaskSyncService {
 				tasksAlreadyExisting: 0,
 				createdTasks: [],
 				skippedTasks: [],
-				error: `Erreur lors de la récupération des événements Google Calendar : ${errorMsg}`
+				error: t('csync.fetchError', { message: errorMsg })
 			};
 		}
 
@@ -239,6 +241,19 @@ export class CalendarTaskSyncService {
 		const dailyRes = await vaultContext.getOrCreateDailyNote(targetDate, settings.dailyNoteTemplatePath);
 		const dailyFile = dailyRes.file;
 		const dailyPath = dailyRes.path;
+		if (!dailyFile) {
+			return {
+				success: false,
+				date: targetDate,
+				dailyNotePath: dailyPath,
+				eventsFound: relevantEvents.length,
+				tasksCreated: 0,
+				tasksAlreadyExisting: 0,
+				createdTasks: [],
+				skippedTasks: [],
+				error: `Impossible d'ouvrir la note quotidienne ${dailyPath}`
+			};
+		}
 
 		let fileContent = await app.vault.read(dailyFile);
 		const createdTasks: string[] = [];
@@ -288,8 +303,8 @@ export class CalendarTaskSyncService {
 		pluginOrSettings: SecondBrainPlugin | SecondBrainSettings,
 		options: CalendarSyncOptions = {}
 	): Promise<{ proposals: CreateTaskActionProposal[]; eventsFound: number; alreadyExisting: number; dailyNotePath: string }> {
-		const settings: SecondBrainSettings = (pluginOrSettings as any).settings ? (pluginOrSettings as any).settings : (pluginOrSettings as SecondBrainSettings);
-		const targetDate = options.targetDate || new Date().toISOString().split('T')[0];
+		const settings: SecondBrainSettings = 'settings' in pluginOrSettings ? pluginOrSettings.settings : pluginOrSettings;
+		const targetDate = options.targetDate || localYmd();
 		const tag = options.tag !== undefined ? options.tag : '#rdv';
 
 		if (!settings.googleRefreshToken) {
@@ -310,6 +325,9 @@ export class CalendarTaskSyncService {
 		const vaultContext = new VaultContextService(app, settings);
 		const dailyRes = await vaultContext.getOrCreateDailyNote(targetDate, settings.dailyNoteTemplatePath);
 		const dailyPath = dailyRes.path;
+		if (!dailyRes.file) {
+			return { proposals: [], eventsFound: relevantEvents.length, alreadyExisting: 0, dailyNotePath: dailyPath };
+		}
 
 		let fileContent = '';
 		try {
@@ -331,7 +349,7 @@ export class CalendarTaskSyncService {
 			const taskTitle = TaskMutator.cleanTaskPrefix(rawTitle);
 
 			const prop: CreateTaskActionProposal = {
-				id: `cal-sync-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+				id: `cal-sync-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 				type: 'create_task',
 				description: `📅 Importer le RDV « ${taskTitle} » dans la note quotidienne`,
 				selected: true,

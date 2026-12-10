@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { App, Menu, Modal, Notice, setIcon } from 'obsidian';
 import type SecondBrainPlugin from '../main';
 import { BRIEFING_LENGTHS, BRIEFING_TONES, BriefingLength, BriefingTone } from '../models/briefingPreferences';
@@ -36,16 +37,16 @@ class InstructionModal extends Modal {
 
 	onOpen(): void {
 		const { contentEl } = this;
-		this.setTitle(this.kind === 'morning' ? 'Consigne pour les prochains briefings' : 'Consigne pour les prochaines revues du soir');
+		this.setTitle(this.kind === 'morning' ? t('tune.titleMorning') : t('tune.titleEvening'));
 		contentEl.createEl('p', {
 			cls: 'setting-item-description',
-			text: 'Elle s’ajoute aux consignes de ce briefing dans les réglages, où vous pourrez la modifier ou la retirer.'
+			text: t('tune.desc')
 		});
 		const input = contentEl.createEl('textarea', {
 			cls: 'sbm-briefing-pref-textarea',
 			placeholder: this.kind === 'morning'
-				? 'Ex. : ne me propose pas plus de deux tâches de fond par jour.'
-				: 'Ex. : termine par une question sur ce qui m’a fait plaisir aujourd’hui.'
+				? t('tune.phMorning')
+				: t('tune.phEvening')
 		});
 		input.rows = 3;
 		const buttons = contentEl.createDiv({ cls: 'modal-button-container' });
@@ -55,8 +56,8 @@ class InstructionModal extends Modal {
 			this.onSubmit(value);
 			this.close();
 		};
-		buttons.createEl('button', { cls: 'mod-cta', text: 'Ajouter' }).addEventListener('click', submit);
-		buttons.createEl('button', { text: 'Annuler' }).addEventListener('click', () => this.close());
+		buttons.createEl('button', { cls: 'mod-cta', text: t('common.add') }).addEventListener('click', submit);
+		buttons.createEl('button', { text: t('common.cancel') }).addEventListener('click', () => this.close());
 		input.addEventListener('keydown', (e: KeyboardEvent) => {
 			if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
 				e.preventDefault();
@@ -86,7 +87,7 @@ export function renderBriefingTuneBar(
 		await plugin.saveSettings();
 		const fragment = createFragment();
 		fragment.createSpan({ text: `${message} ` });
-		const again = fragment.createEl('button', { cls: 'mod-cta', text: 'Régénérer' });
+		const again = fragment.createEl('button', { cls: 'mod-cta', text: t('tune.regenerate') });
 		const notice = new Notice(fragment, 8000);
 		again.addEventListener('click', () => {
 			notice.hide();
@@ -98,7 +99,7 @@ export function renderBriefingTuneBar(
 	const draw = () => {
 		bar.empty();
 		const prefs = plugin.settings.briefingPrefs;
-		bar.createSpan({ cls: 'sbm-briefing-tune-label', text: 'Les prochains :' });
+		bar.createSpan({ cls: 'sbm-briefing-tune-label', text: t('tune.next') });
 
 		const button = (label: string, icon: string, title: string, onClick: (e: MouseEvent) => void, disabled = false) => {
 			const btn = bar.createEl('button', { cls: 'sbm-briefing-tune-btn' });
@@ -110,17 +111,17 @@ export function renderBriefingTuneBar(
 			return btn;
 		};
 
-		button('Plus courts', 'minus', `Longueur actuelle : ${BRIEFING_LENGTHS[prefs.length].name}`, () => {
+		button(t('tune.shorter'), 'minus', t('tune.currentLength', { name: BRIEFING_LENGTHS[prefs.length].name }), () => {
 			prefs.length = adjustLength(prefs.length, 'shorter');
-			void confirm(`Longueur : ${BRIEFING_LENGTHS[prefs.length].name.toLowerCase()}.`);
+			void confirm(t('tune.length', { name: BRIEFING_LENGTHS[prefs.length].name.toLowerCase() }));
 		}, prefs.length === 'court');
 
-		button('Plus détaillés', 'plus', `Longueur actuelle : ${BRIEFING_LENGTHS[prefs.length].name}`, () => {
+		button(t('tune.longer'), 'plus', t('tune.currentLength', { name: BRIEFING_LENGTHS[prefs.length].name }), () => {
 			prefs.length = adjustLength(prefs.length, 'longer');
-			void confirm(`Longueur : ${BRIEFING_LENGTHS[prefs.length].name.toLowerCase()}.`);
+			void confirm(t('tune.length', { name: BRIEFING_LENGTHS[prefs.length].name.toLowerCase() }));
 		}, prefs.length === 'detaille');
 
-		button(`Ton : ${BRIEFING_TONES[prefs.tone].name}`, 'message-square', 'Changer le ton des briefings', (e) => {
+		button(t('tune.tone', { name: BRIEFING_TONES[prefs.tone].name }), 'message-square', t('tune.toneHelp'), (e) => {
 			const menu = new Menu();
 			for (const [id, tone] of Object.entries(BRIEFING_TONES) as Array<[BriefingTone, { name: string }]>) {
 				menu.addItem(item => item
@@ -129,21 +130,21 @@ export function renderBriefingTuneBar(
 					.onClick(() => {
 						if (prefs.tone === id) return;
 						prefs.tone = id;
-						void confirm(`Ton : ${tone.name.toLowerCase()}.`);
+						void confirm(t('tune.toneSet', { name: tone.name.toLowerCase() }));
 					}));
 			}
 			menu.showAtMouseEvent(e);
 		});
 
-		button('Ajouter une consigne…', 'message-square-plus', 'Une consigne retenue pour les prochains briefings de ce type', () => {
+		button(t('tune.addInstruction'), 'message-square-plus', t('tune.addInstructionHelp'), () => {
 			new InstructionModal(plugin.app, kind, (text) => {
 				if (kind === 'morning') prefs.morningInstructions = appendInstruction(prefs.morningInstructions, text);
 				else prefs.eveningInstructions = appendInstruction(prefs.eveningInstructions, text);
-				void confirm('Consigne enregistrée.');
+				void confirm(t('tune.saved'));
 			}).open();
 		});
 
-		const settingsBtn = bar.createEl('button', { cls: 'sbm-briefing-tune-btn clickable-icon', attr: { 'aria-label': 'Profil, objectifs et réglages des briefings' } });
+		const settingsBtn = bar.createEl('button', { cls: 'sbm-briefing-tune-btn clickable-icon', attr: { 'aria-label': t('tune.settings') } });
 		setIcon(settingsBtn, 'settings');
 		settingsBtn.addEventListener('click', () => {
 			const setting = (plugin.app as unknown as { setting?: { open: () => void; openTabById: (id: string) => void } }).setting;

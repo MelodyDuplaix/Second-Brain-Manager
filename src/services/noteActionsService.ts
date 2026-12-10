@@ -7,6 +7,7 @@ import { stripCodeFence } from './prompts/promptText';
 import type SecondBrainPlugin from '../main';
 import type { SecondBrainSettings } from '../main';
 import { llmLimits } from './llmLimits';
+import { localYmd } from '../utils/date';
 
 const PROVIDER_ENDPOINTS: Partial<Record<LLMProvider, string>> = {
 	openai: 'https://api.openai.com/v1',
@@ -60,25 +61,25 @@ export class NoteActionsService {
 
 	/** Consignes de format ajoutées à l'extraction de tâches (syntaxe configurée du coffre). */
 	public static taskRules(settings: SecondBrainSettings): string {
-		const todayStr = new Date().toISOString().split('T')[0];
+		const todayStr = localYmd();
 		const taskSyntaxDesc = TaskMutator.getTaskSyntaxPromptDescription(settings);
 		return `CONSIGNES DE FORMAT DES TÂCHES :
-1. Chaque action commence par un verbe d'action à l'infinitif.
+1. Chaque action commence par un verbe d'action (infinitif en français, impératif en anglais), dans la langue du texte.
 2. Chaque action respecte la syntaxe configurée :
 ${taskSyntaxDesc}
 3. Métadonnées :
-   - Date due : date mentionnée dans le texte, ou aujourd'hui (${todayStr}) si c'est urgent.
+   - Date due : date mentionnée dans le texte, ou aujourd'hui (${todayStr}) si c'est urgent. Pas de date de début ni de date planifiée si le texte n'en parle pas.
 ${MatrixFeature.isEnabled()
 		? '   - Matrice : #tm/q1 (urgent & important), #tm/q2 (important de fond), #tm/q3 (urgent non important) ou #tm/q4.\n'
 		: '   - Pas de quadrant ni de tag de matrice (fonctionnalité désactivée).\n'}   - Énergie : 1 à 10 (1 = très rapide, 10 = tâche complexe).
-4. Une personne, un projet ou une note mentionnés sont entourés d'un wikilink [[...]].
+4. Garde les wikilinks [[...]] déjà présents dans le texte et entoure d'un wikilink une personne nommée. Ne crée pas de lien pour un nom commun, un lieu ou une entreprise (pas de [[boulangerie]]), ni vers la note analysée (le lien est ajouté automatiquement).
 5. Renvoie UNIQUEMENT les lignes de tâches. Si aucune action n'est identifiable, renvoie exactement : "${NO_TASK_FOUND}"`;
 	}
 
 	/** Consignes de format de la décomposition d'une tâche. */
 	public static subtaskRules(): string {
 		return `CONSIGNES DE FORMAT :
-1. Renvoie 3 à 5 sous-étapes, une par ligne, chacune commençant par un verbe d'action à l'infinitif.
+1. Renvoie 3 à 5 sous-étapes, une par ligne, chacune commençant par un verbe d'action, dans la langue de la tâche.
 2. Une personne, un projet ou une note mentionnés sont entourés d'un wikilink [[...]].
 3. Renvoie UNIQUEMENT les intitulés des sous-tâches, sans introduction ni conclusion.`;
 	}

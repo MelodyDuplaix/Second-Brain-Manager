@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 /* ==========================================================================
    Grandes fonctionnalités activables : calendrier, IA, briefings, gamification, tâches données
    ========================================================================== */
@@ -41,42 +42,42 @@ export const FEATURE_DEFINITIONS: FeatureDefinition[] = [
 	{
 		key: 'calendar',
 		setting: 'featureCalendarEnabled',
-		name: 'Calendrier',
+		name: t('feat.calendar'),
 		icon: 'calendar-days',
-		desc: 'Calendrier unifié (tâches, entrées des notes quotidiennes, Google Agenda) et import des rendez-vous.',
-		includes: 'Vues Calendrier et Agenda Google, entrées horodatées, filtres et préréglages, import des RDV.'
+		desc: t('feat.calendarDesc'),
+		includes: t('feat.calendarIncludes')
 	},
 	{
 		key: 'ai',
 		setting: 'featureAiEnabled',
-		name: 'Intelligence artificielle',
+		name: t('feat.ai'),
 		icon: 'bot',
-		desc: 'Assistant, prompts de l’éditeur et actions IA sur les notes.',
-		includes: 'Vue Assistant IA, commandes d’édition IA, menu contextuel des prompts, propositions de rangement.'
+		desc: t('feat.aiDesc'),
+		includes: t('feat.aiIncludes')
 	},
 	{
 		key: 'briefings',
 		setting: 'featureBriefingsEnabled',
-		name: 'Briefings & revues',
+		name: t('feat.briefings'),
 		icon: 'sun',
-		desc: 'Briefing du matin, revue du soir et reprise après une pause.',
-		includes: 'Vues Briefing du matin, Revue du soir et Reprise.'
+		desc: t('feat.briefingsDesc'),
+		includes: t('feat.briefingsIncludes')
 	},
 	{
 		key: 'gamification',
 		setting: 'featureGamificationEnabled',
-		name: 'Gamification',
+		name: t('feat.gamification'),
 		icon: 'coins',
-		desc: 'Pièces gagnées en terminant des tâches, séries, trophées et boutique de récompenses.',
-		includes: 'Vue Gamification & trophées, pièces dans la barre d’état, séries, trophées et boutique.'
+		desc: t('feat.gamificationDesc'),
+		includes: t('feat.gamificationIncludes')
 	},
 	{
 		key: 'delegated',
 		setting: 'featureDelegatedTasksEnabled',
-		name: 'Personnes dans les tâches (@nom)',
+		name: t('feat.delegated'),
 		icon: 'user-check',
-		desc: 'Mentionnez une personne dans une tâche : « Relire le devis @Antoine ». Au choix (réglage dans Tâches) : tâche attribuée à cette personne et retirée de vos tâches, tâche qu’elle vous a donnée, ou simple contexte. Le jeton (@ par défaut) est personnalisable.',
-		includes: 'Badge de la personne dans le calendrier, filtre par personne, menu d’attribution, prise en compte dans les briefings, le tableau de bord et les pièces.',
+		desc: t('feat.delegatedDesc'),
+		includes: t('feat.delegatedIncludes'),
 		defaultEnabled: false
 	}
 ];

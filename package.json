@@ -1,13 +1,13 @@
 {
   "name": "second-brain-manager",
   "version": "0.15.0",
-  "description": "Second Brain Manager Obsidian Plugin",
+  "description": "Obsidian plugin: daily briefings, task calendar, AI assistant and gamification for your vault.",
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",
-    "build": "node esbuild.config.mjs production",
-    "lint": "eslint . --ext .ts",
-    "lint:fix": "eslint . --ext .ts --fix",
+    "build": "tsc -noEmit && node esbuild.config.mjs production",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -22,14 +22,14 @@
   "license": "MIT",
   "devDependencies": {
     "@types/node": "^20.11.0",
-    "@typescript-eslint/eslint-plugin": "^7.0.0",
-    "@typescript-eslint/parser": "^7.0.0",
-    "builtin-modules": "^3.3.0",
     "esbuild": "0.20.1",
-    "eslint": "^8.56.0",
+    "eslint": "^9.39.5",
+    "eslint-plugin-obsidianmd": "^0.6.0",
+    "globals": "^17.15.0",
     "obsidian": "latest",
     "tslib": "2.6.2",
-    "typescript": "5.3.3",
+    "typescript": "~5.9.0",
+    "typescript-eslint": "^8.75.0",
     "vitest": "^1.2.0"
   },
   "dependencies": {

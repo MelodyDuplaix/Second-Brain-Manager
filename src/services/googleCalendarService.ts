@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { Notice, Platform } from 'obsidian';
 import { GoogleCalendarEvent, GoogleCalendarListEntry, GoogleCalendarSettings, CalendarRole, CalendarConfig } from '../models/googleCalendar';
 import SecondBrainPlugin from '../main';
@@ -5,8 +6,75 @@ import SecondBrainPlugin from '../main';
 const PORT = 42813;
 const REDIRECT_URL = `http://127.0.0.1:${PORT}/callback`;
 
+/** Ce que le plugin utilise du serveur HTTP de Node (connexion OAuth locale, ordinateur seulement). */
+interface LocalServer {
+	listen(port: number, host: string, cb: () => void): void;
+	close(): void;
+	on(event: 'error', cb: (err: Error) => void): void;
+}
+interface LocalRequest {
+	url?: string;
+}
+interface LocalResponse {
+	writeHead(status: number, headers: Record<string, string>): void;
+	end(body: string): void;
+}
+interface NodeHttp {
+	createServer(handler: (req: LocalRequest, res: LocalResponse) => void): LocalServer;
+}
+
+interface GoogleTokenResponse {
+	access_token?: string;
+	refresh_token?: string;
+	expires_in?: number;
+	error?: string;
+	error_description?: string;
+}
+
+interface GoogleApiDate {
+	dateTime?: string;
+	date?: string;
+	timeZone?: string;
+}
+
+interface GoogleApiEvent {
+	id: string;
+	summary?: string;
+	description?: string;
+	location?: string;
+	start?: GoogleApiDate;
+	end?: GoogleApiDate;
+	status?: string;
+	htmlLink?: string;
+	colorId?: string;
+	attendees?: Array<{ email: string; displayName?: string; responseStatus?: 'needsAction' | 'declined' | 'tentative' | 'accepted'; self?: boolean }>;
+	recurrence?: string[];
+}
+
+interface GoogleEventsResponse {
+	summary?: string;
+	items?: GoogleApiEvent[];
+}
+
+interface GoogleCalendarListResponse {
+	items?: GoogleCalendarListEntry[];
+}
+
+interface GoogleEventBody {
+	summary?: string;
+	description?: string;
+	location?: string;
+	start?: GoogleApiDate;
+	end?: GoogleApiDate;
+}
+
+/** Corps JSON d'une réponse, au type attendu de l'API Google. */
+async function readJson<T>(res: Response): Promise<T> {
+	return await res.json() as T;
+}
+
 interface AuthSession {
-	server: any;
+	server: LocalServer | null;
 	verifier: string | null;
 	challenge: string | null;
 	state: string | null;
@@ -28,8 +96,8 @@ export class GoogleCalendarService {
 
 	private static async generateVerifier(): Promise<string> {
 		const array = new Uint32Array(56);
-		await window.crypto.getRandomValues(array);
-		return Array.from(array, dec => ('0' + dec.toString(16)).substr(-2)).join('');
+		window.crypto.getRandomValues(array);
+		return Array.from(array, dec => ('0' + dec.toString(16)).slice(-2)).join('');
 	}
 
 	private static async generateChallenge(verifier: string): Promise<string> {
@@ -53,13 +121,13 @@ export class GoogleCalendarService {
 		const clientSecret = plugin.settings.googleClientSecret?.trim();
 
 		if (!clientId || !clientSecret) {
-			new Notice('Veuillez renseigner votre Client ID et Client Secret Google avant de lancer l\'approbation.');
+			new Notice(t('google.needCreds'));
 			if (onComplete) onComplete(false);
 			return;
 		}
 
 		if (!Platform.isDesktop) {
-			new Notice('L\'approbation OAuth2 via serveur local n\'est disponible que sur ordinateur (Desktop).');
+			new Notice(t('google.desktopOnly'));
 			if (onComplete) onComplete(false);
 			return;
 		}
@@ -89,117 +157,127 @@ export class GoogleCalendarService {
 			this.authSession.server = null;
 		}
 
-		let http: any;
-		let url: any;
+		let http: NodeHttp;
 		try {
-			http = require('http');
-			url = require('url');
+			// Module Node chargé seulement sur ordinateur (vérifié plus haut avec Platform.isDesktop)
+			http = require('http') as NodeHttp;
 		} catch {
-			new Notice('Impossible d\'initialiser le module HTTP Node.js requis pour l\'authentification locale.');
+			new Notice(t('google.noHttp'));
 			if (onComplete) onComplete(false);
 			return;
 		}
 
-		this.authSession.server = http.createServer(async (req: any, res: any) => {
-			try {
-				if (!req.url || req.url.indexOf('/callback') < 0) return;
+		const server = http.createServer((req, res) => void this.handleAuthCallback(plugin, clientId, clientSecret, req, res, onComplete));
+		this.authSession.server = server;
 
-				const qs = new url.URL(req.url, `http://127.0.0.1:${PORT}`).searchParams;
-				const code = qs.get('code');
-				const receivedState = qs.get('state');
-
-				if (receivedState !== this.authSession.state || !code) {
-					res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
-					res.end('<h1>Erreur d\'authentification</h1><p>État de sécurité invalide ou code manquant.</p>');
-					if (onComplete) onComplete(false);
-					return;
-				}
-
-				// Échange du code contre les jetons auprès de Google
-				const tokenResponse = await window.fetch('https://oauth2.googleapis.com/token', {
-					method: 'POST',
-					headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-					body: new URLSearchParams({
-						grant_type: 'authorization_code',
-						client_id: clientId,
-						client_secret: clientSecret,
-						code_verifier: this.authSession.verifier || '',
-						code: code,
-						redirect_uri: REDIRECT_URL
-					})
-				});
-
-				const tokenData = await tokenResponse.json();
-
-				if (tokenData && (tokenData.refresh_token || tokenData.access_token)) {
-					if (tokenData.refresh_token) {
-						plugin.settings.googleRefreshToken = tokenData.refresh_token;
-					}
-					plugin.settings.googleCalendarEnabled = true;
-					this.cachedAccessToken = tokenData.access_token;
-					this.tokenExpiresAt = Date.now() + (tokenData.expires_in || 3600) * 1000;
-					await plugin.saveSettings();
-
-					res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-					res.end(`
-						<!DOCTYPE html>
-						<html>
-						<head>
-							<meta charset="utf-8">
-							<title>Second Brain Manager - Connexion Google Réussie</title>
-							<style>
-								body { font-family: system-ui, -apple-system, sans-serif; text-align: center; padding: 50px 20px; background: #0f172a; color: #f8fafc; }
-								.box { max-width: 500px; margin: 0 auto; background: #1e293b; padding: 32px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.3); }
-								h1 { color: #22c55e; margin-bottom: 12px; }
-								p { color: #94a3b8; font-size: 1.05em; line-height: 1.5; }
-							</style>
-						</head>
-						<body>
-							<div class="box">
-								<h1>🎉 Connexion Réussie !</h1>
-								<p>Votre compte Google Calendar est maintenant connecté à <strong>Second Brain Manager</strong>.</p>
-								<p>Vous pouvez fermer cet onglet et retourner dans Obsidian.</p>
-							</div>
-						</body>
-						</html>
-					`);
-
-					new Notice('✅ Connexion à Google Calendar réussie !');
-					if (onComplete) onComplete(true);
-				} else {
-					const errMsg = tokenData.error_description || tokenData.error || 'Aucun jeton reçu de Google';
-					res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
-					res.end(`<h1>Échec de connexion</h1><p>${errMsg}</p>`);
-					new Notice(`❌ Échec de la connexion Google : ${errMsg}`);
-					if (onComplete) onComplete(false);
-				}
-			} catch (err: unknown) {
-				const errMsg = err instanceof Error ? err.message : String(err);
-				new Notice(`Erreur lors de l'authentification : ${errMsg}`);
-				if (onComplete) onComplete(false);
-			} finally {
-				if (this.authSession.server) {
-					try {
-						this.authSession.server.close();
-					} catch {
-						// ignore
-					}
-					this.authSession.server = null;
-				}
-				this.authSession.verifier = null;
-				this.authSession.challenge = null;
-				this.authSession.state = null;
-			}
-		});
-
-		this.authSession.server.listen(PORT, '127.0.0.1', () => {
+		server.listen(PORT, '127.0.0.1', () => {
 			window.open(authUrl);
 		});
 
-		this.authSession.server.on('error', (err: any) => {
-			new Notice(`Impossible d'ouvrir le port local ${PORT} pour la connexion (${err.message || err}).`);
+		server.on('error', (err) => {
+			new Notice(t('google.portBusy', { port: PORT, message: err.message }));
 			if (onComplete) onComplete(false);
 		});
+	}
+
+	/** Réponse de Google sur le serveur local : échange du code contre les jetons, puis fermeture du serveur. */
+	private static async handleAuthCallback(
+		plugin: SecondBrainPlugin,
+		clientId: string,
+		clientSecret: string,
+		req: LocalRequest,
+		res: LocalResponse,
+		onComplete?: (success: boolean) => void
+	): Promise<void> {
+		try {
+			if (!req.url || req.url.indexOf('/callback') < 0) return;
+
+			const qs = new URL(req.url, `http://127.0.0.1:${PORT}`).searchParams;
+			const code = qs.get('code');
+			const receivedState = qs.get('state');
+
+			if (receivedState !== this.authSession.state || !code) {
+				res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
+				res.end(t('google.authErrorHtml'));
+				if (onComplete) onComplete(false);
+				return;
+			}
+
+			// Échange du code contre les jetons auprès de Google
+			const tokenResponse = await window.fetch('https://oauth2.googleapis.com/token', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+				body: new URLSearchParams({
+					grant_type: 'authorization_code',
+					client_id: clientId,
+					client_secret: clientSecret,
+					code_verifier: this.authSession.verifier || '',
+					code: code,
+					redirect_uri: REDIRECT_URL
+				})
+			});
+
+			const tokenData = await readJson<GoogleTokenResponse>(tokenResponse);
+
+			if (tokenData && (tokenData.refresh_token || tokenData.access_token)) {
+				if (tokenData.refresh_token) {
+					plugin.settings.googleRefreshToken = tokenData.refresh_token;
+				}
+				plugin.settings.googleCalendarEnabled = true;
+				this.cachedAccessToken = tokenData.access_token ?? null;
+				this.tokenExpiresAt = Date.now() + (tokenData.expires_in || 3600) * 1000;
+				await plugin.saveSettings();
+
+				res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+				res.end(`
+					<!DOCTYPE html>
+					<html>
+					<head>
+						<meta charset="utf-8">
+						<title>${t('google.okTitle')}</title>
+						<style>
+							body { font-family: system-ui, -apple-system, sans-serif; text-align: center; padding: 50px 20px; background: #0f172a; color: #f8fafc; }
+							.box { max-width: 500px; margin: 0 auto; background: #1e293b; padding: 32px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.3); }
+							h1 { color: #22c55e; margin-bottom: 12px; }
+							p { color: #94a3b8; font-size: 1.05em; line-height: 1.5; }
+						</style>
+					</head>
+					<body>
+						<div class="box">
+							<h1>${t('google.okHeading')}</h1>
+							<p>${t('google.okBody')}</p>
+							<p>${t('google.okClose')}</p>
+						</div>
+					</body>
+					</html>
+				`);
+
+				new Notice(t('google.connected'));
+				if (onComplete) onComplete(true);
+			} else {
+				const errMsg = tokenData.error_description || tokenData.error || t('google.noToken');
+				res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
+				res.end(t('google.failHtml', { message: errMsg }));
+				new Notice(t('google.failed', { message: errMsg }));
+				if (onComplete) onComplete(false);
+			}
+		} catch (err: unknown) {
+			const errMsg = err instanceof Error ? err.message : String(err);
+			new Notice(t('google.authError', { message: errMsg }));
+			if (onComplete) onComplete(false);
+		} finally {
+			if (this.authSession.server) {
+				try {
+					this.authSession.server.close();
+				} catch {
+					// ignore
+				}
+				this.authSession.server = null;
+			}
+			this.authSession.verifier = null;
+			this.authSession.challenge = null;
+			this.authSession.state = null;
+		}
 	}
 
 	/**
@@ -211,7 +289,7 @@ export class GoogleCalendarService {
 		this.cachedAccessToken = null;
 		this.tokenExpiresAt = 0;
 		await plugin.saveSettings();
-		new Notice('Compte Google Calendar déconnecté.');
+		new Notice(t('google.disconnected'));
 	}
 
 	/**
@@ -224,11 +302,11 @@ export class GoogleCalendarService {
 		}
 
 		if (!settings.googleRefreshToken) {
-			throw new Error('Aucun Refresh Token Google Calendar. Veuillez vous connecter dans les paramètres du plugin.');
+			throw new Error(t('google.noRefresh'));
 		}
 
 		if (!settings.googleClientId || !settings.googleClientSecret) {
-			throw new Error('Client ID et Client Secret manquants dans les paramètres.');
+			throw new Error(t('google.missingCreds'));
 		}
 
 		const res = await window.fetch('https://oauth2.googleapis.com/token', {
@@ -244,13 +322,14 @@ export class GoogleCalendarService {
 
 		if (!res.ok) {
 			const errBody = await res.text();
-			throw new Error(`Échec du rafraîchissement du jeton Google (${res.status}): ${errBody}`);
+			throw new Error(t('google.refreshFailed', { status: res.status, body: errBody }));
 		}
 
-		const json = await res.json();
+		const json = await readJson<GoogleTokenResponse>(res);
+		if (!json.access_token) throw new Error(t('google.noAccessToken', { error: json.error ? ` (${json.error})` : '' }));
 		this.cachedAccessToken = json.access_token;
 		this.tokenExpiresAt = now + (json.expires_in || 3600) * 1000;
-		return this.cachedAccessToken!;
+		return json.access_token;
 	}
 
 	/**
@@ -264,11 +343,11 @@ export class GoogleCalendarService {
 
 		if (!res.ok) {
 			const err = await res.text();
-			throw new Error(`Erreur récupération calendriers (${res.status}): ${err}`);
+			throw new Error(t('google.calendarsError', { status: res.status, message: err }));
 		}
 
-		const json = await res.json();
-		const items: any[] = json.items || [];
+		const json = await readJson<GoogleCalendarListResponse>(res);
+		const items = json.items || [];
 		return items.map((item) => ({
 			id: item.id,
 			summary: item.summary,
@@ -380,15 +459,15 @@ export class GoogleCalendarService {
 
 					if (!res.ok) return;
 
-					const json = await res.json();
+					const json = await readJson<GoogleEventsResponse>(res);
 					const calName = json.summary || calId;
-					const items: any[] = json.items || [];
+					const items = json.items || [];
 
 					for (const item of items) {
 						const isAllDay = !!(item.start?.date && !item.start?.dateTime);
 						const ev: GoogleCalendarEvent = {
 							id: item.id,
-							summary: item.summary || '(Sans titre)',
+							summary: item.summary || t('google.untitled'),
 							description: item.description,
 							location: item.location,
 							start: {
@@ -407,7 +486,7 @@ export class GoogleCalendarService {
 							calendarId: calId,
 							calendarName: calName,
 							colorId: item.colorId,
-							attendees: item.attendees?.map((a: any) => ({
+							attendees: item.attendees?.map((a) => ({
 								email: a.email,
 								displayName: a.displayName,
 								responseStatus: a.responseStatus,
@@ -469,8 +548,8 @@ export class GoogleCalendarService {
 		const targetCalId = event.calendarId || settings.defaultCalendarId || 'primary';
 
 		const isAllDay = !event.startTime;
-		let startBody: any;
-		let endBody: any;
+		let startBody: GoogleApiDate;
+		let endBody: GoogleApiDate;
 
 		if (isAllDay) {
 			startBody = { date: event.startDate };
@@ -484,7 +563,7 @@ export class GoogleCalendarService {
 			endBody = { dateTime: endIso };
 		}
 
-		const requestBody: any = {
+		const requestBody: GoogleEventBody = {
 			summary: event.summary,
 			start: startBody,
 			end: endBody
@@ -503,17 +582,17 @@ export class GoogleCalendarService {
 
 		if (!res.ok) {
 			const err = await res.text();
-			throw new Error(`Erreur création événement (${res.status}): ${err}`);
+			throw new Error(t('google.createError', { status: res.status, message: err }));
 		}
 
-		const json = await res.json();
+		const json = await readJson<GoogleApiEvent>(res);
 		return {
 			id: json.id,
-			summary: json.summary,
+			summary: json.summary ?? event.summary,
 			description: json.description,
 			location: json.location,
-			start: json.start,
-			end: json.end,
+			start: json.start ?? {},
+			end: json.end ?? {},
 			allDay: isAllDay,
 			calendarId: targetCalId,
 			htmlLink: json.htmlLink
@@ -540,7 +619,7 @@ export class GoogleCalendarService {
 		const token = await this.getValidAccessToken(settings);
 		const targetCalId = updates.calendarId || settings.defaultCalendarId || 'primary';
 
-		const requestBody: any = {};
+		const requestBody: GoogleEventBody = {};
 		if (updates.summary !== undefined) requestBody.summary = updates.summary;
 		if (updates.description !== undefined) requestBody.description = updates.description;
 		if (updates.location !== undefined) requestBody.location = updates.location;
@@ -570,17 +649,17 @@ export class GoogleCalendarService {
 
 		if (!res.ok) {
 			const err = await res.text();
-			throw new Error(`Erreur modification événement (${res.status}): ${err}`);
+			throw new Error(t('google.updateError', { status: res.status, message: err }));
 		}
 
-		const json = await res.json();
+		const json = await readJson<GoogleApiEvent>(res);
 		return {
 			id: json.id,
-			summary: json.summary,
+			summary: json.summary ?? '',
 			description: json.description,
 			location: json.location,
-			start: json.start,
-			end: json.end,
+			start: json.start ?? {},
+			end: json.end ?? {},
 			allDay: !!(json.start?.date && !json.start?.dateTime),
 			calendarId: targetCalId,
 			htmlLink: json.htmlLink

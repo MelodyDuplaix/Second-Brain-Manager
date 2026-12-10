@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 /* ==========================================================================
    Préférences des briefings (matin, soir, reprise) : qui est l'utilisateur,
    ce qu'il vise, quand il travaille, et la forme de briefing qu'il souhaite.
@@ -41,70 +42,70 @@ export interface BriefingSectionDefinition<T extends string> {
 }
 
 export const MORNING_SECTIONS: BriefingSectionDefinition<MorningSectionId>[] = [
-	{ id: 'agenda', name: 'Agenda', desc: 'Vos rendez-vous du jour au-dessus du plan, quand Google Agenda est connecté.', defaultEnabled: true },
-	{ id: 'goals', name: 'Lien avec vos objectifs', desc: 'Le mot du jour peut relier le plan à vos objectifs, ou signaler un objectif que rien ne fait avancer.', defaultEnabled: true },
-	{ id: 'quickWins', name: 'Pour démarrer', desc: 'Une tâche de quelques minutes en plus du plan, pour se lancer.', defaultEnabled: true },
-	{ id: 'triage', name: 'À décider', desc: 'Les tâches en retard ou du jour qui n’entrent pas dans le plan, à garder, reporter ou abandonner en un clic. Toujours affiché lors d’une reprise.', defaultEnabled: true },
-	{ id: 'vigilance', name: 'Bientôt', desc: 'Les échéances des prochains jours, et les points d’attention du mot du jour (échéance proche, engagement envers quelqu’un).', defaultEnabled: true },
-	{ id: 'closing', name: 'Mot de la fin', desc: 'Une courte phrase pratique à la fin du mot du jour.', defaultEnabled: true }
+	{ id: 'agenda', name: t('plan.agenda'), desc: t('bp.m.agendaDesc'), defaultEnabled: true },
+	{ id: 'goals', name: t('bp.m.goals'), desc: t('bp.m.goalsDesc'), defaultEnabled: true },
+	{ id: 'quickWins', name: t('bp.m.quickWins'), desc: t('bp.m.quickWinsDesc'), defaultEnabled: true },
+	{ id: 'triage', name: t('plan.decide'), desc: t('bp.m.triageDesc'), defaultEnabled: true },
+	{ id: 'vigilance', name: t('plan.soon'), desc: t('bp.m.vigilanceDesc'), defaultEnabled: true },
+	{ id: 'closing', name: t('bp.m.closing'), desc: t('bp.m.closingDesc'), defaultEnabled: true }
 ];
 
 export const EVENING_SECTIONS: BriefingSectionDefinition<EveningSectionId>[] = [
-	{ id: 'triage', name: 'Tri des tâches restantes', desc: 'Une décision simple pour chaque tâche importante non terminée : demain, plus tard ou abandon.', defaultEnabled: true },
-	{ id: 'commitments', name: 'Engagements envers les autres', desc: 'Tâches données par quelqu’un qui arrivent à échéance.', defaultEnabled: true },
-	{ id: 'inbox', name: 'Boîte de réception', desc: 'Où ranger les notes en attente.', defaultEnabled: true },
-	{ id: 'goals', name: 'Avancée des objectifs', desc: 'Ce que la journée a fait avancer parmi vos objectifs.', defaultEnabled: true },
-	{ id: 'tomorrow', name: 'Demain en bref', desc: 'Les une à trois choses qui comptent pour demain.', defaultEnabled: true },
-	{ id: 'reflection', name: 'Question de réflexion', desc: 'Une question tirée de la journée, pour écrire quelques lignes dans votre journal.', defaultEnabled: false },
-	{ id: 'closing', name: 'Mot de clôture', desc: 'Une phrase pour fermer la journée.', defaultEnabled: true }
+	{ id: 'triage', name: t('bp.e.triage'), desc: t('bp.e.triageDesc'), defaultEnabled: true },
+	{ id: 'commitments', name: t('bp.e.commitments'), desc: t('bp.e.commitmentsDesc'), defaultEnabled: true },
+	{ id: 'inbox', name: t('bp.e.inbox'), desc: t('bp.e.inboxDesc'), defaultEnabled: true },
+	{ id: 'goals', name: t('bp.e.goals'), desc: t('bp.e.goalsDesc'), defaultEnabled: true },
+	{ id: 'tomorrow', name: t('bp.e.tomorrow'), desc: t('bp.e.tomorrowDesc'), defaultEnabled: true },
+	{ id: 'reflection', name: t('bp.e.reflection'), desc: t('bp.e.reflectionDesc'), defaultEnabled: false },
+	{ id: 'closing', name: t('bp.e.closing'), desc: t('bp.e.closingDesc'), defaultEnabled: true }
 ];
 
 export const BRIEFING_TONES: Record<BriefingTone, { name: string; rule: string }> = {
 	chaleureux: {
-		name: 'Chaleureux',
+		name: t('bp.tone.warm'),
 		rule: 'Ton de copilote de confiance : chaleureux, direct et mature. Ni infantilisant, ni moralisateur, ni robotique.'
 	},
 	direct: {
-		name: 'Direct',
+		name: t('bp.tone.direct'),
 		rule: 'Ton factuel et concis : va droit au but, phrases courtes, aucune formule d’encouragement ni de politesse superflue.'
 	},
 	coach: {
-		name: 'Coach motivant',
+		name: t('bp.tone.coach'),
 		rule: 'Ton de coach bienveillant : énergique, tourné vers l’action, encourageant sans exagération ni slogans.'
 	},
 	sobre: {
-		name: 'Sobre',
+		name: t('bp.tone.plain'),
 		rule: 'Ton neutre et posé, comme une note de synthèse : pas d’émotion affichée, pas de tutoiement familier.'
 	}
 };
 
 export const BRIEFING_LENGTHS: Record<BriefingLength, { name: string; rule: string }> = {
 	court: {
-		name: 'Court',
+		name: t('bp.len.short'),
 		rule: 'Format court : une dizaine de lignes au plus, l’essentiel seulement, sans justification détaillée.'
 	},
 	normal: {
-		name: 'Normal',
+		name: t('bp.len.normal'),
 		rule: 'Proportionnalité : la longueur suit le volume réel. Journée calme = quelques lignes.'
 	},
 	detaille: {
-		name: 'Détaillé',
+		name: t('bp.len.detailed'),
 		rule: 'Format détaillé : explique tes choix (pourquoi cette tâche, pourquoi cet ordre) en restant lisible ; la longueur suit toujours le volume réel.'
 	}
 };
 
 export const INBOX_MODES: Record<InboxMode, { name: string; desc: string }> = {
 	file: {
-		name: 'Ranger',
-		desc: 'Le briefing propose de déplacer ou renommer les notes dans les dossiers du coffre.'
+		name: t('plan.file'),
+		desc: t('bp.inbox.fileDesc')
 	},
 	process: {
-		name: 'Traiter avant de ranger',
-		desc: 'Aucune note n’est déplacée : le briefing propose l’action concrète qu’appelle une ou deux notes (démarche, réponse, reformulation). Vous les rangez vous-même une fois traitées.'
+		name: t('bp.inbox.process'),
+		desc: t('bp.inbox.processDesc')
 	},
 	ignore: {
-		name: 'Ignorer',
-		desc: 'Les briefings ne parlent pas des notes de la boîte de réception.'
+		name: t('bp.inbox.ignore'),
+		desc: t('bp.inbox.ignoreDesc')
 	}
 };
 

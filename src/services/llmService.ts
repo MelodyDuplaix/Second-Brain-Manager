@@ -1,3 +1,4 @@
+import { t, locale, languageName } from '../i18n';
 import { requestUrl } from 'obsidian';
 import { ChatMessage, LLMConfig } from '../models/llm';
 import { InfomaniakService } from './infomaniakService';
@@ -60,7 +61,22 @@ async function failure(response: Response, label: string, hint?: string): Promis
 	} catch {
 		// garder le texte brut
 	}
-	return new Error(`Erreur ${label} (${response.status}) : ${detail || hint || 'réponse vide'}`);
+	return new Error(t('llm.httpError', { provider: label, status: response.status, detail: detail || hint || t('llm.emptyResponse') }));
+}
+
+/**
+ * Les consignes système sont rédigées en français : hors interface française, on demande
+ * au modèle de s'adresser à l'utilisateur dans sa langue, sans traduire le contenu des notes.
+ */
+export function withLanguageDirective(messages: ChatMessage[]): ChatMessage[] {
+	if (locale() === 'fr') return messages;
+	const directive = `LANGUAGE: write every message addressed to the user in ${languageName()}, even though these instructions are in French. `
+		+ 'When you correct, rewrite, summarize or quote the content of a note, keep that content in its original language unless the user asks for a translation. '
+		+ 'Never translate note titles, tags, folder names, links or task syntax. '
+		+ 'The reward currency called « pièces » in these instructions is "coins" in English.';
+	const index = messages.findIndex(m => m.role === 'system');
+	if (index === -1) return [{ role: 'system', content: directive }, ...messages];
+	return messages.map((m, i) => (i === index ? { ...m, content: `${m.content}\n\n${directive}` } : m));
 }
 
 export class LLMService {
@@ -69,6 +85,7 @@ export class LLMService {
 		config: LLMConfig,
 		onChunk: (chunk: string, fullText: string) => void
 	): Promise<string> {
+		messages = withLanguageDirective(messages);
 		switch (config.provider) {
 			case 'gemini':
 				return this.streamGemini(messages, config, onChunk);
@@ -84,7 +101,7 @@ export class LLMService {
 			case 'lm-studio':
 				return this.streamLMStudio(messages, config, onChunk);
 			default:
-				throw new Error(`Fournisseur LLM non supporté : ${config.provider}`);
+				throw new Error(t('llm.unsupported', { provider: String(config.provider) }));
 		}
 	}
 
@@ -117,7 +134,7 @@ export class LLMService {
 		onChunk: (chunk: string, fullText: string) => void
 	): Promise<string> {
 		if (!config.apiKey) {
-			throw new Error('Clé API Gemini manquante. Liez un secret dans les réglages du plugin.');
+			throw new Error(t('llm.noGeminiKey'));
 		}
 
 		const model = config.model || 'gemini-2.5-flash';
@@ -158,7 +175,7 @@ export class LLMService {
 		onChunk: (chunk: string, fullText: string) => void
 	): Promise<string> {
 		if (!config.apiKey) {
-			throw new Error('Clé API OpenAI manquante. Liez un secret dans les réglages du plugin.');
+			throw new Error(t('llm.noOpenaiKey'));
 		}
 
 		const endpoint = config.endpoint || 'https://api.openai.com/v1';
@@ -209,7 +226,7 @@ export class LLMService {
 			signal: config.signal
 		});
 
-		if (!response.ok || !response.body) throw await failure(response, 'Ollama', 'vérifiez que Ollama est bien démarré');
+		if (!response.ok || !response.body) throw await failure(response, 'Ollama', t('llm.ollamaHint'));
 
 		let fullText = '';
 		await readLines(response.body, line => {
@@ -244,7 +261,7 @@ export class LLMService {
 			signal: config.signal
 		});
 
-		if (!response.ok || !response.body) throw await failure(response, 'LM Studio', 'vérifiez que le serveur local LM Studio est actif');
+		if (!response.ok || !response.body) throw await failure(response, 'LM Studio', t('llm.lmHint'));
 		return this.readOpenAIStream(response, config, 'LM Studio', onChunk);
 	}
 
@@ -254,7 +271,7 @@ export class LLMService {
 		onChunk: (chunk: string, fullText: string) => void
 	): Promise<string> {
 		if (!config.apiKey) {
-			throw new Error('Clé API / Token Infomaniak manquant. Liez un secret dans les réglages du plugin.');
+			throw new Error(t('llm.noInfomaniakKey'));
 		}
 
 		let productId = config.productId;
@@ -264,7 +281,7 @@ export class LLMService {
 				productId = check.productId;
 			} else {
 				throw new Error(
-					`Impossible de récupérer automatiquement l'identifiant produit Infomaniak (GET /1/ai).\n${check.error || 'Vérifiez la validité de votre token API et ses permissions AI Tools.'}`
+					t('llm.noProductId', { error: check.error || t('llm.checkToken') })
 				);
 			}
 		}
@@ -325,7 +342,7 @@ export class LLMService {
 	): Promise<number[][]> {
 		if (config.provider === 'infomaniak') {
 			if (!config.apiKey) {
-				throw new Error('Clé API / Token Infomaniak manquant.');
+				throw new Error(t('llm.noInfomaniakKeyShort'));
 			}
 
 			let productId = config.productId;
@@ -334,7 +351,7 @@ export class LLMService {
 			}
 
 			if (!productId) {
-				throw new Error('Impossible de récupérer l\'identifiant produit Infomaniak (GET /1/ai).');
+				throw new Error(t('llm.noProductIdShort'));
 			}
 
 			const endpoint = config.endpoint || 'https://api.infomaniak.com';
@@ -391,11 +408,11 @@ export class LLMService {
 			if (Array.isArray(json.data)) {
 				return json.data.map(item => item.embedding);
 			} else if (json.data && 'embedding' in json.data) {
-				return [(json.data as { embedding: number[] }).embedding];
+				return [(json.data).embedding];
 			}
-			throw new Error('Format de réponse d\'embeddings inattendu');
+			throw new Error(t('llm.badEmbeddings'));
 		} else if (config.provider === 'openai') {
-			if (!config.apiKey) throw new Error('Clé API OpenAI manquante.');
+			if (!config.apiKey) throw new Error(t('llm.noOpenaiKeyShort'));
 			const endpoint = config.endpoint || 'https://api.openai.com/v1';
 			const url = `${endpoint.replace(/\/+$/, '')}/embeddings`;
 
@@ -421,7 +438,7 @@ export class LLMService {
 			return json.data.map(item => item.embedding);
 		}
 
-		throw new Error(`Génération d'embeddings non supportée pour le fournisseur : ${config.provider}`);
+		throw new Error(t('llm.noEmbeddings', { provider: config.provider }));
 	}
 
 	private static async streamOpenRouter(
@@ -430,7 +447,7 @@ export class LLMService {
 		onChunk: (chunk: string, fullText: string) => void
 	): Promise<string> {
 		if (!config.apiKey) {
-			throw new Error('Clé API OpenRouter manquante. Liez un secret dans les réglages du plugin.');
+			throw new Error(t('llm.noOpenrouterKey'));
 		}
 
 		const endpoint = config.endpoint || 'https://openrouter.ai/api/v1';

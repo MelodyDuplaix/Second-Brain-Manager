@@ -1,3 +1,5 @@
+import { t, dateLocale } from '../i18n';
+import { plainLinks } from '../utils/text';
 import { App, Menu, Notice, setIcon } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import { ActionProposal } from '../models/actions';
@@ -13,6 +15,7 @@ import { noteKey } from '../models/briefingMemory';
 import { CalendarDate } from '../services/taskCalendarService';
 import SecondBrainPlugin from '../main';
 
+import { asyncHandler } from '../utils/asyncHandler';
 /* ==========================================================================
    Cartes du briefing : priorité de la veille, agenda, plan du jour,
    décisions à prendre (une question, des réponses évidentes) et prochains jours.
@@ -32,8 +35,8 @@ const VISIBLE_DECISIONS = 3;
 
 const dayLabel = (date: string, today: string): string => {
 	const diff = CalendarDate.diffDays(date, today);
-	if (diff === 1) return 'Hier';
-	const name = CalendarDate.fromISO(date).toLocaleDateString('fr-FR', { weekday: 'long' });
+	if (diff === 1) return t('date.yesterday');
+	const name = CalendarDate.fromISO(date).toLocaleDateString(dateLocale(), { weekday: 'long' });
 	return name.charAt(0).toUpperCase() + name.slice(1);
 };
 
@@ -55,29 +58,29 @@ export function renderPreviousFocus(parent: HTMLElement, previous: PreviousFocus
 	const when = dayLabel(previous.date, ctx.today);
 	if (previous.done) {
 		card.addClass('is-done');
-		card.createSpan({ cls: 'sbm-plan-continuity-text', text: `✓ ${when}, ta priorité « ${previous.title} » a été faite.` });
+		card.createSpan({ cls: 'sbm-plan-continuity-text', text: t('plan.prevDone', { when, title: previous.title }) });
 		return;
 	}
 	const carried = plan.focusCarried;
 	const text = carried
-		? `« ${previous.title} » était déjà ta priorité ${when === 'Hier' ? 'hier' : when.toLowerCase()}${plan.focusCarry >= 2 ? ` (${plan.focusCarry} jours d'affilée)` : ''} : elle reste en tête aujourd'hui.`
-		: `${when}, ta priorité était « ${previous.title} » : pas encore faite.`;
+		? t('plan.carried', { title: previous.title, when: when.toLowerCase(), streak: plan.focusCarry >= 2 ? t('plan.daysInRow', { count: plan.focusCarry }) : '' })
+		: t('plan.prevNotDone', { when, title: previous.title });
 	card.createSpan({ cls: 'sbm-plan-continuity-text', text });
 	const actions = card.createDiv({ cls: 'sbm-plan-continuity-actions' });
 	const task = previous.task;
 	if (task) {
-		const doneBtn = actions.createEl('button', { cls: 'sbm-decision-btn', text: '✓ C’est fait' });
-		doneBtn.addEventListener('click', async () => {
+		const doneBtn = actions.createEl('button', { cls: 'sbm-decision-btn', text: t('eve.itsDone') });
+		doneBtn.addEventListener('click', asyncHandler(async () => {
 			await TaskCardWidget.setTaskCompleted(ctx.plugin, task, true);
 			card.empty();
 			card.addClass('is-done');
-			card.createSpan({ cls: 'sbm-plan-continuity-text', text: `✓ « ${previous.title} » cochée.` });
-		});
+			card.createSpan({ cls: 'sbm-plan-continuity-text', text: t('eve.focusChecked', { title: previous.title }) });
+		}));
 	}
 	if (carried && plan.focusCarry >= 2) {
-		const splitBtn = actions.createEl('button', { cls: 'sbm-decision-btn mod-cta', text: 'La découper en petites étapes' });
+		const splitBtn = actions.createEl('button', { cls: 'sbm-decision-btn mod-cta', text: t('plan.split') });
 		splitBtn.addEventListener('click', () => ctx.openChat(
-			`La tâche « ${previous.title} » est ma priorité depuis ${plan.focusCarry + 1} jours et je ne l'ai pas encore faite. Aide-moi à la découper en 3 à 5 petites étapes concrètes, la première faisable en moins de 15 minutes, puis propose de les ajouter comme sous-tâches.`
+			t('plan.splitPrompt', { title: previous.title, count: plan.focusCarry + 1 })
 		));
 	}
 }
@@ -86,7 +89,7 @@ export function renderPreviousFocus(parent: HTMLElement, previous: PreviousFocus
 
 export function renderAgenda(parent: HTMLElement, items: Array<{ time: string; title: string }>): void {
 	if (!items.length) return;
-	const { body } = section(parent, 'calendar-clock', 'Agenda');
+	const { body } = section(parent, 'calendar-clock', t('plan.agenda'));
 	const list = body.createDiv({ cls: 'sbm-plan-agenda' });
 	for (const item of items) {
 		const row = list.createDiv({ cls: 'sbm-plan-agenda-row' });
@@ -98,38 +101,39 @@ export function renderAgenda(parent: HTMLElement, items: Array<{ time: string; t
 /* ----- Plan du jour ----- */
 
 export function renderPlan(parent: HTMLElement, plan: DayPlan, ctx: PlanCardsContext): void {
-	const tasks = [plan.focus, ...plan.next].filter((t): t is ObsidianTask => Boolean(t));
-	const { header, body } = section(parent, 'list-checks', 'Plan du jour');
+	const tasks = [plan.focus, ...plan.next].filter((tk): tk is ObsidianTask => Boolean(tk));
+	const { header, body } = section(parent, 'list-checks', t('plan.today'));
 	if (!tasks.length && !plan.starter) {
-		body.createDiv({ cls: 'sbm-plan-empty', text: 'Rien ne presse aujourd’hui : la journée est libre pour avancer sur ce qui compte pour toi.' });
+		body.createDiv({ cls: 'sbm-plan-empty', text: t('plan.free') });
 		return;
 	}
 
 	// Inscrire le plan à aujourd'hui (tâches sans date ou en retard)
-	const toPlan = tasks.filter(t => !t.dueDate || t.dueDate < ctx.today).filter(t => t.scheduledDate !== ctx.today);
+	const toPlan = tasks.filter(tk => !tk.dueDate || tk.dueDate < ctx.today).filter(tk => tk.scheduledDate !== ctx.today);
 	if (toPlan.length) {
-		const planBtn = header.createEl('button', { cls: 'sbm-plan-header-btn', text: 'Inscrire à aujourd’hui' });
-		planBtn.title = `Mettre la date d'aujourd'hui sur : ${toPlan.map(t => t.title).join(', ')}`;
-		planBtn.addEventListener('click', async () => {
+		const planBtn = header.createEl('button', { cls: 'sbm-plan-header-btn', text: t('plan.schedule') });
+		planBtn.title = t('plan.scheduleTooltip', { titles: toPlan.map(tk => tk.title).join(', ') });
+		planBtn.addEventListener('click', asyncHandler(async () => {
 			const count = await MorningBriefingService.planTasksForToday(ctx.app, ctx.plugin, toPlan, ctx.today);
-			new Notice(`${count} tâche(s) inscrite(s) à aujourd’hui.`);
-			planBtn.setText('✓ Inscrit');
+			new Notice(t('plan.scheduled', { count }));
+			planBtn.setText(t('plan.scheduledBtn'));
 			planBtn.disabled = true;
-		});
+		}));
 	}
 
-	tasks.forEach((t, i) => {
+	tasks.forEach((tk, i) => {
 		const row = body.createDiv({ cls: `sbm-plan-task ${i === 0 && plan.focus ? 'is-focus' : ''}`.trim() });
 		const label = row.createDiv({ cls: 'sbm-plan-task-label' });
-		label.setText(i === 0 && plan.focus ? `★ Tâche principale · ${humanTiming(t, ctx.today)}` : humanTiming(t, ctx.today));
-		const timing = taskTiming(t, ctx.today).kind;
+		const when = humanTiming(tk, ctx.today);
+		label.setText(i === 0 && plan.focus ? t('plan.mainTask', { when }) : when.charAt(0).toLocaleUpperCase() + when.slice(1));
+		const timing = taskTiming(tk, ctx.today).kind;
 		if (timing === 'overdue') label.addClass('is-overdue');
-		TaskCardWidget.render(row, t, ctx.plugin, () => {});
+		TaskCardWidget.render(row, tk, ctx.plugin, () => {});
 	});
 
 	if (plan.starter) {
 		const row = body.createDiv({ cls: 'sbm-plan-task is-starter' });
-		row.createDiv({ cls: 'sbm-plan-task-label', text: 'Pour démarrer · quelques minutes' });
+		row.createDiv({ cls: 'sbm-plan-task-label', text: t('plan.starter') });
 		TaskCardWidget.render(row, plan.starter, ctx.plugin, () => {});
 	}
 }
@@ -150,10 +154,10 @@ export class DecisionList {
 	private readonly countEl: HTMLElement;
 
 	constructor(parent: HTMLElement, private readonly ctx: PlanCardsContext) {
-		const s = section(parent, 'split', 'À décider', 'sbm-decisions');
+		const s = section(parent, 'split', t('plan.decide'), 'sbm-decisions');
 		this.el = s.el;
 		this.countEl = s.header.createSpan({ cls: 'sbm-plan-section-count' });
-		s.header.createSpan({ cls: 'sbm-plan-section-hint', text: 'Ce qui presse et n’entre pas dans le plan' });
+		s.header.createSpan({ cls: 'sbm-plan-section-hint', text: t('plan.decideHint') });
 		this.body = s.body;
 		this.moreBtn = this.el.createEl('button', { cls: 'sbm-decisions-more' });
 		this.moreBtn.addEventListener('click', () => {
@@ -164,7 +168,7 @@ export class DecisionList {
 	}
 
 	addTasks(tasks: ObsidianTask[]): void {
-		tasks.forEach(t => this.addTask(t));
+		tasks.forEach(tk => this.addTask(tk));
 		this.refresh();
 	}
 
@@ -183,7 +187,7 @@ export class DecisionList {
 		}
 		const hidden = pending.length - shown;
 		this.moreBtn.toggleClass('sbm-hidden', hidden <= 0 && !this.showAll);
-		this.moreBtn.setText(this.showAll ? 'Afficher moins' : `Voir les ${hidden} autre(s)`);
+		this.moreBtn.setText(this.showAll ? t('plan.showLess') : t('plan.showMore', { count: hidden }));
 		this.countEl.setText(pending.length ? String(pending.length) : '');
 		this.el.toggleClass('sbm-hidden', this.handles.length === 0);
 	}
@@ -204,17 +208,17 @@ export class DecisionList {
 		actions.empty();
 		actions.createSpan({ cls: 'sbm-decision-result', text });
 		if (undo && restore) {
-			const undoBtn = actions.createEl('button', { cls: 'sbm-decision-undo', text: 'Annuler' });
-			undoBtn.addEventListener('click', async () => {
+			const undoBtn = actions.createEl('button', { cls: 'sbm-decision-undo', text: t('common.cancel') });
+			undoBtn.addEventListener('click', asyncHandler(async () => {
 				if (await undo()) {
 					handle.resolved = false;
 					handle.el.removeClass('is-resolved');
 					restore();
 					this.refresh();
 				} else {
-					new Notice('Impossible d’annuler : la ligne a été modifiée entre-temps.');
+					new Notice(t('plan.undoFailed'));
 				}
-			});
+			}));
 		}
 		this.refresh();
 	}
@@ -222,8 +226,8 @@ export class DecisionList {
 	private addTask(task: ObsidianTask): void {
 		const { handle, main, actions } = this.card();
 		const { today, app, plugin, prefs } = this.ctx;
-		const title = main.createSpan({ cls: 'sbm-decision-title', text: task.title });
-		title.title = `Ouvrir ${task.filePath}`;
+		const title = main.createSpan({ cls: 'sbm-decision-title', text: plainLinks(task.title) });
+		title.title = t('card.open', { path: task.filePath });
 		title.addEventListener('click', () => void TaskCardWidget.openTaskLocation(app, task));
 		const when = main.createSpan({ cls: 'sbm-decision-when', text: humanTiming(task, today) });
 		const isOverdue = taskTiming(task, today).kind === 'overdue';
@@ -231,41 +235,41 @@ export class DecisionList {
 
 		const apply = async (mutate: (line: string) => string): Promise<LineChange | null> => {
 			const change = await changeTaskLine(app, task, mutate);
-			if (!change) new Notice(`Tâche introuvable dans ${task.filePath} : rien n’a été modifié.`);
+			if (!change) new Notice(t('plan.taskMissing', { path: task.filePath }));
 			return change;
 		};
 
 		const buildButtons = () => {
 			actions.empty();
-			const keepBtn = actions.createEl('button', { cls: 'sbm-decision-btn mod-cta', text: isOverdue ? 'Aujourd’hui' : 'Garder' });
-			keepBtn.title = isOverdue ? 'La faire aujourd’hui (la date passe à aujourd’hui)' : 'La garder pour aujourd’hui';
-			keepBtn.addEventListener('click', async () => {
+			const keepBtn = actions.createEl('button', { cls: 'sbm-decision-btn mod-cta', text: isOverdue ? t('plan.todayBtn') : t('plan.keep') });
+			keepBtn.title = isOverdue ? t('plan.doToday') : t('plan.keepToday');
+			keepBtn.addEventListener('click', asyncHandler(async () => {
 				if (!isOverdue) {
-					this.resolve(handle, actions, '✓ Gardée pour aujourd’hui');
+					this.resolve(handle, actions, t('plan.keptToday'));
 					return;
 				}
 				const change = await apply(line => rescheduleLine(line, task, today, today, plugin.settings));
-				if (change) this.resolve(handle, actions, '✓ Pour aujourd’hui', change.undo, buildButtons);
-			});
+				if (change) this.resolve(handle, actions, t('plan.forToday'), change.undo, buildButtons);
+			}));
 
-			const deferBtn = actions.createEl('button', { cls: 'sbm-decision-btn', text: 'Reporter ▾' });
+			const deferBtn = actions.createEl('button', { cls: 'sbm-decision-btn', text: t('plan.defer') });
 			deferBtn.addEventListener('click', (evt) => {
 				const menu = new Menu();
 				for (const opt of deferOptions(today, prefs)) {
 					menu.addItem(item => item.setTitle(opt.label).onClick(async () => {
 						const change = await apply(line => rescheduleLine(line, task, today, opt.date, plugin.settings));
-						if (change) this.resolve(handle, actions, `→ Reportée : ${opt.label.toLowerCase()}`, change.undo, buildButtons);
+						if (change) this.resolve(handle, actions, t('plan.deferred', { when: opt.label.toLowerCase() }), change.undo, buildButtons);
 					}));
 				}
 				menu.showAtMouseEvent(evt);
 			});
 
-			const dropBtn = actions.createEl('button', { cls: 'sbm-decision-btn is-quiet', text: 'Abandonner' });
-			dropBtn.title = 'Marquer la tâche comme annulée';
-			dropBtn.addEventListener('click', async () => {
+			const dropBtn = actions.createEl('button', { cls: 'sbm-decision-btn is-quiet', text: t('plan.drop') });
+			dropBtn.title = t('plan.dropTooltip');
+			dropBtn.addEventListener('click', asyncHandler(async () => {
 				const change = await apply(line => TaskMutator.setStatus(line, 'cancelled', plugin.settings));
-				if (change) this.resolve(handle, actions, '✕ Abandonnée', change.undo, buildButtons);
-			});
+				if (change) this.resolve(handle, actions, t('plan.dropped'), change.undo, buildButtons);
+			}));
 		};
 		buildButtons();
 	}
@@ -275,23 +279,23 @@ export class DecisionList {
 		const { app, plugin, today } = this.ctx;
 		const name = proposal.targetPath.split('/').pop()?.replace(/\.md$/, '') || proposal.targetPath;
 		const title = main.createSpan({ cls: 'sbm-decision-title', text: name });
-		title.title = `Ouvrir ${proposal.targetPath}`;
+		title.title = t('plan.openNote', { path: proposal.targetPath });
 		title.addEventListener('click', () => void app.workspace.openLinkText(proposal.targetPath, '', false));
-		main.createSpan({ cls: 'sbm-decision-when', text: `→ ${proposal.destinationFolder || 'dossier proposé'}` });
+		main.createSpan({ cls: 'sbm-decision-when', text: `→ ${proposal.destinationFolder || t('plan.proposedFolder')}` });
 		if (proposal.description) main.createDiv({ cls: 'sbm-decision-reason', text: proposal.description });
 
-		const fileBtn = actions.createEl('button', { cls: 'sbm-decision-btn mod-cta', text: 'Ranger' });
-		fileBtn.addEventListener('click', async () => {
+		const fileBtn = actions.createEl('button', { cls: 'sbm-decision-btn mod-cta', text: t('plan.file') });
+		fileBtn.addEventListener('click', asyncHandler(async () => {
 			const [result] = await new ActionExecutor(app, plugin.settings).executeProposals([{ ...proposal, selected: true }]);
-			if (result?.success) this.resolve(handle, actions, `✓ Rangée dans ${proposal.destinationFolder}`);
-			else new Notice(result?.message || 'La note n’a pas pu être rangée.');
-		});
-		const laterBtn = actions.createEl('button', { cls: 'sbm-decision-btn', text: 'Plus tard' });
-		laterBtn.title = 'Ne plus la proposer pendant une semaine';
-		laterBtn.addEventListener('click', async () => {
+			if (result?.success) this.resolve(handle, actions, t('plan.filed', { folder: proposal.destinationFolder ?? '' }));
+			else new Notice(result?.message || t('plan.fileFailed'));
+		}));
+		const laterBtn = actions.createEl('button', { cls: 'sbm-decision-btn', text: t('plan.later') });
+		laterBtn.title = t('plan.laterTooltip');
+		laterBtn.addEventListener('click', asyncHandler(async () => {
 			await MorningBriefingService.dismissForDays(plugin, noteKey(proposal.targetPath), 7, today);
-			this.resolve(handle, actions, 'Mise de côté pour une semaine');
-		});
+			this.resolve(handle, actions, t('plan.setAside'));
+		}));
 	}
 }
 
@@ -299,12 +303,12 @@ export class DecisionList {
 
 export function renderUpcoming(parent: HTMLElement, tasks: ObsidianTask[], ctx: PlanCardsContext): void {
 	if (!tasks.length) return;
-	const { body } = section(parent, 'calendar-range', 'Bientôt');
-	for (const t of tasks) {
+	const { body } = section(parent, 'calendar-range', t('plan.soon'));
+	for (const tk of tasks) {
 		const row = body.createDiv({ cls: 'sbm-plan-upcoming-row' });
-		row.createSpan({ cls: 'sbm-plan-upcoming-when', text: humanTiming(t, ctx.today) });
-		const title = row.createSpan({ cls: 'sbm-plan-upcoming-title', text: t.title });
-		title.title = `Ouvrir ${t.filePath}`;
-		title.addEventListener('click', () => void TaskCardWidget.openTaskLocation(ctx.app, t));
+		row.createSpan({ cls: 'sbm-plan-upcoming-when', text: humanTiming(tk, ctx.today) });
+		const title = row.createSpan({ cls: 'sbm-plan-upcoming-title', text: plainLinks(tk.title) });
+		title.title = t('plan.openTask', { path: tk.filePath });
+		title.addEventListener('click', () => void TaskCardWidget.openTaskLocation(ctx.app, tk));
 	}
 }

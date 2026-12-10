@@ -1,4 +1,5 @@
-import { App, normalizePath, TFile } from 'obsidian';
+import { toText } from '../utils/text';
+import { App, normalizePath, TFile, moment } from 'obsidian';
 import { ChatMessage, LLMConfig } from '../models/llm';
 import { LLMService } from './llmService';
 import { VaultContextService } from './vaultContextService';
@@ -10,6 +11,28 @@ import { MatrixFeature } from '../adapters/matrixAdapter';
 import { SecondBrainSettings } from '../main';
 import { JsonUtils } from '../utils/jsonUtils';
 import { allocateBudget, compactForModel, noteCharBudget, truncateText } from './llmLimits';
+import { localYmd } from '../utils/date';
+
+const sameTitle = (text: string): string => toText(text).replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, '$2').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/**
+ * Retire les propositions en double : une création de tâche qui reprend une sous-tâche
+ * d'une décomposition proposée dans la même réponse, ou deux créations identiques.
+ * Tout accepter créerait sinon deux fois la même tâche.
+ */
+export function dropRedundantProposals(proposals: ActionProposal[]): ActionProposal[] {
+	const subtaskTitles = new Set(proposals.flatMap(p => p.type === 'decompose_task' ? p.subtasks.map(st => sameTitle(st.title)) : []));
+	const created = new Set<string>();
+	return proposals.filter(p => {
+		if (p.type !== 'create_task') return true;
+		const title = sameTitle(p.taskTitle);
+		if (subtaskTitles.has(title)) return false;
+		const key = `${p.targetPath}::${title}`;
+		if (created.has(key)) return false;
+		created.add(key);
+		return true;
+	});
+}
 
 /** Part du budget de contexte réservée aux notes jointes ; le reste sert aux lectures d'outils. */
 const ATTACHED_NOTES_SHARE = 0.6;
@@ -75,7 +98,7 @@ export class AgentOrchestrator {
 		attachedContextNotes?: Array<{ path: string; title: string; content: string }>,
 		activeFile?: TFile | null
 	): string {
-		const today = new Date().toISOString().split('T')[0];
+		const today = localYmd();
 		const energy = this.settings.energyLevel;
 		const structure = this.vaultContext.getVaultStructure();
 		const toolDocs = ToolRegistry.getSystemPromptToolDocumentation();
@@ -115,9 +138,8 @@ export class AgentOrchestrator {
 		
 		let chosenName = today;
 		try {
-			if (typeof (this.app as any).moment === 'function' || typeof (window as any).moment === 'function') {
-				const momentFn = (this.app as any).moment || (window as any).moment;
-				const m = momentFn(today, 'YYYY-MM-DD');
+			if (typeof moment === 'function') {
+								const m = moment(today, 'YYYY-MM-DD');
 				if (m.isValid() && dailyConfig.format) {
 					chosenName = m.format(dailyConfig.format);
 				}
@@ -214,6 +236,7 @@ ${taskSyntaxDocs}
    - NE METS JAMAIS de backticks autour des wikilinks (Écris [[Claire]] et JAMAIS \\\`[[Claire]]\\\`).
    - LORS DE TOUTE ACTION (CRÉATION OU MODIFICATION DE TÂCHES, MODIFICATION DE NOTES, PROPOSITIONS MULTIPLES SIMULTANÉES) :
      -> Dès que tu mentionnes une personne, un contact, une note, un projet, un document ou un concept dans l'intitulé d'une tâche (\`taskTitle\`), dans une sous-tâche (\`subtasks\`), dans le corps d'une note (\`content\`, \`entryText\`) ou dans tes explications, tu DOIS SYSTÉMATIQUEMENT créer un wikilink [[...]].
+     -> Exception : ne lie pas la note où la tâche est écrite et n'ajoute pas son nom à l'intitulé (une tâche rangée dans [[Refonte du site]] s'intitule "Rédiger l'accroche", pas "Rédiger l'accroche pour [[Refonte du site]]").
      -> Exemples concrets dans les tâches et sous-tâches :
         * "Appeler [[Claire Dupont]] pour valider le devis" (et non "Appeler Claire pour valider le devis")
         * "Envoyer le compte-rendu de réunion à [[François]] et [[Sophie]]"
@@ -411,7 +434,7 @@ ${toolDocs}`;
 
 		return {
 			text: finalAnswerText,
-			actionProposals: collectedProposals,
+			actionProposals: dropRedundantProposals(collectedProposals),
 			executedTools,
 			relevantTasks: collectedTasks
 		};
@@ -421,13 +444,13 @@ ${toolDocs}`;
 		const args = call.arguments || {};
 		switch (call.name) {
 			case 'search_vault':
-				return `Recherche dans le coffre : "${args.query || ''}"`;
+				return `Recherche dans le coffre : "${toText(args.query)}"`;
 			case 'search_tasks':
-				return `Consultation des tâches : "${args.query || args.status || 'toutes'}"`;
+				return `Consultation des tâches : "${toText(args.query) || toText(args.status) || 'toutes'}"`;
 			case 'read_note':
-				return `Lecture de la note : "${args.filePath || ''}"`;
+				return `Lecture de la note : "${toText(args.filePath)}"`;
 			case 'get_note_connections':
-				return `Analyse des connexions de : "${args.filePath || ''}"`;
+				return `Analyse des connexions de : "${toText(args.filePath)}"`;
 			case 'get_daily_note':
 				return `Consultation du journal du jour`;
 			case 'get_vault_structure':

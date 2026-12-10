@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+import { toText } from '../utils/text';
 import { requestUrl } from 'obsidian';
 
 /**
@@ -79,7 +81,7 @@ export class InfomaniakService {
 			if (json.error?.description) {
 				return {
 					success: false,
-					error: `Erreur API Infomaniak : ${json.error.description}`,
+					error: t('ik.apiError', { message: json.error.description }),
 					rawData: json
 				};
 			}
@@ -87,7 +89,7 @@ export class InfomaniakService {
 			if (!json.data) {
 				return {
 					success: false,
-					error: 'Aucune donnée "data" retournée par GET /1/ai',
+					error: t('ik.noData'),
 					rawData: json
 				};
 			}
@@ -99,8 +101,8 @@ export class InfomaniakService {
 				for (const item of json.data) {
 					if (item && typeof item === 'object') {
 						const pid = item.product_id ?? item.id ?? item.productId;
-						if (pid !== undefined && pid !== null && String(pid).trim() !== '') {
-							detectedId = String(pid).trim();
+						if (pid !== undefined && pid !== null && toText(pid).trim() !== '') {
+							detectedId = toText(pid).trim();
 							break;
 						}
 					} else if (typeof item === 'number' || typeof item === 'string') {
@@ -113,8 +115,8 @@ export class InfomaniakService {
 			else if (typeof json.data === 'object' && json.data !== null) {
 				const single = json.data as Record<string, unknown>;
 				const pid = single.product_id ?? single.id ?? single.productId;
-				if (pid !== undefined && pid !== null && String(pid).trim() !== '') {
-					detectedId = String(pid).trim();
+				if (pid !== undefined && pid !== null && toText(pid).trim() !== '') {
+					detectedId = toText(pid).trim();
 				}
 			}
 			// Cas 3 : data est directement un identifiant numérique ou chaîne
@@ -132,14 +134,14 @@ export class InfomaniakService {
 
 			return {
 				success: false,
-				error: `Structure de données inattendue dans GET /1/ai : ${JSON.stringify(json.data).slice(0, 200)}`,
+				error: t('ik.badData', { data: JSON.stringify(json.data).slice(0, 200) }),
 				rawData: json
 			};
 		} catch (err: unknown) {
 			const msg = err instanceof Error ? err.message : String(err);
 			return {
 				success: false,
-				error: `Exception réseau / API : ${msg}`
+				error: t('ik.network', { message: msg })
 			};
 		}
 	}

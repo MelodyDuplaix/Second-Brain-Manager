@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { Setting, setIcon } from 'obsidian';
 import SecondBrainPlugin from '../main';
 import { SettingsPageType, getPageName, getPageIcon } from './settingsPageManager';
@@ -91,7 +92,7 @@ export abstract class BaseSettingsPage {
 			.addButton((button) => {
 				button
 					.setIcon('arrow-left')
-					.setTooltip('Retour au menu principal')
+					.setTooltip(t('settings.back'))
 					.onClick(() => {
 						this.openPage('main-page');
 					});

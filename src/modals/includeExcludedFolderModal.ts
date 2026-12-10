@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { App, FuzzySuggestModal, normalizePath, TFolder } from 'obsidian';
 import { SecondBrainSettings } from '../main';
 import { VaultFilterService } from '../services/vaultFilterService';
@@ -19,7 +20,7 @@ export class IncludeExcludedFolderModal extends FuzzySuggestModal<string> {
 		this.currentlyIncludedList = currentlyIncluded || [];
 		this.currentlyIncludedSet = new Set((currentlyIncluded || []).map(f => normalizePath(f).toLowerCase()));
 		this.onChooseFolder = onChoose;
-		this.setPlaceholder('Sélectionner un dossier exclu à inclure temporairement...');
+		this.setPlaceholder(t('include.placeholder'));
 	}
 
 	getItems(): string[] {
@@ -85,18 +86,18 @@ export class IncludeExcludedFolderModal extends FuzzySuggestModal<string> {
 
 		if (isIncluded) {
 			titleRow.createSpan({
-				text: '✅ Inclus temporairement',
+				text: t('include.included'),
 				cls: 'sbm-badge-included-status'
 			});
 		} else {
 			titleRow.createSpan({
-				text: '⚠️ Exclu',
+				text: t('include.excluded'),
 				cls: 'sbm-badge-excluded-status'
 			});
 		}
 
 		el.createDiv({
-			text: `${item.item} • ${isIncluded ? 'Cliquer pour retirer du chat' : 'Cliquer pour autoriser la recherche dans ce chat'}`,
+			text: t('include.hint', { path: item.item, action: isIncluded ? t('include.remove') : t('include.allow') }),
 			cls: 'sbm-include-modal-desc'
 		});
 	}

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { App, Modal, Setting } from 'obsidian';
 import {
 	CONDITION_FIELDS,
@@ -30,10 +31,10 @@ const CHOICES: Partial<Record<ConditionField, Array<{ value: string; label: stri
 };
 
 const PLACEHOLDER: Partial<Record<ConditionField, string>> = {
-	text: '@Melody',
+	text: t('rules.placeholder.text'),
 	tag: '#projet',
-	path: 'Projets/Acme',
-	calendar: 'Travail'
+	path: t('rules.placeholder.path'),
+	calendar: t('rules.placeholder.calendar')
 };
 
 /**
@@ -68,28 +69,28 @@ export class DisplayRuleModal extends Modal {
 		const { contentEl } = this;
 		contentEl.empty();
 		contentEl.addClass('sbm-rule-modal');
-		this.titleEl.setText(this.isColor ? 'Règle de couleur' : 'Règle de priorité');
+		this.titleEl.setText(this.isColor ? t('rules.colorRule') : t('rules.priorityRule'));
 
 		new Setting(contentEl)
-			.setName('Nom')
+			.setName(t('common.name'))
 			.addText(text => text
-				.setPlaceholder('Ex. Rendez-vous avec Melody')
+				.setPlaceholder(t('rules.namePlaceholder'))
 				.setValue(this.draft.name)
 				.onChange(v => { this.draft.name = v; }));
 
 		if (this.isColor) {
 			const rule = this.draft as ColorRule;
 			new Setting(contentEl)
-				.setName('Couleur')
-				.setDesc('Remplace la couleur de l’agenda, du quadrant ou des entrées.')
+				.setName(t('rules.color'))
+				.setDesc(t('rules.colorDesc'))
 				.addColorPicker(picker => picker
 					.setValue(rule.color || '#e11d48')
 					.onChange(v => { rule.color = v; }));
 		} else {
 			const rule = this.draft as PriorityRule;
 			new Setting(contentEl)
-				.setName('Place dans les listes')
-				.setDesc('Journée, sans date, en retard, mois et agenda. La grille horaire garde l’ordre des heures.')
+				.setName(t('rules.placement'))
+				.setDesc(t('rules.placementDesc'))
 				.addDropdown(dd => {
 					PRIORITY_LEVELS.forEach(l => dd.addOption(l.value, l.label));
 					dd.setValue(rule.priority).onChange(v => { rule.priority = v as PriorityLevel; });
@@ -97,21 +98,21 @@ export class DisplayRuleModal extends Modal {
 		}
 
 		new Setting(contentEl)
-			.setName('S’applique si')
+			.setName(t('rules.appliesIf'))
 			.addDropdown(dd => dd
-				.addOption('all', 'toutes les conditions sont remplies')
-				.addOption('any', 'au moins une condition est remplie')
+				.addOption('all', t('rules.all'))
+				.addOption('any', t('rules.any'))
 				.setValue(this.draft.match)
 				.onChange(v => {
 					this.draft.match = v as DisplayRuleBase['match'];
 					this.refreshSummary();
 				}));
 
-		contentEl.createEl('h4', { text: 'Conditions', cls: 'sbm-rule-modal-heading' });
+		contentEl.createEl('h4', { text: t('prompts.conditions'), cls: 'sbm-rule-modal-heading' });
 		this.draft.conditions.forEach((condition, index) => this.renderCondition(contentEl, condition, index));
 
 		new Setting(contentEl).addButton(btn => btn
-			.setButtonText('Ajouter une condition')
+			.setButtonText(t('rules.addCondition'))
 			.onClick(() => {
 				this.draft.conditions.push({ field: 'text', value: '' });
 				this.render();
@@ -121,12 +122,12 @@ export class DisplayRuleModal extends Modal {
 		this.refreshSummary();
 
 		new Setting(contentEl)
-			.addButton(btn => btn.setButtonText('Annuler').onClick(() => this.close()))
+			.addButton(btn => btn.setButtonText(t('common.cancel')).onClick(() => this.close()))
 			.addButton(btn => btn
-				.setButtonText('Enregistrer')
+				.setButtonText(t('common.save'))
 				.setCta()
 				.onClick(async () => {
-					this.draft.name = this.draft.name.trim() || 'Règle sans nom';
+					this.draft.name = this.draft.name.trim() || t('rules.unnamed');
 					// Une condition texte vide ne filtre rien : on ne la garde pas
 					this.draft.conditions = this.draft.conditions.filter(c => c.value.trim() !== '');
 					await this.onSave(this.draft);
@@ -149,8 +150,8 @@ export class DisplayRuleModal extends Modal {
 
 		row.addDropdown(dd => {
 			const listed = Boolean(choices);
-			dd.addOption('is', listed ? 'est' : 'contient');
-			dd.addOption('not', listed ? 'n’est pas' : 'ne contient pas');
+			dd.addOption('is', listed ? t('rules.is') : t('rules.contains'));
+			dd.addOption('not', listed ? t('rules.isNot') : t('rules.notContains'));
 			dd.setValue(condition.negate ? 'not' : 'is').onChange(v => {
 				condition.negate = v === 'not';
 				this.refreshSummary();
@@ -178,7 +179,7 @@ export class DisplayRuleModal extends Modal {
 
 		row.addExtraButton(btn => btn
 			.setIcon('trash-2')
-			.setTooltip('Retirer cette condition')
+			.setTooltip(t('rules.removeCondition'))
 			.onClick(() => {
 				this.draft.conditions.splice(index, 1);
 				this.render();
@@ -189,6 +190,6 @@ export class DisplayRuleModal extends Modal {
 		const el = this.contentEl.querySelector('.sbm-rule-modal-summary');
 		if (!el) return;
 		const usable = { ...this.draft, conditions: this.draft.conditions.filter(c => c.value.trim() !== '') };
-		el.setText(`Résumé : ${describeConditions(usable)}.`);
+		el.setText(t('rules.summary', { conditions: describeConditions(usable) }));
 	}
 }

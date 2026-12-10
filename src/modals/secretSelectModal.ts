@@ -1,5 +1,7 @@
+import { t } from '../i18n';
 import { App, Modal, Setting, Notice } from 'obsidian';
-
+
+import { asyncHandler } from '../utils/asyncHandler';
 export class SecretSelectModal extends Modal {
 	private onSelect: (secretId: string) => Promise<void>;
 	private provider: string;
@@ -14,10 +16,10 @@ export class SecretSelectModal extends Modal {
 		const { contentEl } = this;
 		contentEl.empty();
 
-		contentEl.createEl('h2', { text: `Lier un secret pour ${this.provider.toUpperCase()}` });
+		contentEl.createEl('h2', { text: t('secret.linkFor', { provider: this.provider.toUpperCase() }) });
 		contentEl.createEl('p', {
 			cls: 'setting-item-description',
-			text: 'Sélectionnez un secret existant dans votre trousseau Obsidian ou enregistrez un nouvel identifiant de clé secrète.'
+			text: t('secret.desc')
 		});
 
 		// Liste des secrets existants dans le trousseau
@@ -34,49 +36,49 @@ export class SecretSelectModal extends Modal {
 		}
 
 		if (existingSecrets.length > 0) {
-			contentEl.createEl('h3', { text: 'Secrets existants disponibles' });
-			const listEl = contentEl.createEl('div', { cls: 'sbm-secret-list' });
+			contentEl.createEl('h3', { text: t('secret.existing') });
+			const listEl = contentEl.createDiv({ cls: 'sbm-secret-list' });
 
 			existingSecrets.forEach(secretId => {
-				const item = listEl.createEl('div', { cls: 'sbm-secret-item' });
-				item.createEl('span', { cls: 'sbm-secret-id', text: secretId });
-				const chooseBtn = item.createEl('button', { cls: 'sbm-secret-choose-btn', text: 'Sélectionner' });
-				chooseBtn.addEventListener('click', async () => {
+				const item = listEl.createDiv({ cls: 'sbm-secret-item' });
+				item.createSpan({ cls: 'sbm-secret-id', text: secretId });
+				const chooseBtn = item.createEl('button', { cls: 'sbm-secret-choose-btn', text: t('secret.select') });
+				chooseBtn.addEventListener('click', asyncHandler(async () => {
 					await this.onSelect(secretId);
-					new Notice(`Secret "${secretId}" lié avec succès.`);
+					new Notice(t('secret.linked', { id: secretId }));
 					this.close();
-				});
+				}));
 			});
 		}
 
 		// Option pour créer / lier un nouvel identifiant de secret
-		contentEl.createEl('h3', { text: 'Enregistrer ou lier un nouveau secret' });
-		const formEl = contentEl.createEl('div', { cls: 'sbm-new-secret-form' });
+		contentEl.createEl('h3', { text: t('secret.new') });
+		const formEl = contentEl.createDiv({ cls: 'sbm-new-secret-form' });
 
 		let customSecretId = `${this.provider}-api-key`;
 		let secretValue = '';
 
 		new Setting(formEl)
-			.setName('Identifiant du secret')
-			.setDesc('Nom du secret dans le trousseau (ex: gemini-api-key)')
+			.setName(t('secret.id'))
+			.setDesc(t('secret.idDesc'))
 			.addText(text => text
 				.setValue(customSecretId)
 				.onChange(val => { customSecretId = val.trim(); }));
 
 		new Setting(formEl)
-			.setName('Valeur de la clé API (optionnel)')
-			.setDesc('Si la clé n\'est pas encore enregistrée dans le trousseau')
+			.setName(t('secret.value'))
+			.setDesc(t('secret.valueDesc'))
 			.addText(text => {
 				text.inputEl.type = 'password';
-				text.setPlaceholder('Entrez la clé secrète...');
+				text.setPlaceholder(t('secret.valuePlaceholder'));
 				text.onChange(val => { secretValue = val.trim(); });
 			})
 			.addButton(btn => btn
-				.setButtonText('Lier ce secret')
+				.setButtonText(t('secret.link'))
 				.setCta()
 				.onClick(async () => {
 					if (!customSecretId) {
-						new Notice('Veuillez renseigner un identifiant de secret.');
+						new Notice(t('secret.idRequired'));
 						return;
 					}
 
@@ -88,7 +90,7 @@ export class SecretSelectModal extends Modal {
 					}
 
 					await this.onSelect(customSecretId);
-					new Notice(`Secret "${customSecretId}" lié avec succès.`);
+					new Notice(t('secret.linked2', { id: customSecretId }));
 					this.close();
 				}));
 	}

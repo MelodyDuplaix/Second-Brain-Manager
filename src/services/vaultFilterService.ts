@@ -1,3 +1,4 @@
+import { toText } from '../utils/text';
 import { App, normalizePath, TFile } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import { SecondBrainSettings } from '../main';
@@ -224,7 +225,7 @@ export class VaultFilterService {
 	/**
 	 * Vérifie si les propriétés YAML du frontmatter contiennent l'une des propriétés exclues.
 	 */
-	public isPropertyExcluded(frontmatter: Record<string, any> | undefined | null): boolean {
+	public isPropertyExcluded(frontmatter: Record<string, unknown> | undefined | null): boolean {
 		if (!frontmatter || typeof frontmatter !== 'object') return false;
 		const filters = this.getParsedFilters();
 		if (filters.excludedProperties.length === 0) return false;
@@ -254,8 +255,8 @@ export class VaultFilterService {
 	/**
 	 * Extrait les métadonnées (frontmatter et tags) d'un fichier soit via metadataCache soit par parsing du contenu.
 	 */
-	public getFileMetadata(file: TFile, content?: string): { frontmatter?: Record<string, any>; tags: string[] } {
-		let frontmatter: Record<string, any> | undefined;
+	public getFileMetadata(file: TFile, content?: string): { frontmatter?: Record<string, unknown>; tags: string[] } {
+		let frontmatter: Record<string, unknown> | undefined;
 		const tags: string[] = [];
 
 		// 1. Essai via metadataCache natif d'Obsidian
@@ -456,7 +457,7 @@ export class VaultFilterService {
 	/**
 	 * Vérifie si les propriétés frontmatter correspondent aux règles prioritaires.
 	 */
-	public isPropertiesPrioritized(frontmatter?: Record<string, any>): boolean {
+	public isPropertiesPrioritized(frontmatter?: Record<string, unknown>): boolean {
 		if (!frontmatter || typeof frontmatter !== 'object') return false;
 		const priorityProps = this.getPriorityProperties();
 		if (priorityProps.length === 0) return false;
@@ -464,7 +465,7 @@ export class VaultFilterService {
 		const lowerKeys = Object.keys(frontmatter).reduce((acc, k) => {
 			acc[k.toLowerCase()] = frontmatter[k];
 			return acc;
-		}, {} as Record<string, any>);
+		}, {} as Record<string, unknown>);
 
 		for (const propRule of priorityProps) {
 			const val = lowerKeys[propRule.key];
@@ -472,8 +473,8 @@ export class VaultFilterService {
 				if (propRule.value === undefined) {
 					return true;
 				}
-				const strVal = String(val).trim().toLowerCase();
-				if (strVal === propRule.value || (Array.isArray(val) && val.map(v => String(v).trim().toLowerCase()).includes(propRule.value))) {
+				const strVal = toText(val).trim().toLowerCase();
+				if (strVal === propRule.value || (Array.isArray(val) && val.map(v => toText(v).trim().toLowerCase()).includes(propRule.value))) {
 					return true;
 				}
 			}

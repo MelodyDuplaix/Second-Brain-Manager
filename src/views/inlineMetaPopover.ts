@@ -1,3 +1,7 @@
+import { t } from '../i18n';
+import { asyncHandler } from '../utils/asyncHandler';
+import { localYmd } from '../utils/date';
+
 export interface PopoverFieldConfig {
 	title: string;
 	type: 'date' | 'number' | 'priority-select' | 'text';
@@ -6,13 +10,15 @@ export interface PopoverFieldConfig {
 	min?: number;
 	max?: number;
 	options?: { label: string; value: string }[];
-	onSubmit: (value: string) => void;
+	/** Valeur choisie ; peut être asynchrone (l'erreur éventuelle est journalisée). */
+	onSubmit: (value: string) => unknown;
 	/** Champ texte : branche une autocomplétion (ex. liens et tags) ; isBusy() vrai quand Entrée/Échap lui reviennent */
 	attachSuggest?: (input: HTMLInputElement) => { isBusy(): boolean; close(): void };
 }
 
 export class InlineMetaPopover {
 	private popoverEl: HTMLElement | null = null;
+	private listenerDoc: Document | null = null;
 	private outsideClickListener: ((e: MouseEvent) => void) | null = null;
 	private keyListener: ((e: KeyboardEvent) => void) | null = null;
 	private suggest: { isBusy(): boolean; close(): void } | null = null;
@@ -22,17 +28,18 @@ export class InlineMetaPopover {
 
 		const rect = targetEl.getBoundingClientRect();
 
-		const popover = document.createElement('div');
+		const popover = createDiv();
 		popover.className = 'sbm-inline-popover';
-		popover.style.position = 'fixed';
-		popover.style.top = `${rect.bottom + window.scrollY + 6}px`;
-		popover.style.left = `${Math.min(rect.left + window.scrollX, window.innerWidth - 220)}px`;
-		popover.style.zIndex = '1000';
+		const win = targetEl.win;
+		popover.setCssStyles({
+			top: `${rect.bottom + win.scrollY + 6}px`,
+			left: `${Math.min(rect.left + win.scrollX, win.innerWidth - 220)}px`
+		});
 
-		popover.createEl('div', { cls: 'sbm-popover-title', text: config.title });
+		popover.createDiv({ cls: 'sbm-popover-title', text: config.title });
 
 		if (config.type === 'priority-select') {
-			const optionsList = popover.createEl('div', { cls: 'sbm-priority-options' });
+			const optionsList = popover.createDiv({ cls: 'sbm-priority-options' });
 			const priorities = [
 				{ label: '🔺 Highest', value: 'highest' },
 				{ label: '⏫ High', value: 'high' },
@@ -46,18 +53,18 @@ export class InlineMetaPopover {
 				const btn = optionsList.createEl('button', { cls: 'sbm-priority-btn', text: p.label });
 				btn.addEventListener('click', () => {
 					this.close();
-					config.onSubmit(p.value);
+					asyncHandler(config.onSubmit)(p.value);
 				});
 			});
 		} else {
 			const form = popover.createEl('form', { cls: 'sbm-popover-form' });
 
 			if (config.type === 'date') {
-				const quickRow = form.createEl('div', { cls: 'sbm-popover-quick-dates' });
-				const todayStr = new Date().toISOString().split('T')[0];
+				const quickRow = form.createDiv({ cls: 'sbm-popover-quick-dates' });
+				const todayStr = localYmd();
 				const tomorrow = new Date();
 				tomorrow.setDate(tomorrow.getDate() + 1);
-				const tomorrowStr = tomorrow.toISOString().split('T')[0];
+				const tomorrowStr = localYmd(tomorrow);
 
 				const addQuickBtn = (label: string, val: string) => {
 					const btn = quickRow.createEl('button', {
@@ -68,12 +75,12 @@ export class InlineMetaPopover {
 					btn.addEventListener('click', (e) => {
 						e.preventDefault();
 						this.close();
-						config.onSubmit(val);
+						asyncHandler(config.onSubmit)(val);
 					});
 				};
 
-				addQuickBtn('Aujourd\'hui', todayStr);
-				addQuickBtn('Demain', tomorrowStr);
+				addQuickBtn(t('date.today'), todayStr);
+				addQuickBtn(t('date.tomorrow'), tomorrowStr);
 			}
 
 			const input = form.createEl('input', { 
@@ -88,7 +95,7 @@ export class InlineMetaPopover {
 			if (config.min !== undefined) input.min = config.min.toString();
 			if (config.max !== undefined) input.max = config.max.toString();
 
-			const buttonsRow = form.createEl('div', { cls: 'sbm-popover-buttons-row' });
+			const buttonsRow = form.createDiv({ cls: 'sbm-popover-buttons-row' });
 
 			buttonsRow.createEl('button', {
 				type: 'submit',
@@ -100,13 +107,13 @@ export class InlineMetaPopover {
 				const clearBtn = buttonsRow.createEl('button', {
 					type: 'button',
 					cls: 'sbm-popover-clear-btn',
-					text: '🧹 Sans date'
+					text: t('inline.noDate')
 				});
-				clearBtn.title = 'Supprimer l\'échéance';
+				clearBtn.title = t('inline.removeDue');
 				clearBtn.addEventListener('click', (e) => {
 					e.preventDefault();
 					this.close();
-					config.onSubmit('');
+					asyncHandler(config.onSubmit)('');
 				});
 			}
 
@@ -114,13 +121,15 @@ export class InlineMetaPopover {
 				e.preventDefault();
 				if (this.suggest?.isBusy()) return;
 				this.close();
-				config.onSubmit(input.value);
+				asyncHandler(config.onSubmit)(input.value);
 			});
 
-			setTimeout(() => input.focus(), 50);
+			window.setTimeout(() => input.focus(), 50);
 		}
 
-		document.body.appendChild(popover);
+		targetEl.doc.body.appendChild(popover);
+		const doc = targetEl.doc;
+		this.listenerDoc = doc;
 		this.popoverEl = popover;
 
 		this.outsideClickListener = (e: MouseEvent) => {
@@ -139,8 +148,8 @@ export class InlineMetaPopover {
 			}
 		};
 
-		document.addEventListener('mousedown', this.outsideClickListener);
-		document.addEventListener('keydown', this.keyListener);
+		doc.addEventListener('mousedown', this.outsideClickListener);
+		doc.addEventListener('keydown', this.keyListener);
 	}
 
 	public close(): void {
@@ -152,12 +161,12 @@ export class InlineMetaPopover {
 		}
 
 		if (this.outsideClickListener) {
-			document.removeEventListener('mousedown', this.outsideClickListener);
+			this.listenerDoc?.removeEventListener('mousedown', this.outsideClickListener);
 			this.outsideClickListener = null;
 		}
 
 		if (this.keyListener) {
-			document.removeEventListener('keydown', this.keyListener);
+			this.listenerDoc?.removeEventListener('keydown', this.keyListener);
 			this.keyListener = null;
 		}
 	}

@@ -81,6 +81,39 @@ describe('ToolRegistry', () => {
 		expect(prop?.targetPath).toBe('01 - Projets/Second Brain.md');
 	});
 
+	it('fills propose_update_task with the current task so the preview shows before and after', async () => {
+		const content = '# Projet\n\n- [ ] Rédiger la page d\'accueil 📅 2026-12-10 #energie/6\n';
+		const stubContext = Object.assign(Object.create(vaultContext) as VaultContextService, {
+			readRawNote: async () => ({ file: {}, content })
+		});
+		const withSettings = new ToolRegistry(stubContext, DEFAULT_SETTINGS);
+		const res = await withSettings.executeTool({
+			name: 'propose_update_task',
+			arguments: { filePath: 'Projets/Site.md', lineNumber: 3, newDueDate: '2026-12-11', newEnergy: 4 }
+		});
+
+		const prop = res.actionProposals?.[0] as any;
+		expect(prop.type).toBe('update_task');
+		expect(prop.taskTitle).toBe('Rédiger la page d\'accueil');
+		expect(prop.diff.oldDueDate).toBe('2026-12-10');
+		expect(prop.diff.oldEnergy).toBe(6);
+		expect(prop.newDueDate).toBe('2026-12-11');
+	});
+
+	it('leaves propose_update_task without a diff when the line is not a task', async () => {
+		const stubContext = Object.assign(Object.create(vaultContext) as VaultContextService, {
+			readRawNote: async () => ({ file: {}, content: '# Titre\nTexte simple\n' })
+		});
+		const withSettings = new ToolRegistry(stubContext, DEFAULT_SETTINGS);
+		const res = await withSettings.executeTool({
+			name: 'propose_update_task',
+			arguments: { filePath: 'Projets/Site.md', lineNumber: 2, newEnergy: 4 }
+		});
+		const prop = res.actionProposals?.[0] as any;
+		expect(prop.diff).toBeUndefined();
+		expect(prop.newEnergy).toBe(4);
+	});
+
 	it('should generate valid propose_decompose_task action proposal', async () => {
 		const res = await registry.executeTool({
 			name: 'propose_decompose_task',

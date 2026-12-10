@@ -1,3 +1,4 @@
+import { t, dateLocale } from '../../i18n';
 import { DropdownComponent, Setting, TextComponent, setIcon, Notice, normalizePath, debounce } from 'obsidian';
 import { BaseSettingsPage } from '../baseSettingsPage';
 import { SettingGroup, SectionOptions } from '../settingGroup';
@@ -8,6 +9,7 @@ import { ModelDiscoveryService } from '../../services/modelDiscoveryService';
 import { GoogleCalendarService } from '../../services/googleCalendarService';
 import { GoogleCalendarListEntry, CalendarRole } from '../../models/googleCalendar';
 import { STARTUP_SIDEBAR_VIEWS, UiDensity } from '../../main';
+import type { SecondBrainSettings } from '../../main';
 import { TaskStatusRegistry, TasksStatusType } from '../../models/taskStatusRegistry';
 import { getTaskExclusionRules, ExclusionReason, TaskExclusionSettings } from '../../services/taskExclusionService';
 import { TaskParser } from '../../parsers/taskParser';
@@ -36,17 +38,17 @@ import {
 } from '../../models/briefingPreferences';
 import { AUTO_LIMIT, MAX_CONTEXT_WINDOW, MAX_MAX_OUTPUT_TOKENS, MIN_CONTEXT_WINDOW, MIN_MAX_OUTPUT_TOKENS, autoLimits } from '../../services/llmLimits';
 
+import { asyncHandler } from '../../utils/asyncHandler';
 export class MainPage extends BaseSettingsPage {
 	private discoveredCalendars: GoogleCalendarListEntry[] | null = null;
-	private entrySample = '- 11:30 - 12:00 Dentiste #santé\n- 13:16 [[Projet]]\n- [ ] 18:45 - 19:45 Cours de danse';
+	private entrySample = t('settings.entries.sample');
 	private refreshCalendarViews = debounce(() => this.plugin.refreshTaskViews(), 600, true);
 
 	/** Couleur d'une variable du thème convertie en hexadécimal (valeur affichée par le sélecteur quand rien n'est choisi). */
 	private themeColorHex(cssColor: string, fallback: string): string {
-		const probe = document.body.createDiv();
-		probe.style.display = 'none';
-		probe.style.color = cssColor;
-		const rgb = getComputedStyle(probe).color;
+		const probe = this.containerEl.doc.body.createDiv({ cls: 'sbm-hidden' });
+		probe.setCssStyles({ color: cssColor });
+		const rgb = probe.win.getComputedStyle(probe).color;
 		probe.remove();
 		const m = rgb.match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/);
 		if (!m) return fallback;
@@ -56,7 +58,7 @@ export class MainPage extends BaseSettingsPage {
 	/** Sélecteur de couleur avec bouton de retour à la couleur par défaut ('' = défaut). */
 	private addColorControl(setting: Setting, get: () => string, set: (value: string) => void, defaultColor: () => string): void {
 		const custom = (get() || '').trim();
-		if (!custom) setting.descEl.createSpan({ cls: 'sbm-color-default-hint', text: ' (couleur par défaut)' });
+		if (!custom) setting.descEl.createSpan({ cls: 'sbm-color-default-hint', text: t('settings.colors.defaultHint') });
 		setting
 			.addColorPicker((picker) => {
 				picker.setValue(custom || defaultColor()).onChange(async (val) => {
@@ -67,7 +69,7 @@ export class MainPage extends BaseSettingsPage {
 				});
 			})
 			.addExtraButton((btn) => {
-				btn.setIcon('rotate-ccw').setTooltip('Couleur par défaut').onClick(async () => {
+				btn.setIcon('rotate-ccw').setTooltip(t('settings.colors.reset')).onClick(async () => {
 					set('');
 					await this.plugin.saveSettings();
 					this.plugin.refreshCalendarColors();
@@ -80,9 +82,9 @@ export class MainPage extends BaseSettingsPage {
 	private renderCalendarColorSettings(): void {
 		const s = this.plugin.settings;
 		const group = new SettingGroup(this.containerEl).setHeading(
-			'Couleurs du calendrier',
+			t('settings.colors.heading'),
 			'palette',
-			'Couleur de chaque catégorie dans le calendrier : tâches (par quadrant, ou par priorité si les quadrants sont désactivés), entrées des notes quotidiennes et agendas Google. Le bouton ↺ rend la couleur par défaut.'
+			t('settings.colors.desc')
 		);
 		const theme = (cssColor: string, fallback: string) => () => this.themeColorHex(cssColor, fallback);
 		const add = (name: string, desc: string, key: 'taskColorQ1' | 'taskColorQ2' | 'taskColorQ3' | 'taskColorQ4' | 'taskColorPrioHighest' | 'taskColorPrioHigh' | 'taskColorPrioMedium' | 'taskColorPrioLow' | 'taskColorPrioLowest' | 'taskColorDefault' | 'dailyEntriesColor' | 'calendarTodayColor' | 'primaryCalendarColor' | 'otherPersonCalendarColor', defaultColor: () => string) => {
@@ -93,29 +95,29 @@ export class MainPage extends BaseSettingsPage {
 		};
 
 		if (s.matrixEnabled !== false) {
-			add('Tâches Q1 · urgent et important', 'Aussi utilisée pour les tâches de priorité haute ou maximale.', 'taskColorQ1', theme('var(--color-red)', '#e93147'));
-			add('Tâches Q2 · important, pas urgent', 'Quadrant 2 de la matrice d’Eisenhower.', 'taskColorQ2', theme('var(--interactive-accent)', '#8a5cf5'));
-			add('Tâches Q3 · urgent, pas important', 'Quadrant 3 de la matrice d’Eisenhower.', 'taskColorQ3', theme('var(--color-orange)', '#ec7500'));
-			add('Tâches Q4 · ni urgent ni important', 'Quadrant 4 de la matrice d’Eisenhower.', 'taskColorQ4', theme('var(--text-faint)', '#999999'));
-			add('Autres tâches', 'Tâches sans quadrant ni priorité haute.', 'taskColorDefault', theme('var(--background-modifier-border-hover, var(--text-faint))', '#bdbdbd'));
+			add(t('settings.colors.q1'), t('settings.colors.q1Desc'), 'taskColorQ1', theme('var(--color-red)', '#e93147'));
+			add(t('settings.colors.q2'), t('settings.colors.q2Desc'), 'taskColorQ2', theme('var(--interactive-accent)', '#8a5cf5'));
+			add(t('settings.colors.q3'), t('settings.colors.q3Desc'), 'taskColorQ3', theme('var(--color-orange)', '#ec7500'));
+			add(t('settings.colors.q4'), t('settings.colors.q4Desc'), 'taskColorQ4', theme('var(--text-faint)', '#999999'));
+			add(t('settings.colors.other'), t('settings.colors.otherQuadDesc'), 'taskColorDefault', theme('var(--background-modifier-border-hover, var(--text-faint))', '#bdbdbd'));
 		} else {
-			const prioDesc = 'Quadrants désactivés : les tâches sont colorées selon leur priorité.';
-			add('Tâches 🔺 priorité maximale', prioDesc, 'taskColorPrioHighest', theme('var(--color-red)', '#e93147'));
-			add('Tâches ⏫ priorité haute', prioDesc, 'taskColorPrioHigh', theme('var(--color-orange)', '#ec7500'));
-			add('Tâches 🔼 priorité moyenne', prioDesc, 'taskColorPrioMedium', theme('var(--color-yellow)', '#e0ac00'));
-			add('Tâches 🔽 priorité basse', prioDesc, 'taskColorPrioLow', theme('var(--color-blue)', '#086ddd'));
-			add('Tâches ⏬ priorité minimale', prioDesc, 'taskColorPrioLowest', theme('var(--text-faint)', '#999999'));
-			add('Autres tâches', 'Tâches sans priorité.', 'taskColorDefault', theme('var(--background-modifier-border-hover, var(--text-faint))', '#bdbdbd'));
+			const prioDesc = t('settings.colors.byPriority');
+			add(t('settings.colors.highest'), prioDesc, 'taskColorPrioHighest', theme('var(--color-red)', '#e93147'));
+			add(t('settings.colors.high'), prioDesc, 'taskColorPrioHigh', theme('var(--color-orange)', '#ec7500'));
+			add(t('settings.colors.medium'), prioDesc, 'taskColorPrioMedium', theme('var(--color-yellow)', '#e0ac00'));
+			add(t('settings.colors.low'), prioDesc, 'taskColorPrioLow', theme('var(--color-blue)', '#086ddd'));
+			add(t('settings.colors.lowest'), prioDesc, 'taskColorPrioLowest', theme('var(--text-faint)', '#999999'));
+			add(t('settings.colors.other'), t('settings.colors.otherPrioDesc'), 'taskColorDefault', theme('var(--background-modifier-border-hover, var(--text-faint))', '#bdbdbd'));
 		}
-		add('Entrées de la note quotidienne', 'Lignes horodatées (« - 11:30 - 12:00 Dentiste ») affichées dans le calendrier.', 'dailyEntriesColor', theme('var(--color-purple, #a855f7)', '#a855f7'));
-		add('Aujourd’hui', 'Repère du jour actuel (en-tête, case du jour, ligne de l’heure).', 'calendarTodayColor', theme('var(--interactive-accent)', '#8a5cf5'));
-		add('Agenda Google principal', 'Événements de l’agenda de référence.', 'primaryCalendarColor', theme('var(--interactive-accent)', '#8a5cf5'));
-		add('Agendas d’autres personnes', 'Événements des agendas consultatifs.', 'otherPersonCalendarColor', () => OTHER_PERSON_COLOR);
+		add(t('settings.colors.entries'), t('settings.colors.entriesDesc'), 'dailyEntriesColor', theme('var(--color-purple, #a855f7)', '#a855f7'));
+		add(t('settings.colors.today'), t('settings.colors.todayDesc'), 'calendarTodayColor', theme('var(--interactive-accent)', '#8a5cf5'));
+		add(t('settings.colors.primaryCalendar'), t('settings.colors.primaryCalendarDesc'), 'primaryCalendarColor', theme('var(--interactive-accent)', '#8a5cf5'));
+		add(t('settings.colors.otherCalendars'), t('settings.colors.otherCalendarsDesc'), 'otherPersonCalendarColor', () => OTHER_PERSON_COLOR);
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Reprendre les couleurs de Google Agenda')
-				.setDesc('Les agendas sans couleur choisie prennent la couleur définie dans Google Agenda. Les agendas secondaires ont sinon une couleur automatique ; chaque agenda peut recevoir sa propre couleur dans Calendrier › Google Agenda.')
+				.setName(t('settings.colors.googleColors'))
+				.setDesc(t('settings.colors.googleColorsDesc'))
 				.addToggle((toggle) => {
 					toggle.setValue(!!s.useGoogleCalendarColors).onChange(async (val) => {
 						s.useGoogleCalendarColors = val;
@@ -130,17 +132,17 @@ export class MainPage extends BaseSettingsPage {
 	private renderTaskCreationSettings(): void {
 		const s = this.plugin.settings;
 		const group = new SettingGroup(this.containerEl).setHeading(
-			'Création de tâches',
+			t('settings.taskCreation.heading'),
 			'list-plus',
-			'Emplacement des tâches ajoutées quand vous acceptez une proposition de l’IA (briefing du matin, chat), importez les rendez-vous de l’agenda ou créez une tâche depuis le calendrier.'
+			t('settings.taskCreation.desc')
 		);
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Section des nouvelles tâches')
-				.setDesc('Titre de la section qui reçoit les tâches, si la note en contient une (ex. « A faire aujourd’hui »). Le début du titre suffit, sans les # ni la casse. Vide : détection automatique (« À faire », « Tâches », « Prochaines étapes »…). Les tâches ne sont jamais écrites dans les propriétés.')
+				.setName(t('settings.taskCreation.section'))
+				.setDesc(t('settings.taskCreation.sectionDesc'))
 				.addText((text) => {
 					text
-						.setPlaceholder('A faire aujourd’hui')
+						.setPlaceholder(t('settings.taskCreation.sectionPlaceholder'))
 						.setValue(s.taskInsertHeading || '')
 						.onChange(async (val) => {
 							s.taskInsertHeading = val.replace(/^#+\s*/, '').trim();
@@ -154,9 +156,9 @@ export class MainPage extends BaseSettingsPage {
 	private renderCalendarEnergySettings(): void {
 		const s = this.plugin.settings;
 		const group = new SettingGroup(this.containerEl).setHeading(
-			'Jauge d’énergie par jour',
+			t('settings.energy.heading'),
 			'battery-medium',
-			'Petite barre sous chaque jour : la charge de la journée (tâches ⚡, événements et entrées selon leur durée) comparée à votre capacité. La partie pleine est déjà faite (tâches cochées, créneaux passés), la partie claire reste à faire ; elle vire à l’orange vers 80 % et au rouge au-delà de la capacité.'
+			t('settings.energy.desc')
 		);
 		const save = async (rerender = false) => {
 			await this.plugin.saveSettings();
@@ -167,8 +169,8 @@ export class MainPage extends BaseSettingsPage {
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Afficher la jauge d’énergie')
-				.setDesc('Aussi activable depuis le menu ⋯ du calendrier.')
+				.setName(t('settings.energy.show'))
+				.setDesc(t('settings.energy.showDesc'))
 				.addToggle((toggle) => {
 					toggle.setValue(on).onChange(async (val) => {
 						s.calendarEnergyMeter = val;
@@ -180,10 +182,10 @@ export class MainPage extends BaseSettingsPage {
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Capacité d’une journée')
-				.setDesc('Points d’énergie qu’une journée normale peut absorber. Une tâche sans ⚡ vaut 3 points.')
+				.setName(t('settings.energy.capacity'))
+				.setDesc(t('settings.energy.capacityDesc'))
 				.addSlider((slider) => {
-					slider.setLimits(5, 50, 1).setValue(Number(s.calendarEnergyCapacity) || 15).setDynamicTooltip().onChange(async (val) => {
+					slider.setLimits(5, 50, 1).setValue(Number(s.calendarEnergyCapacity) || 15).onChange(async (val) => {
 						s.calendarEnergyCapacity = val;
 						await save();
 					});
@@ -192,8 +194,8 @@ export class MainPage extends BaseSettingsPage {
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Adapter aujourd’hui à mon niveau d’énergie')
-				.setDesc('La capacité du jour suit le niveau d’énergie indiqué (5/10 = capacité normale, 10/10 = double, 2/10 = 40 %).')
+				.setName(t('settings.energy.adapt'))
+				.setDesc(t('settings.energy.adaptDesc'))
 				.addToggle((toggle) => {
 					toggle.setValue(s.calendarEnergyFollowLevel !== false).onChange(async (val) => {
 						s.calendarEnergyFollowLevel = val;
@@ -204,8 +206,8 @@ export class MainPage extends BaseSettingsPage {
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Compter les événements Google')
-				.setDesc('Les événements minutés comptent selon leur durée ; les événements sur la journée entière sont ignorés.')
+				.setName(t('settings.energy.countEvents'))
+				.setDesc(t('settings.energy.countEventsDesc'))
 				.addToggle((toggle) => {
 					toggle.setValue(s.calendarEnergyCountEvents !== false).onChange(async (val) => {
 						s.calendarEnergyCountEvents = val;
@@ -216,8 +218,8 @@ export class MainPage extends BaseSettingsPage {
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Compter les entrées des notes quotidiennes')
-				.setDesc('Les lignes horodatées comptent selon leur durée (durée par défaut si l’heure de fin manque).')
+				.setName(t('settings.energy.countEntries'))
+				.setDesc(t('settings.energy.countEntriesDesc'))
 				.addToggle((toggle) => {
 					toggle.setValue(s.calendarEnergyCountEntries !== false).onChange(async (val) => {
 						s.calendarEnergyCountEntries = val;
@@ -228,10 +230,10 @@ export class MainPage extends BaseSettingsPage {
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Points par heure de créneau')
-				.setDesc('Coût d’une heure d’événement ou d’entrée (au moins 1 point par créneau). 2 : une réunion d’1 h 30 vaut autant qu’une tâche moyenne.')
+				.setName(t('settings.energy.pointsPerHour'))
+				.setDesc(t('settings.energy.pointsPerHourDesc'))
 				.addSlider((slider) => {
-					slider.setLimits(0.5, 6, 0.5).setValue(Number(s.calendarEnergyPointsPerHour ?? 2)).setDynamicTooltip().onChange(async (val) => {
+					slider.setLimits(0.5, 6, 0.5).setValue(Number(s.calendarEnergyPointsPerHour ?? 2)).onChange(async (val) => {
 						s.calendarEnergyPointsPerHour = val;
 						await save();
 					});
@@ -243,9 +245,9 @@ export class MainPage extends BaseSettingsPage {
 	private renderCalendarFilterPresetSettings(): void {
 		const s = this.plugin.settings;
 		const group = new SettingGroup(this.containerEl).setHeading(
-			'Préréglages de filtres',
+			t('settings.presets.heading'),
 			'filter',
-			'Préréglages proposés par le bouton Filtres du calendrier (touche F), par défaut compris. Pour changer les filtres d’un préréglage : appliquez-le, ajustez les filtres, puis « Modifier » › « Remplacer par les filtres actuels » dans le panneau.'
+			t('settings.presets.desc')
 		);
 		const save = async (next: CalendarFilterPreset[]) => {
 			s.calendarFilterPresets = next;
@@ -257,10 +259,10 @@ export class MainPage extends BaseSettingsPage {
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Préréglage à l’ouverture')
-				.setDesc('Filtres appliqués à chaque ouverture du calendrier (y compris au démarrage d’Obsidian). Aussi réglable depuis le menu d’un préréglage dans le panneau Filtres.')
+				.setName(t('settings.presets.onOpen'))
+				.setDesc(t('settings.presets.onOpenDesc'))
 				.addDropdown((dropdown) => {
-					dropdown.addOption('', 'Derniers filtres utilisés');
+					dropdown.addOption('', t('settings.presets.lastUsed'));
 					presets.forEach(p => dropdown.addOption(p.id, p.name));
 					const current = presets.some(p => p.id === s.calendarStartupPreset) ? s.calendarStartupPreset : '';
 					dropdown.setValue(current).onChange(async (val) => {
@@ -275,8 +277,8 @@ export class MainPage extends BaseSettingsPage {
 		if (!presets.length) {
 			group.addSetting((setting: Setting) => {
 				setting
-					.setName('Aucun préréglage')
-					.setDesc('Rétablissez les préréglages par défaut ci-dessous, ou enregistrez-en depuis le panneau Filtres du calendrier.');
+					.setName(t('settings.presets.none'))
+					.setDesc(t('settings.presets.noneDesc'));
 			});
 		}
 
@@ -288,13 +290,13 @@ export class MainPage extends BaseSettingsPage {
 					entriesAvailable: s.dailyEntriesEnabled !== false,
 					legend
 				});
-				const summary = chips.length ? chips.map(c => c.detail || c.label).join(' · ') : 'Tout afficher';
-				const origin = preset.builtin ? (isPresetModified(preset) ? 'Par défaut, modifié' : 'Par défaut') : 'Personnel';
+				const summary = chips.length ? chips.map(c => c.detail || c.label).join(' · ') : t('settings.presets.showAll');
+				const origin = preset.builtin ? (isPresetModified(preset) ? t('settings.presets.builtinModified') : t('settings.presets.builtin')) : t('settings.presets.custom');
 				setting
 					.setName(preset.name)
 					.setDesc(`${origin} — ${summary}`)
 					.addText((text) => {
-						text.setPlaceholder('Nom').setValue(preset.name).onChange(async (val) => {
+						text.setPlaceholder(t('common.name')).setValue(preset.name).onChange(async (val) => {
 							const name = val.trim();
 							if (!name) return;
 							preset.name = name;
@@ -302,17 +304,17 @@ export class MainPage extends BaseSettingsPage {
 							await this.plugin.saveSettings();
 							this.refreshCalendarViews();
 						});
-						text.inputEl.style.width = '150px';
+						text.inputEl.addClass('sbm-input-md');
 					})
 					.addExtraButton((btn) => {
-						btn.setIcon('arrow-up').setTooltip('Monter').setDisabled(index === 0).onClick(() => {
+						btn.setIcon('arrow-up').setTooltip(t('common.moveUp')).setDisabled(index === 0).onClick(() => {
 							const next = [...presets];
 							[next[index - 1], next[index]] = [next[index], next[index - 1]];
 							void save(next);
 						});
 					})
 					.addExtraButton((btn) => {
-						btn.setIcon('arrow-down').setTooltip('Descendre').setDisabled(index === presets.length - 1).onClick(() => {
+						btn.setIcon('arrow-down').setTooltip(t('common.moveDown')).setDisabled(index === presets.length - 1).onClick(() => {
 							const next = [...presets];
 							[next[index + 1], next[index]] = [next[index], next[index + 1]];
 							void save(next);
@@ -320,11 +322,11 @@ export class MainPage extends BaseSettingsPage {
 					});
 				if (preset.builtin && isPresetModified(preset)) {
 					setting.addExtraButton((btn) => {
-						btn.setIcon('rotate-ccw').setTooltip('Rétablir le préréglage d’origine').onClick(() => void save(restoreDefaultPreset(presets, preset.id)));
+						btn.setIcon('rotate-ccw').setTooltip(t('settings.presets.restoreOne')).onClick(() => void save(restoreDefaultPreset(presets, preset.id)));
 					});
 				}
 				setting.addExtraButton((btn) => {
-					btn.setIcon('trash-2').setTooltip('Supprimer ce préréglage').onClick(() => {
+					btn.setIcon('trash-2').setTooltip(t('settings.presets.delete')).onClick(() => {
 						if (s.calendarStartupPreset === preset.id) s.calendarStartupPreset = '';
 						void save(presets.filter(p => p.id !== preset.id));
 					});
@@ -336,12 +338,12 @@ export class MainPage extends BaseSettingsPage {
 			const missing = BUILTIN_FILTER_PRESETS.filter(b => !presets.some(p => p.id === b.id)).length;
 			const modified = presets.filter(p => p.builtin && isPresetModified(p)).length;
 			setting
-				.setName('Rétablir les préréglages par défaut')
+				.setName(t('settings.presets.restoreAll'))
 				.setDesc(missing || modified
-					? `Remet Tout, Mon agenda, Tâches, Rendez-vous et À faire dans leur état d’origine (${[missing ? `${missing} supprimé${missing > 1 ? 's' : ''}` : '', modified ? `${modified} modifié${modified > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ')}). Vos préréglages personnels sont conservés.`
-					: 'Les préréglages par défaut sont dans leur état d’origine.')
+					? t('settings.presets.restoreAllDesc', { changes: [missing ? t('settings.presets.deletedCount', { count: missing }) : '', modified ? t('settings.presets.modifiedCount', { count: modified }) : ''].filter(Boolean).join(', ') })
+					: t('settings.presets.allOriginal'))
 				.addButton((btn) => {
-					btn.setButtonText('Rétablir').setDisabled(!missing && !modified).onClick(() => void save(restoreAllDefaultPresets(presets)));
+					btn.setButtonText(t('common.restore')).setDisabled(!missing && !modified).onClick(() => void save(restoreAllDefaultPresets(presets)));
 				});
 		});
 	}
@@ -362,7 +364,7 @@ export class MainPage extends BaseSettingsPage {
 	): void {
 		if (!rules.length) {
 			group.addSetting((setting: Setting) => {
-				setting.setName('Aucune règle').setDesc(emptyText);
+				setting.setName(t('settings.rules.none')).setDesc(emptyText);
 			});
 		}
 		rules.forEach((rule, index) => {
@@ -373,34 +375,34 @@ export class MainPage extends BaseSettingsPage {
 				decorate(setting, rule);
 				setting
 					.addToggle((toggle) => {
-						toggle.setTooltip(rule.enabled ? 'Désactiver' : 'Activer').setValue(rule.enabled).onChange(async (val) => {
+						toggle.setTooltip(rule.enabled ? t('common.disable') : t('common.enable')).setValue(rule.enabled).onChange(async (val) => {
 							rule.enabled = val;
 							await save([...rules]);
 						});
 					})
 					.addExtraButton((btn) => {
-						btn.setIcon('arrow-up').setTooltip('Monter (passe avant les règles suivantes)').setDisabled(index === 0).onClick(() => {
+						btn.setIcon('arrow-up').setTooltip(t('settings.rules.moveUp')).setDisabled(index === 0).onClick(() => {
 							const next = [...rules];
 							[next[index - 1], next[index]] = [next[index], next[index - 1]];
 							void save(next);
 						});
 					})
 					.addExtraButton((btn) => {
-						btn.setIcon('arrow-down').setTooltip('Descendre').setDisabled(index === rules.length - 1).onClick(() => {
+						btn.setIcon('arrow-down').setTooltip(t('common.moveDown')).setDisabled(index === rules.length - 1).onClick(() => {
 							const next = [...rules];
 							[next[index + 1], next[index]] = [next[index], next[index + 1]];
 							void save(next);
 						});
 					})
 					.addExtraButton((btn) => {
-						btn.setIcon('pencil').setTooltip('Modifier').onClick(() => {
+						btn.setIcon('pencil').setTooltip(t('common.edit')).onClick(() => {
 							new DisplayRuleModal(this.plugin.app, rule, async (edited) => {
 								await save(rules.map(r => (r.id === rule.id ? edited as T : r)));
 							}).open();
 						});
 					})
 					.addExtraButton((btn) => {
-						btn.setIcon('trash-2').setTooltip('Supprimer').onClick(() => {
+						btn.setIcon('trash-2').setTooltip(t('common.delete')).onClick(() => {
 							void save(rules.filter(r => r.id !== rule.id));
 						});
 					});
@@ -412,9 +414,9 @@ export class MainPage extends BaseSettingsPage {
 	private renderColorRuleSettings(): void {
 		const s = this.plugin.settings;
 		const group = new SettingGroup(this.containerEl).setHeading(
-			'Couleurs selon conditions',
+			t('settings.rules.colorHeading'),
 			'palette',
-			'Colore les tâches, événements et entrées qui remplissent des conditions (texte, tag, type, date, statut, note, agenda). La première règle active qui correspond l’emporte.'
+			t('settings.rules.colorDesc')
 		);
 		const rules = s.colorRules || [];
 		const save = async (next: ColorRule[]) => {
@@ -427,20 +429,20 @@ export class MainPage extends BaseSettingsPage {
 			group,
 			rules,
 			save,
-			(rule) => rule.enabled ? 'Active' : 'Désactivée',
+			(rule) => rule.enabled ? t('settings.rules.active') : t('settings.rules.inactive'),
 			(setting, rule) => {
 				const swatch = createSpan({ cls: 'sbm-rule-swatch' });
 				swatch.style.background = rule.color;
 				setting.nameEl.prepend(swatch);
 			},
-			'Ajoutez une règle, par exemple : texte contient « @Melody » → rouge.'
+			t('settings.rules.colorEmpty')
 		);
 		group.addSetting((setting: Setting) => {
 			setting.addButton((btn) => {
-				btn.setButtonText('Ajouter une règle de couleur').onClick(() => {
+				btn.setButtonText(t('settings.rules.addColor')).onClick(() => {
 					const draft: ColorRule = {
 						id: newRuleId(),
-						name: 'Nouvelle règle',
+						name: t('settings.rules.new'),
 						enabled: true,
 						match: 'all',
 						conditions: [{ field: 'text', value: '' }],
@@ -458,9 +460,9 @@ export class MainPage extends BaseSettingsPage {
 	private renderPriorityRuleSettings(): void {
 		const s = this.plugin.settings;
 		const group = new SettingGroup(this.containerEl).setHeading(
-			'Priorités dans les listes',
+			t('settings.rules.priorityHeading'),
 			'list-ordered',
-			'Remonte, descend ou masque des blocs dans les listes du calendrier : bandeau Journée, Sans date, En retard, cases du mois et agenda. À priorité égale, l’ordre habituel est conservé. La grille horaire garde l’ordre des heures.'
+			t('settings.rules.priorityDesc')
 		);
 		const rules = s.priorityRules || [];
 		const save = async (next: PriorityRule[]) => {
@@ -473,16 +475,16 @@ export class MainPage extends BaseSettingsPage {
 			group,
 			rules,
 			save,
-			(rule) => `${PRIORITY_LEVELS.find(l => l.value === rule.priority)?.label || rule.priority}${rule.enabled ? '' : ' (désactivée)'}`,
+			(rule) => `${PRIORITY_LEVELS.find(l => l.value === rule.priority)?.label || rule.priority}${rule.enabled ? '' : t('settings.rules.disabledSuffix')}`,
 			() => { /* pas de pastille */ },
-			'Ajoutez une règle, par exemple : texte contient « @Antoine » → En premier, ou « réveil » → Masquer.'
+			t('settings.rules.priorityEmpty')
 		);
 		group.addSetting((setting: Setting) => {
 			setting.addButton((btn) => {
-				btn.setButtonText('Ajouter une règle de priorité').onClick(() => {
+				btn.setButtonText(t('settings.rules.addPriority')).onClick(() => {
 					const draft: PriorityRule = {
 						id: newRuleId(),
-						name: 'Nouvelle règle',
+						name: t('settings.rules.new'),
 						enabled: true,
 						match: 'all',
 						conditions: [{ field: 'text', value: '' }],
@@ -500,9 +502,9 @@ export class MainPage extends BaseSettingsPage {
 	private renderCalendarEntriesSettings(): void {
 		const s = this.plugin.settings;
 		const group = new SettingGroup(this.containerEl).setHeading(
-			'Grille horaire & entrées de la note quotidienne',
+			t('settings.entries.heading'),
 			'calendar-clock',
-			'Grille horaire des vues Jour et Semaine, et lignes horodatées des notes quotidiennes (ex. « - 11:30 - 12:00 Dentiste ») affichées et ajoutées depuis le calendrier'
+			t('settings.entries.desc')
 		);
 		const save = async () => {
 			await this.plugin.saveSettings();
@@ -512,8 +514,8 @@ export class MainPage extends BaseSettingsPage {
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Afficher les entrées des notes quotidiennes')
-				.setDesc('Lit les lignes horodatées des notes quotidiennes et les place dans le calendrier (mois, agenda, grille horaire). Le bouton + permet aussi d’en ajouter.')
+				.setName(t('settings.entries.show'))
+				.setDesc(t('settings.entries.showDesc'))
 				.addToggle((toggle) => {
 					toggle.setValue(s.dailyEntriesEnabled !== false).onChange(async (val) => {
 						s.dailyEntriesEnabled = val;
@@ -524,11 +526,11 @@ export class MainPage extends BaseSettingsPage {
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Sections lues')
-				.setDesc('Titres des sections de la note quotidienne à lire, séparés par des virgules (ex. « Recap du jour, Agenda »). Le texte du titre suffit, sans les #. Vide : toute la note.')
+				.setName(t('settings.entries.sections'))
+				.setDesc(t('settings.entries.sectionsDesc'))
 				.addText((text) => {
 					text
-						.setPlaceholder('Recap du jour')
+						.setPlaceholder(t('settings.entries.sectionsPlaceholder'))
 						.setValue(s.dailyEntriesHeadings || '')
 						.onChange(async (val) => {
 							s.dailyEntriesHeadings = val;
@@ -541,8 +543,8 @@ export class MainPage extends BaseSettingsPage {
 		group.addSetting((setting: Setting) => {
 			setting.settingEl.addClass('sbm-setting-textarea');
 			setting
-				.setName('Formes de ligne reconnues')
-				.setDesc('Une forme par ligne, essayées dans l’ordre, avec {start}, {end} et {text}. La puce (« - », « - [ ] »…) est gérée automatiquement ; un tiret accepte aussi « – » et « — », les espaces sont facultatifs.')
+				.setName(t('settings.entries.patterns'))
+				.setDesc(t('settings.entries.patternsDesc'))
 				.addTextArea((area) => {
 					area
 						.setPlaceholder('{start} - {end} {text}\n{start} {text}')
@@ -558,8 +560,8 @@ export class MainPage extends BaseSettingsPage {
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Format d’heure')
-				.setDesc('Jetons : HH / H (heures 0-23), hh / h (1-12), mm (minutes), A / a (AM-PM) ; texte littéral entre crochets. Ex. HH:mm → 09:30, H[h]mm → 9h30, h:mm a → 9:30 am.')
+				.setName(t('settings.entries.timeFormat'))
+				.setDesc(t('settings.entries.timeFormatDesc'))
 				.addDropdown((dropdown) => {
 					const presets = ['HH:mm', 'H:mm', 'HH[h]mm', 'H[h]mm', 'hh:mm A', 'h:mm a'];
 					presets.forEach(p => dropdown.addOption(p, p));
@@ -574,7 +576,7 @@ export class MainPage extends BaseSettingsPage {
 				})
 				.addText((text) => {
 					text
-						.setPlaceholder('Personnalisé')
+						.setPlaceholder(t('common.custom'))
 						.setValue(s.dailyEntriesTimeFormat || 'HH:mm')
 						.onChange(async (val) => {
 							if (!val.trim()) return;
@@ -582,14 +584,14 @@ export class MainPage extends BaseSettingsPage {
 							updatePreview();
 							await save();
 						});
-					text.inputEl.style.width = '110px';
+					text.inputEl.addClass('sbm-input-sm');
 				});
 		});
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Éléments de liste uniquement')
-				.setDesc('Ne lit que les lignes commençant par une puce (« - », « * », « + », « 1. »). Désactivé : toute ligne qui commence par une heure.')
+				.setName(t('settings.entries.listOnly'))
+				.setDesc(t('settings.entries.listOnlyDesc'))
 				.addToggle((toggle) => {
 					toggle.setValue(s.dailyEntriesListOnly !== false).onChange(async (val) => {
 						s.dailyEntriesListOnly = val;
@@ -601,8 +603,8 @@ export class MainPage extends BaseSettingsPage {
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Inclure les tâches horodatées')
-				.setDesc('Lit aussi les cases à cocher (« - [ ] 10:00 … »). Elles s’affichent à leur heure, avec leur case, au lieu d’apparaître comme tâches classiques.')
+				.setName(t('settings.entries.includeTasks'))
+				.setDesc(t('settings.entries.includeTasksDesc'))
 				.addToggle((toggle) => {
 					toggle.setValue(s.dailyEntriesIncludeTasks !== false).onChange(async (val) => {
 						s.dailyEntriesIncludeTasks = val;
@@ -615,8 +617,8 @@ export class MainPage extends BaseSettingsPage {
 		group.addSetting((setting: Setting) => {
 			setting.settingEl.addClass('sbm-setting-textarea');
 			setting
-				.setName('Essai')
-				.setDesc('Collez des lignes de votre note quotidienne pour vérifier ce qui est reconnu.');
+				.setName(t('settings.entries.try'))
+				.setDesc(t('settings.entries.tryDesc'));
 			const preview = setting.descEl.createDiv({ cls: 'sbm-entry-preview' });
 			setting.addTextArea((area) => {
 				area.setValue(this.entrySample).onChange((val) => {
@@ -636,7 +638,7 @@ export class MainPage extends BaseSettingsPage {
 						return;
 					}
 					const range = e.end !== null ? `${formatClock(e.start)} → ${formatClock(e.end)}` : formatClock(e.start);
-					row.setText(`✓ ${range} · ${e.text}${e.statusChar !== undefined ? ` · tâche [${e.statusChar}]` : ''}`);
+					row.setText(t('settings.entries.tryTask', { range, text: e.text, task: e.statusChar !== undefined ? t('settings.entries.tryTaskSuffix', { status: e.statusChar }) : '' }));
 				});
 			};
 			updatePreview();
@@ -644,8 +646,8 @@ export class MainPage extends BaseSettingsPage {
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Nouvelle entrée avec heure de fin')
-				.setDesc('Ligne écrite dans la note quotidienne depuis le calendrier ({start}, {end}, {text}).')
+				.setName(t('settings.entries.newWithEnd'))
+				.setDesc(t('settings.entries.newWithEndDesc'))
 				.addText((text) => {
 					text
 						.setPlaceholder('- {start} - {end} {text}')
@@ -659,8 +661,8 @@ export class MainPage extends BaseSettingsPage {
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Nouvelle entrée sans heure de fin')
-				.setDesc('Ligne écrite quand aucune heure de fin n’est donnée ({start}, {text}).')
+				.setName(t('settings.entries.newNoEnd'))
+				.setDesc(t('settings.entries.newNoEndDesc'))
 				.addText((text) => {
 					text
 						.setPlaceholder('- {start} {text}')
@@ -674,13 +676,13 @@ export class MainPage extends BaseSettingsPage {
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Place des nouvelles entrées')
-				.setDesc('Dans la première section lue (ou à la fin de la note si aucune section n’est choisie).')
+				.setName(t('settings.entries.placement'))
+				.setDesc(t('settings.entries.placementDesc'))
 				.addDropdown((dropdown) => {
 					dropdown
-						.addOption('sorted', 'Triées par heure')
-						.addOption('end', 'À la fin de la section')
-						.addOption('start', 'Au début de la section')
+						.addOption('sorted', t('settings.entries.sortedByTime'))
+						.addOption('end', t('settings.entries.atEnd'))
+						.addOption('start', t('settings.entries.atStart'))
 						.setValue(s.dailyEntriesInsertPosition || 'sorted')
 						.onChange(async (val) => {
 							s.dailyEntriesInsertPosition = val as DailyEntryInsertPosition;
@@ -691,11 +693,11 @@ export class MainPage extends BaseSettingsPage {
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Titre créé si la section manque')
-				.setDesc('Ajouté à la fin de la note quotidienne avant la première entrée. Vide : « ## » suivi du premier titre de section.')
+				.setName(t('settings.entries.createdHeading'))
+				.setDesc(t('settings.entries.createdHeadingDesc'))
 				.addText((text) => {
 					text
-						.setPlaceholder('## Recap du jour')
+						.setPlaceholder(t('settings.entries.createdHeadingPlaceholder'))
 						.setValue(s.dailyEntriesNewHeading || '')
 						.onChange(async (val) => {
 							s.dailyEntriesNewHeading = val;
@@ -706,13 +708,13 @@ export class MainPage extends BaseSettingsPage {
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Durée d’une entrée sans heure de fin')
-				.setDesc('Hauteur donnée dans la grille horaire aux entrées « - HH:mm texte » (minutes).')
+				.setName(t('settings.grid.defaultDuration'))
+				.setDesc(t('settings.grid.defaultDurationDesc'))
 				.addSlider((slider) => {
 					slider
 						.setLimits(5, 120, 5)
 						.setValue(Number(s.dailyEntriesDefaultDuration) || 30)
-						.setDynamicTooltip()
+						
 						.onChange(async (val) => {
 							s.dailyEntriesDefaultDuration = val;
 							await save();
@@ -722,7 +724,7 @@ export class MainPage extends BaseSettingsPage {
 
 		const hourOptions = (dropdown: { addOption: (v: string, l: string) => unknown }, from: number, to: number) => {
 			for (let h = from; h <= to; h++) {
-				dropdown.addOption(String(h), h > 24 ? `${String(h - 24).padStart(2, '0')}:00 (lendemain)` : `${String(h).padStart(2, '0')}:00`);
+				dropdown.addOption(String(h), h > 24 ? t('settings.grid.nextDayHour', { hour: String(h - 24).padStart(2, '0') }) : `${String(h).padStart(2, '0')}:00`);
 			}
 		};
 
@@ -730,8 +732,8 @@ export class MainPage extends BaseSettingsPage {
 			let startSelect: DropdownComponent | undefined;
 			let endSelect: DropdownComponent | undefined;
 			setting
-				.setName('Heures affichées dans la grille')
-				.setDesc('Première et dernière heure des vues Jour et Semaine. Une fin « lendemain » prolonge chaque journée après minuit (soirées, nuits) : les éléments du lendemain avant cette heure s’affichent en bas de la veille. La fin ne peut pas dépasser l’heure de début du lendemain.')
+				.setName(t('settings.grid.hours'))
+				.setDesc(t('settings.grid.hoursDesc'))
 				.addDropdown((dropdown) => {
 					hourOptions(dropdown, 0, 23);
 					dropdown.setValue(String(s.calendarGridStartHour ?? 0)).onChange(async (val) => {
@@ -758,8 +760,8 @@ export class MainPage extends BaseSettingsPage {
 			// Ordre imposé : début à gauche, fin à droite. Le conteneur des contrôles peut être affiché
 			// à l'envers (row-reverse) : les deux listes sont regroupées dans un bloc qui garde son sens.
 			if (startSelect && endSelect) {
-				startSelect.selectEl.title = 'Heure de début';
-				endSelect.selectEl.title = 'Heure de fin';
+				startSelect.selectEl.title = t('settings.grid.start');
+				endSelect.selectEl.title = t('settings.grid.end');
 				const range = setting.controlEl.createDiv({ cls: 'sbm-grid-hours-range' });
 				range.append(startSelect.selectEl);
 				range.createSpan({ cls: 'sbm-grid-hours-sep', text: '→' });
@@ -769,10 +771,10 @@ export class MainPage extends BaseSettingsPage {
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Pas d’aimantation dans la grille')
-				.setDesc('Les blocs glissés, étirés ou déplacés s’accrochent à ce pas (minutes). Vaut aussi pour la sélection d’un créneau.')
+				.setName(t('settings.grid.snap'))
+				.setDesc(t('settings.grid.snapDesc'))
 				.addDropdown((dropdown) => {
-					CALENDAR_SNAP_OPTIONS.forEach(m => dropdown.addOption(String(m), m === 1 ? '1 minute' : `${m} minutes`));
+					CALENDAR_SNAP_OPTIONS.forEach(m => dropdown.addOption(String(m), m === 1 ? t('settings.grid.oneMinute') : t('settings.grid.minutes', { count: m })));
 					dropdown.setValue(String(calendarSnapMinutes(s.calendarSnapMinutes))).onChange(async (val) => {
 						s.calendarSnapMinutes = Number(val);
 						await save();
@@ -782,13 +784,13 @@ export class MainPage extends BaseSettingsPage {
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Calendrier dans la barre latérale : mode à l’ouverture')
-				.setDesc('Vue utilisée quand le calendrier est étroit (barre latérale ou fenêtre réduite) : liste des jours ou grille horaire de la journée. Le bouton de la barre d’outils permet toujours de basculer.')
+				.setName(t('settings.grid.sidebarMode'))
+				.setDesc(t('settings.grid.sidebarModeDesc'))
 				.addDropdown((dropdown) => {
 					dropdown
-						.addOption('last', 'Dernier mode utilisé')
-						.addOption('agenda', 'Liste')
-						.addOption('day', 'Grille horaire')
+						.addOption('last', t('settings.grid.lastMode'))
+						.addOption('agenda', t('settings.grid.list'))
+						.addOption('day', t('settings.grid.timeGrid'))
 						.setValue(this.plugin.settings.calendarSidebarDefaultMode || 'last')
 						.onChange(async (val) => {
 							this.plugin.settings.calendarSidebarDefaultMode = val as 'last' | 'agenda' | 'day';
@@ -799,8 +801,8 @@ export class MainPage extends BaseSettingsPage {
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Heure visible à l’ouverture')
-				.setDesc('Heure placée en haut de la grille (le jour même, la grille s’ouvre sur l’heure actuelle).')
+				.setName(t('settings.grid.scrollHour'))
+				.setDesc(t('settings.grid.scrollHourDesc'))
 				.addDropdown((dropdown) => {
 					hourOptions(dropdown, 0, 23);
 					dropdown.setValue(String(s.calendarScrollToHour ?? 7)).onChange(async (val) => {
@@ -818,24 +820,24 @@ export class MainPage extends BaseSettingsPage {
 
 		this.section({
 			id: 'features',
-			name: 'Fonctionnalités',
+			name: t('settings.section.features'),
 			icon: 'toggle-left',
-			desc: 'Activez seulement ce que vous utilisez : calendrier, IA, briefings, gamification, tâches données par d’autres.',
+			desc: t('settings.section.featuresDesc'),
 			displayValue: () => {
 				// Les options (désactivées par défaut) ne comptent pas comme « désactivées »
 				const off = FEATURE_DEFINITIONS.filter(f => f.defaultEnabled !== false && !isFeatureEnabled(s, f.key)).length;
 				const extra = FEATURE_DEFINITIONS.filter(f => f.defaultEnabled === false && isFeatureEnabled(s, f.key)).length;
-				const base = off ? `${off} désactivée${off > 1 ? 's' : ''}` : 'Toutes actives';
-				return extra ? `${base} · ${extra} option${extra > 1 ? 's' : ''}` : base;
+				const base = off ? t('settings.section.featuresOff', { count: off }) : t('settings.section.featuresAllOn');
+				return extra ? t('settings.section.featuresExtra', { base, count: extra }) : base;
 			}
 		}, () => this.renderFeatureSettings());
 
 		this.section({
 			id: 'general',
-			name: 'Général',
+			name: t('settings.section.general'),
 			icon: 'settings-2',
-			desc: 'Apparence, vues ouvertes au démarrage, dossiers et modèles de notes.',
-			displayValue: () => ({ comfortable: 'Confortable', compact: 'Compacte', dense: 'Très compacte' } as Record<string, string>)[s.uiDensity || 'compact'] || ''
+			desc: t('settings.section.generalDesc'),
+			displayValue: () => ({ comfortable: t('settings.density.comfortable'), compact: t('settings.density.compact'), dense: t('settings.density.dense') } as Record<string, string>)[s.uiDensity || 'compact'] || ''
 		}, () => {
 			this.renderAppearanceSettings();
 			this.renderStartupSettings();
@@ -844,10 +846,10 @@ export class MainPage extends BaseSettingsPage {
 
 		this.section({
 			id: 'tasks',
-			name: 'Tâches',
+			name: t('settings.section.tasks'),
 			icon: 'list-checks',
-			desc: 'Syntaxe des métadonnées, statuts, mise en pause, matrice d’Eisenhower et exclusions.',
-			displayValue: () => s.matrixEnabled === false ? 'Sans quadrants' : 'Avec quadrants'
+			desc: t('settings.section.tasksDesc'),
+			displayValue: () => s.matrixEnabled === false ? t('settings.section.noQuadrants') : t('settings.section.withQuadrants')
 		}, () => {
 			this.renderTaskSyntaxSettings();
 			this.renderTaskCreationSettings();
@@ -860,10 +862,10 @@ export class MainPage extends BaseSettingsPage {
 
 		if (isFeatureEnabled(s, 'calendar')) this.section({
 			id: 'calendar',
-			name: 'Calendrier',
+			name: t('settings.section.calendar'),
 			icon: 'calendar-days',
-			desc: 'Grille horaire, entrées des notes quotidiennes, couleurs et Google Agenda.',
-			displayValue: () => s.googleRefreshToken ? 'Google connecté' : ''
+			desc: t('settings.section.calendarDesc'),
+			displayValue: () => s.googleRefreshToken ? t('settings.section.googleConnected') : ''
 		}, () => {
 			this.renderCalendarEntriesSettings();
 			this.renderCalendarEnergySettings();
@@ -873,18 +875,18 @@ export class MainPage extends BaseSettingsPage {
 			this.renderPriorityRuleSettings();
 			this.section({
 				id: 'google',
-				name: 'Google Agenda',
+				name: t('settings.section.google'),
 				icon: 'calendar',
-				desc: 'Connexion OAuth, agendas lus, rôle et couleur de chaque agenda.',
-				displayValue: () => s.googleRefreshToken ? 'Connecté' : 'Non connecté'
+				desc: t('settings.section.googleDesc'),
+				displayValue: () => s.googleRefreshToken ? t('settings.section.connected') : t('settings.section.notConnected')
 			}, () => this.renderGoogleSettings());
 		});
 
 		if (isFeatureEnabled(s, 'ai')) this.section({
 			id: 'ai',
-			name: 'Intelligence artificielle',
+			name: t('settings.section.ai'),
 			icon: 'bot',
-			desc: 'Fournisseur et modèle, prompts de l’éditeur et confidentialité.',
+			desc: t('settings.section.aiDesc'),
 			displayValue: () => s.llmModel || ''
 		}, () => {
 			this.renderAiSettings();
@@ -893,15 +895,15 @@ export class MainPage extends BaseSettingsPage {
 
 		if (isFeatureEnabled(s, 'briefings')) this.section({
 			id: 'briefings',
-			name: 'Briefings & revues',
+			name: t('settings.section.briefings'),
 			icon: 'sun',
-			desc: 'Votre profil, vos objectifs, vos jours travaillés, le ton et les parties du briefing du matin et de la revue du soir.',
+			desc: t('settings.section.briefingsDesc'),
 			displayValue: () => {
 				const p = s.briefingPrefs;
 				const goals = goalList(p).length;
 				const parts = [
-					p.profile.trim() || p.profileNotePath ? 'Profil renseigné' : '',
-					goals ? `${goals} objectif${goals > 1 ? 's' : ''}` : ''
+					p.profile.trim() || p.profileNotePath ? t('settings.section.profileSet') : '',
+					goals ? t('settings.section.goals', { count: goals }) : ''
 				].filter(Boolean);
 				return parts.join(' · ') || BRIEFING_TONES[p.tone].name;
 			}
@@ -918,22 +920,22 @@ export class MainPage extends BaseSettingsPage {
 		// La dictée ne sert que dans l'assistant IA
 		if (isFeatureEnabled(s, 'ai')) this.section({
 			id: 'voice',
-			name: 'Dictée vocale',
+			name: t('settings.section.voice'),
 			icon: 'mic',
-			desc: 'Moteur de reconnaissance vocale, modèle Whisper et langue.',
-			displayValue: () => s.sttEngine === 'web-speech' ? 'Navigateur' : 'Whisper local'
+			desc: t('settings.section.voiceDesc'),
+			displayValue: () => s.sttEngine === 'web-speech' ? t('settings.section.browserEngine') : t('settings.section.whisperLocal')
 		}, () => this.renderVoiceSettings());
 
 		const gamificationOn = isFeatureEnabled(s, 'gamification');
 		this.section({
 			id: 'gamification',
-			name: gamificationOn ? 'Gamification & boutique' : 'Énergie',
+			name: gamificationOn ? t('settings.section.gamification') : t('settings.section.energy'),
 			icon: gamificationOn ? 'gift' : 'zap',
-			desc: gamificationOn ? 'Énergie de base et boutique de récompenses.' : 'Énergie de base (gamification désactivée).',
+			desc: gamificationOn ? t('settings.section.gamificationDesc') : t('settings.section.energyDesc'),
 			displayValue: () => {
 				if (!gamificationOn) return `${s.energyLevel}/10`;
 				const n = this.plugin.pluginData.rewards.filter(r => r.enabled).length;
-				return n ? `${n} récompense${n > 1 ? 's' : ''}` : '';
+				return n ? t('settings.section.rewards', { count: n }) : '';
 			}
 		}, () => this.renderGamificationSettings());
 	}
@@ -957,19 +959,19 @@ export class MainPage extends BaseSettingsPage {
 		// 1. Intelligence Artificielle & Fournisseurs
 		// =========================================================================
 		const aiGroup = new SettingGroup(this.containerEl).setHeading(
-			'Fournisseur & modèle',
+			t('settings.ai.providerHeading'),
 			'bot',
-			'Configuration des clés d\'API, sélection du modèle actif et instructions système'
+			t('settings.ai.providerHeadingDesc')
 		);
 
 		// 1.1 Gestionnaire centralisé de clés d'API et secrets (Popup multi-fournisseurs)
 		aiGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Gestionnaire de clés d\'API & Secrets')
-				.setDesc('Configurez, liez ou déliez vos clés pour Gemini, OpenAI, OpenRouter et Infomaniak AI Services.')
+				.setName(t('settings.ai.keys'))
+				.setDesc(t('settings.ai.keysDesc'))
 				.addButton((btn) => {
 					btn
-						.setButtonText('🔑 Gérer les clés d\'API...')
+						.setButtonText(t('settings.ai.manageKeys'))
 						.setCta()
 						.onClick(() => {
 							new SecretsManagementModal(this.plugin.app, this.plugin, () => this.rerender()).open();
@@ -986,7 +988,7 @@ export class MainPage extends BaseSettingsPage {
 					cls: `sbm-provider-status-pill ${isConfigured ? 'active' : 'inactive'}`,
 					text: `${p.name}: ${isConfigured ? '✓' : '—'}`
 				});
-				badge.title = isConfigured ? `Secret lié : ${p.getSecretId(this.plugin)}` : 'Non configuré';
+				badge.title = isConfigured ? t('settings.ai.linkedSecret', { id: p.getSecretId(this.plugin) ?? '' }) : t('settings.ai.notConfigured');
 			});
 
 			setting.descEl.appendChild(badgesEl);
@@ -995,18 +997,19 @@ export class MainPage extends BaseSettingsPage {
 		// 1.2 Sélection du Fournisseur LLM actif
 		aiGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Fournisseur LLM')
-				.setDesc('Sélectionnez le fournisseur d\'intelligence artificielle pour le chat et les briefings')
+				.setName(t('settings.ai.provider'))
+				.setDesc(t('settings.ai.providerDesc'))
 				.addDropdown((dropdown) => {
 					dropdown
 						.addOption('gemini', 'Google Gemini (Gemini 3.5 / 2.5 / 1.5)')
 						.addOption('openai', 'OpenAI ChatGPT (GPT-4o, o3-mini, o1)')
-						.addOption('openrouter', 'OpenRouter (Claude 3.5, Llama 3.3, DeepSeek R1...)')
-						.addOption('infomaniak', 'Infomaniak AI Services (Souverain / Suisse - Qwen, Mistral, Apertus)')
-						.addOption('ollama', 'Ollama (Local sans clé API)')
-						.addOption('lmstudio', 'LM Studio (Local sans clé API)')
+						.addOption('openrouter', 'OpenRouter (Claude 3.5, Llama 3.3, DeepSeek R1)')
+						.addOption('infomaniak', t('settings.ai.provider.infomaniak'))
+						.addOption('ollama', t('settings.ai.provider.ollama'))
+						.addOption('lmstudio', t('settings.ai.provider.lmstudio'))
 						.setValue(this.plugin.settings.llmProvider)
-						.onChange(async (value: 'gemini' | 'openai' | 'openrouter' | 'infomaniak' | 'ollama' | 'lmstudio') => {
+						.onChange(async (raw) => {
+							const value = raw as 'gemini' | 'openai' | 'openrouter' | 'infomaniak' | 'ollama' | 'lmstudio';
 							this.plugin.settings.llmProvider = value;
 							if (value === 'gemini') {
 								this.plugin.settings.llmModel = 'gemini-2.5-flash';
@@ -1038,8 +1041,8 @@ export class MainPage extends BaseSettingsPage {
 		aiGroup.addSetting((setting: Setting) => {
 			setting.settingEl.addClass('sbm-model-setting-item');
 			setting
-				.setName('Modèle par défaut')
-				.setDesc('Sélectionnez le modèle IA actif ou actualisez la liste en direct depuis l\'API')
+				.setName(t('settings.ai.model'))
+				.setDesc(t('settings.ai.modelDesc'))
 				.addDropdown((dropdown) => {
 					let isCurrentInList = false;
 					knownModels.forEach(m => {
@@ -1053,7 +1056,7 @@ export class MainPage extends BaseSettingsPage {
 						dropdown.addOption(this.plugin.settings.llmModel, `⭐ ${currLabel}`);
 					}
 
-					dropdown.addOption('__custom__', '✏️ Saisir un modèle personnalisé...');
+					dropdown.addOption('__custom__', t('settings.ai.customModelOption'));
 					dropdown.setValue(isCurrentInList ? this.plugin.settings.llmModel : (this.plugin.settings.llmModel ? this.plugin.settings.llmModel : '__custom__'));
 
 					dropdown.onChange(async (val) => {
@@ -1068,12 +1071,12 @@ export class MainPage extends BaseSettingsPage {
 				})
 				.addButton((btn) => {
 					btn
-						.setButtonText('🔄 Détecter via API')
-						.setTooltip('Interroger l\'API du fournisseur pour détecter les nouveaux modèles disponibles')
+						.setButtonText(t('settings.ai.detect'))
+						.setTooltip(t('settings.ai.detectDesc'))
 						.onClick(async () => {
 							try {
 								btn.setDisabled(true);
-								btn.setButtonText('⏳ Recherche...');
+								btn.setButtonText(t('settings.ai.detecting'));
 								const apiKey = await this.plugin.getSecretApiKey(this.plugin.settings.llmProvider);
 								const live = await ModelDiscoveryService.fetchLiveModels(
 									this.plugin.settings.llmProvider,
@@ -1082,13 +1085,13 @@ export class MainPage extends BaseSettingsPage {
 									this.plugin.settings.infomaniakProductId
 								);
 								btn.setDisabled(false);
-								btn.setButtonText('🔄 Détecter via API');
-								new Notice(`📡 ${live.length} modèle(s) détecté(s) auprès de ${this.plugin.settings.llmProvider.toUpperCase()}`);
+								btn.setButtonText(t('settings.ai.detect'));
+								new Notice(t('settings.ai.detected', { count: live.length, provider: this.plugin.settings.llmProvider.toUpperCase() }));
 								this.rerender();
 							} catch {
 								btn.setDisabled(false);
-								btn.setButtonText('🔄 Détecter via API');
-								new Notice('Impossible de contacter l\'API du fournisseur pour lister les modèles.');
+								btn.setButtonText(t('settings.ai.detect'));
+								new Notice(t('settings.ai.detectFailed'));
 							}
 						});
 				});
@@ -1098,11 +1101,11 @@ export class MainPage extends BaseSettingsPage {
 		if (!isPreset) {
 			aiGroup.addSetting((setting: Setting) => {
 				setting
-					.setName('Nom du modèle personnalisé')
-					.setDesc('Saisissez l\'identifiant exact du modèle souhaité (ex: gemini-3.5-flash, custom-model-name)')
+					.setName(t('settings.ai.customModel'))
+					.setDesc(t('settings.ai.customModelDesc'))
 					.addText((text) => {
 						text
-							.setPlaceholder('ex: gemini-3.5-flash')
+							.setPlaceholder(t('settings.ai.customModelPlaceholder'))
 							.setValue(this.plugin.settings.llmModel)
 							.onChange(async (val) => {
 								this.plugin.settings.llmModel = val.trim() || 'gemini-2.5-flash';
@@ -1115,8 +1118,8 @@ export class MainPage extends BaseSettingsPage {
 		if (this.plugin.settings.llmProvider === 'ollama' || this.plugin.settings.llmProvider === 'lm-studio' || this.plugin.settings.llmProvider === 'lmstudio') {
 			aiGroup.addSetting((setting: Setting) => {
 				setting
-					.setName('URL du serveur local')
-					.setDesc('URL du serveur IA local (ex: http://localhost:11434)')
+					.setName(t('settings.ai.localUrl'))
+					.setDesc(t('settings.ai.localUrlDesc'))
 					.addText((text) => {
 						text
 							.setValue(this.plugin.settings.llmEndpoint)
@@ -1132,21 +1135,18 @@ export class MainPage extends BaseSettingsPage {
 
 		aiGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Instructions personnalisées pour le prompt (Custom System Instructions)')
-				.setDesc('Règles, préférences ou consignes additionnelles injectées dans tous les prompts de l\'IA (Briefing du matin, Décongestion/Reprise, Revue du soir, Chat Copilot).')
+				.setName(t('settings.ai.instructions'))
+				.setDesc(t('settings.ai.instructionsDesc'))
 				.addTextArea((textArea) => {
 					textArea
-						.setPlaceholder('Exemple :\n- Sois concis et direct dans tes synthèses.\n- Mon fuseau horaire est Europe/Paris.\n- Ne me propose jamais de réunions le vendredi après-midi.\n- Tiens compte de mes objectifs du trimestre...')
+						.setPlaceholder(t('settings.ai.instructionsPlaceholder'))
 						.setValue(this.plugin.settings.customPromptInstructions || '')
 						.onChange(async (val) => {
 							this.plugin.settings.customPromptInstructions = val;
 							await this.plugin.saveSettings();
 						});
 					textArea.inputEl.rows = 5;
-					textArea.inputEl.style.width = '100%';
-					textArea.inputEl.style.minHeight = '100px';
-					textArea.inputEl.style.fontFamily = 'monospace';
-					textArea.inputEl.style.fontSize = '12px';
+					textArea.inputEl.addClass('sbm-settings-code-textarea');
 				});
 			// Champ long : libellé au-dessus, zone de saisie sur toute la largeur
 			setting.settingEl.addClass('sbm-setting-stacked');
@@ -1154,14 +1154,14 @@ export class MainPage extends BaseSettingsPage {
 
 		aiGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Dossier des conversations sauvegardées')
-				.setDesc('Le bouton « Sauvegarder » du chat y enregistre la conversation en note Markdown ; le bouton « Conversations » les recharge.')
+				.setName(t('settings.ai.conversationsFolder'))
+				.setDesc(t('settings.ai.conversationsFolderDesc'))
 				.addText((text) => {
 					text
-						.setPlaceholder('Conversations IA')
+						.setPlaceholder(t('settings.ai.conversationsPlaceholder'))
 						.setValue(this.plugin.settings.chatFolder ?? '')
 						.onChange(async (value) => {
-							this.plugin.settings.chatFolder = normalizePath(value.trim() || 'Conversations IA');
+							this.plugin.settings.chatFolder = normalizePath(value.trim() || t('settings.ai.conversationsPlaceholder'));
 							await this.plugin.saveSettings();
 						});
 					new FolderSuggest(this.plugin.app, text.inputEl);
@@ -1171,8 +1171,8 @@ export class MainPage extends BaseSettingsPage {
 		// 1.9 Configuration des Prompts & Actions IA (Sous-page)
 		aiGroup.addPageLink({
 			pageType: 'prompts-page',
-			name: 'Prompts & Actions IA personnalisés',
-			desc: 'Personnaliser les prompts de l\'éditeur, assigner un modèle léger dédié (ex: correction d\'orthographe) et configurer leur visibilité',
+			name: t('settings.ai.prompts'),
+			desc: t('settings.ai.promptsDesc'),
 			icon: 'sparkles',
 			open: () => this.openPage('prompts-page')
 		});
@@ -1182,13 +1182,13 @@ export class MainPage extends BaseSettingsPage {
 	private renderLlmLimitSettings(aiGroup: SettingGroup): void {
 		const provider = this.plugin.settings.llmProvider;
 		const auto = autoLimits(provider);
-		const fmt = (n: number) => n.toLocaleString('fr-FR');
+		const fmt = (n: number) => n.toLocaleString(dateLocale());
 		const isOllama = provider === 'ollama';
 		const isLmStudio = provider === 'lm-studio' || provider === 'lmstudio';
 		const providerHint = isOllama
-			? ' Ollama ouvre le modèle avec cette fenêtre : plus elle est grande, plus il consomme de mémoire.'
+			? t('settings.ai.ollamaHint')
 			: isLmStudio
-				? ' Dans LM Studio, réglez aussi la longueur de contexte au chargement du modèle, sur au moins cette valeur.'
+				? t('settings.ai.lmstudioHint')
 				: '';
 
 		const numberSetting = (
@@ -1205,6 +1205,7 @@ export class MainPage extends BaseSettingsPage {
 					.setDesc(desc)
 					.addText((text) => {
 						text.inputEl.type = 'number';
+						text.inputEl.addClass('sbm-token-input');
 						text.inputEl.min = String(min);
 						text.inputEl.max = String(max);
 						text.inputEl.step = '1024';
@@ -1224,18 +1225,18 @@ export class MainPage extends BaseSettingsPage {
 		};
 
 		numberSetting(
-			'Fenêtre de contexte (tokens)',
-			`Taille totale qu'une requête peut occuper chez le modèle. Elle fixe la part des notes envoyées : au-delà, la note est coupée et l'assistant peut en lire la suite. Laissez vide pour la valeur adaptée au fournisseur.${providerHint}`,
+			t('settings.ai.contextWindow'),
+			t('settings.ai.contextWindowDesc', { hint: providerHint }),
 			'llmContextWindow',
 			`Auto (${fmt(auto.contextWindow)})`,
 			MIN_CONTEXT_WINDOW,
 			MAX_CONTEXT_WINDOW
 		);
 		numberSetting(
-			'Longueur maximale des réponses (tokens)',
-			'Au-delà, la réponse du modèle s\'arrête net. Laissez vide pour la valeur adaptée au fournisseur ; si vous la fixez, ne dépassez pas la limite de sortie du modèle (16 384 pour gpt-4o-mini, par exemple).',
+			t('settings.ai.maxOutput'),
+			t('settings.ai.maxOutputDesc'),
 			'llmMaxOutputTokens',
-			auto.maxOutputTokens ? `Auto (${fmt(auto.maxOutputTokens)})` : 'Auto (celle du modèle)',
+			auto.maxOutputTokens ? `Auto (${fmt(auto.maxOutputTokens)})` : t('settings.ai.autoModel'),
 			MIN_MAX_OUTPUT_TOKENS,
 			MAX_MAX_OUTPUT_TOKENS
 		);
@@ -1246,20 +1247,20 @@ export class MainPage extends BaseSettingsPage {
 		// Apparence : densité de l'interface
 		// =========================================================================
 		const appearanceGroup = new SettingGroup(this.containerEl).setHeading(
-			'Apparence',
+			t('settings.appearance.heading'),
 			'layout-template',
-			'Taille des textes, boutons et espacements dans toutes les vues du plugin.'
+			t('settings.appearance.desc')
 		);
 
 		appearanceGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Densité de l’interface')
-				.setDesc('Compacte réduit les marges, les boutons et les titres. Très compacte maximise l’information affichée, idéal dans la barre latérale.')
+				.setName(t('settings.appearance.density'))
+				.setDesc(t('settings.appearance.densityDesc'))
 				.addDropdown((dropdown) => {
 					dropdown
-						.addOption('comfortable', 'Confortable (taille d’origine)')
-						.addOption('compact', 'Compacte')
-						.addOption('dense', 'Très compacte')
+						.addOption('comfortable', t('settings.appearance.comfortableOriginal'))
+						.addOption('compact', t('settings.density.compact'))
+						.addOption('dense', t('settings.density.dense'))
 						.setValue(this.plugin.settings.uiDensity || 'compact')
 						.onChange(async (value) => {
 							this.plugin.settings.uiDensity = value as UiDensity;
@@ -1275,9 +1276,9 @@ export class MainPage extends BaseSettingsPage {
 		// Démarrage : vues ouvertes automatiquement dans la barre latérale
 		// =========================================================================
 		const startupGroup = new SettingGroup(this.containerEl).setHeading(
-			'Démarrage & barre latérale',
+			t('settings.startup.heading'),
 			'panel-right',
-			'Vues ouvertes automatiquement dans la barre latérale droite au lancement d’Obsidian, en arrière-plan (sans prendre le focus). Une vue déjà ouverte n’est pas dupliquée.'
+			t('settings.startup.desc')
 		);
 
 		STARTUP_SIDEBAR_VIEWS.forEach((view) => {
@@ -1307,12 +1308,12 @@ export class MainPage extends BaseSettingsPage {
 
 		startupGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Ouvrir maintenant')
-				.setDesc('Applique la sélection tout de suite, sans redémarrer Obsidian.')
+				.setName(t('settings.startup.openNow'))
+				.setDesc(t('settings.startup.openNowDesc'))
 				.addButton((btn) => {
-					btn.setButtonText('Ouvrir les vues sélectionnées').onClick(async () => {
+					btn.setButtonText(t('settings.startup.openSelected')).onClick(async () => {
 						await this.plugin.openStartupSidebarViews();
-						new Notice('Vues ouvertes dans la barre latérale.');
+						new Notice(t('settings.startup.opened'));
 					});
 				});
 		});
@@ -1323,15 +1324,15 @@ export class MainPage extends BaseSettingsPage {
 		// 2. Structure du Coffre & Modèles de Notes (Templates)
 		// =========================================================================
 		const foldersGroup = new SettingGroup(this.containerEl).setHeading(
-			'Dossiers & modèles de notes',
+			t('settings.vault.heading'),
 			'folder',
-			'Dossiers de stockage, répertoire des modèles/templates et gestion du journal quotidien'
+			t('settings.vault.desc')
 		);
 
 		foldersGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Dossier boîte de réception (Inbox)')
-				.setDesc('Dossier dans lequel les nouvelles notes brutes et captures sont créées')
+				.setName(t('settings.vault.inbox'))
+				.setDesc(t('settings.vault.inboxDesc'))
 				.addText((text) => {
 					text
 						.setPlaceholder('00 - Inbox')
@@ -1346,8 +1347,8 @@ export class MainPage extends BaseSettingsPage {
 
 		foldersGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Dossier des modèles & templates')
-				.setDesc('Dossier où sont stockés vos modèles de notes (fiches personnes, projets, comptes-rendus). Compatible Obsidian Templates, Templater et QuickAdd.')
+				.setName(t('settings.vault.templates'))
+				.setDesc(t('settings.vault.templatesDesc'))
 				.addText((text) => {
 					text
 						.setPlaceholder('Templates')
@@ -1362,8 +1363,8 @@ export class MainPage extends BaseSettingsPage {
 
 		foldersGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Dossier du journal (Daily notes)')
-				.setDesc('Dossier contenant les notes quotidiennes du journal')
+				.setName(t('settings.vault.journal'))
+				.setDesc(t('settings.vault.journalDesc'))
 				.addText((text) => {
 					text
 						.setPlaceholder('04 - Journal')
@@ -1378,8 +1379,8 @@ export class MainPage extends BaseSettingsPage {
 
 		foldersGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Modèle de note quotidienne (Template journalier)')
-				.setDesc('Chemin du fichier modèle (.md) utilisé pour initialiser automatiquement la note quotidienne. Compatible Templater (<% ... %>) et Obsidian Templates.')
+				.setName(t('settings.vault.dailyTemplate'))
+				.setDesc(t('settings.vault.dailyTemplateDesc'))
 				.addText((text) => {
 					text
 						.setPlaceholder('Templates/Daily Note Template.md')
@@ -1394,8 +1395,8 @@ export class MainPage extends BaseSettingsPage {
 
 		foldersGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Créer et ouvrir automatiquement la note quotidienne lors du briefing')
-				.setDesc('Si activé, le lancement du briefing du matin crée la note quotidienne avec le modèle configuré et l\'ouvre dans votre espace de travail.')
+				.setName(t('settings.vault.autoDaily'))
+				.setDesc(t('settings.vault.autoDailyDesc'))
 				.addToggle((toggle) => {
 					toggle
 						.setValue(this.plugin.settings.autoOpenDailyNoteOnBriefing !== false)
@@ -1412,22 +1413,23 @@ export class MainPage extends BaseSettingsPage {
 		// 3. Gestion des Tâches & Syntaxes de Métadonnées
 		// =========================================================================
 		const syntaxGroup = new SettingGroup(this.containerEl).setHeading(
-			'Syntaxe des métadonnées',
+			t('settings.syntax.heading'),
 			'check-square',
-			'Format des échéances, des priorités, des niveaux d\'énergie et des récompenses'
+			t('settings.syntax.headingDesc')
 		);
 
 		syntaxGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Format principal des métadonnées de tâches')
-				.setDesc('Format utilisé pour insérer ou mettre à jour les échéances, dates et statuts (Emojis Obsidian Tasks, Dataview [due:: ...], ou Tags #due/...)')
+				.setName(t('settings.syntax.format'))
+				.setDesc(t('settings.syntax.formatDesc'))
 				.addDropdown((dropdown) => {
 					dropdown
-						.addOption('emoji', 'Tasks Emojis (📅, ⏳, 🛫, ✅, 🔺)')
+						.addOption('emoji', 'Tasks emojis (📅, ⏳, 🛫, ✅, 🔺)')
 						.addOption('dataview', 'Tasks Dataview ([due:: ...], [scheduled:: ...], [completion:: ...])')
 						.addOption('tag', 'Tags (#due/..., #scheduled/..., #done/...)')
 						.setValue(this.plugin.settings.taskFormat || 'emoji')
-						.onChange(async (value: 'emoji' | 'dataview' | 'tag') => {
+						.onChange(async (raw) => {
+							const value = raw as 'emoji' | 'dataview' | 'tag';
 							this.plugin.settings.taskFormat = value;
 							if (value === 'dataview') {
 								this.plugin.settings.priorityMode = 'emoji';
@@ -1442,14 +1444,15 @@ export class MainPage extends BaseSettingsPage {
 
 		syntaxGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Format des priorités')
-				.setDesc('Choisissez entre les émojis Obsidian Tasks (🔺 ⏫ 🔼 🔽 ⏬) ou les tags (#priorite/haute, #priority/high...)')
+				.setName(t('settings.syntax.priorityFormat'))
+				.setDesc(t('settings.syntax.priorityFormatDesc'))
 				.addDropdown((dropdown) => {
 					dropdown
-						.addOption('emoji', 'Emojis Obsidian Tasks (🔺 ⏫ 🔼 🔽 ⏬)')
-						.addOption('tag', 'Tags (#priorite/haute, #priority/high...)')
+						.addOption('emoji', t('settings.syntax.priorityEmoji'))
+						.addOption('tag', t('settings.syntax.priorityTags'))
 						.setValue(this.plugin.settings.priorityMode)
-						.onChange(async (value: 'emoji' | 'tag') => {
+						.onChange(async (raw) => {
+							const value = raw as 'emoji' | 'tag';
 							this.plugin.settings.priorityMode = value;
 							await this.plugin.saveSettings();
 							this.rerender();
@@ -1460,8 +1463,8 @@ export class MainPage extends BaseSettingsPage {
 		if (this.plugin.settings.priorityMode === 'tag') {
 			syntaxGroup.addSetting((setting: Setting) => {
 				setting
-					.setName('Nom du tag racine de priorité')
-					.setDesc('Préfixe utilisé pour les niveaux de priorité sous forme de tags (ex: priorite -> #priorite/haute, #priorite/urgente)')
+					.setName(t('settings.syntax.priorityTag'))
+					.setDesc(t('settings.syntax.priorityTagDesc'))
 					.addText((text) => {
 						text
 							.setPlaceholder('priorite')
@@ -1476,8 +1479,8 @@ export class MainPage extends BaseSettingsPage {
 
 		syntaxGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Préfixe du tag d\'énergie')
-				.setDesc('Préfixe des tags d\'énergie (ex: energie -> #energie/4)')
+				.setName(t('settings.syntax.energyTag'))
+				.setDesc(t('settings.syntax.energyTagDesc'))
 				.addText((text) => {
 					text
 						.setValue(this.plugin.settings.energyTagPrefix)
@@ -1490,8 +1493,8 @@ export class MainPage extends BaseSettingsPage {
 
 		syntaxGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Préfixe du tag de pièces')
-				.setDesc('Préfixe des tags de récompense gamifiée (ex: pieces -> #pieces/5)')
+				.setName(t('settings.syntax.coinsTag'))
+				.setDesc(t('settings.syntax.coinsTagDesc'))
 				.addText((text) => {
 					text
 						.setValue(this.plugin.settings.piecesTagPrefix)
@@ -1504,8 +1507,8 @@ export class MainPage extends BaseSettingsPage {
 
 		syntaxGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Format des dates')
-				.setDesc('Format Moment.js (ex: YYYY-MM-DD)')
+				.setName(t('settings.syntax.dateFormat'))
+				.setDesc(t('settings.syntax.dateFormatDesc'))
 				.addText((text) => {
 					text
 						.setPlaceholder('YYYY-MM-DD')
@@ -1519,8 +1522,8 @@ export class MainPage extends BaseSettingsPage {
 
 		syntaxGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Dates sous forme de liens wikilinks')
-				.setDesc('Encadrer les dates dans des wikilinks [[YYYY-MM-DD]]')
+				.setName(t('settings.syntax.wikilinks'))
+				.setDesc(t('settings.syntax.wikilinksDesc'))
 				.addToggle((toggle) => {
 					toggle
 						.setValue(this.plugin.settings.useWikilinks)
@@ -1537,21 +1540,22 @@ export class MainPage extends BaseSettingsPage {
 		// 4. Mise en Pause des Tâches (On Hold)
 		// =========================================================================
 		const pauseGroup = new SettingGroup(this.containerEl).setHeading(
-			'Mise en pause',
+			t('settings.pause.heading'),
 			'pause-circle',
-			'Mise en veille temporaire des tâches et filtrage lors des briefings'
+			t('settings.pause.headingDesc')
 		);
 
 		pauseGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Mode de mise en pause')
-				.setDesc('Choisissez comment marquer une tâche mise en pause dans vos notes Markdown : via un tag dédié (#pause) ou via un symbole de statut Obsidian Tasks (- [?], - [p]).')
+				.setName(t('settings.pause.mode'))
+				.setDesc(t('settings.pause.modeDesc'))
 				.addDropdown((dropdown) => {
 					dropdown
-						.addOption('tag', '🏷️ Tag dédié (ex: #pause)')
-						.addOption('status', '🔣 Symbole de statut Markdown (ex: - [?], - [p])')
+						.addOption('tag', t('settings.pause.modeTag'))
+						.addOption('status', t('settings.pause.modeStatus'))
 						.setValue(this.plugin.settings.pauseMode || 'tag')
-						.onChange(async (value: 'tag' | 'status') => {
+						.onChange(async (raw) => {
+							const value = raw as 'tag' | 'status';
 							this.plugin.settings.pauseMode = value;
 							await this.plugin.saveSettings();
 							this.rerender();
@@ -1562,8 +1566,8 @@ export class MainPage extends BaseSettingsPage {
 		if (this.plugin.settings.pauseMode === 'tag') {
 			pauseGroup.addSetting((setting: Setting) => {
 				setting
-					.setName('Tag utilisé pour la pause')
-					.setDesc('Nom du tag ajouté aux tâches en pause (ex: pause -> #pause, en-pause -> #en-pause, on-hold -> #on-hold).')
+					.setName(t('settings.pause.tag'))
+					.setDesc(t('settings.pause.tagDesc'))
 					.addText((text) => {
 						text
 							.setPlaceholder('pause')
@@ -1577,8 +1581,8 @@ export class MainPage extends BaseSettingsPage {
 		} else {
 			pauseGroup.addSetting((setting: Setting) => {
 				setting
-					.setName('Symbole de statut Markdown pour la pause')
-					.setDesc('Caractère placé entre crochets dans la checkbox pour indiquer la pause (ex: ? pour - [?], p pour - [p]). Compatible avec Obsidian Tasks.')
+					.setName(t('settings.pause.symbol'))
+					.setDesc(t('settings.pause.symbolDesc'))
 					.addText((text) => {
 						text
 							.setPlaceholder('?')
@@ -1600,14 +1604,14 @@ export class MainPage extends BaseSettingsPage {
 	private renderDelegationSettings(): void {
 		const settings = this.plugin.settings;
 		const group = new SettingGroup(this.containerEl).setHeading(
-			'Personnes dans les tâches',
+			t('settings.delegation.heading'),
 			'user-check',
-			'Un jeton suivi d’un nom mentionne une personne dans une tâche. Choisissez ce que cette mention signifie pour vous.'
+			t('settings.delegation.headingDesc')
 		);
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Sens de la mention')
+				.setName(t('settings.delegation.meaning'))
 				.setDesc(DELEGATION_LABELS[settings.delegationMode || 'assignee'].modeDesc)
 				.addDropdown((dropdown) => {
 					for (const mode of DELEGATION_MODES) dropdown.addOption(mode, DELEGATION_LABELS[mode].modeName);
@@ -1626,15 +1630,15 @@ export class MainPage extends BaseSettingsPage {
 				const desc = () => {
 					const names = DelegationFeature.parseNames(settings.delegationMyNames);
 					return names.length
-						? `Une tâche qui mentionne ${names.map(n => `${DelegationFeature.getToken()}${n.split(' ')[0]}`).join(' ou ')} reste la vôtre, même si elle cite aussi quelqu’un d’autre.`
-						: '⚠️ À renseigner : sans votre nom, une tâche qui vous est attribuée (ex. écrite par un proche dans une note partagée) serait considérée comme celle de quelqu’un d’autre.';
+						? t('settings.delegation.myNamesSet', { names: names.map(n => `${DelegationFeature.getToken()}${n.split(' ')[0]}`).join(t('common.or')) })
+						: t('settings.delegation.myNamesMissing');
 				};
 				setting
-					.setName('Mes noms')
+					.setName(t('settings.delegation.myNames'))
 					.setDesc(desc())
 					.addText((text) => {
 						text
-							.setPlaceholder('Melody, Mélo')
+							.setPlaceholder(t('settings.delegation.myNamesPlaceholder'))
 							.setValue(settings.delegationMyNames || '')
 							.onChange(async (value) => {
 								settings.delegationMyNames = value;
@@ -1646,14 +1650,14 @@ export class MainPage extends BaseSettingsPage {
 		}
 
 		const example = (token: string) => {
-			const t = DelegationFeature.normalizeToken(token);
-			const sep = /[:：]$/.test(t) ? ' ' : '';
-			return `Exemples : « Relire le devis ${t}${sep}Antoine », « Appeler la banque ${t}${sep}[[Claire Dupont]] », « Préparer la salle ${t}${sep}"Jean Dupont" ». Un nom seul est relié à la note de contact correspondante quand elle existe (« Antoine » → [[Antoine Dupont]]).`;
+			const tok = DelegationFeature.normalizeToken(token);
+			const sep = /[:：]$/.test(tok) ? ' ' : '';
+			return t('settings.delegation.examples', { token: tok + sep });
 		};
 
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Jeton')
+				.setName(t('settings.delegation.token'))
 				.setDesc(example(settings.delegatedTaskToken))
 				.addText((text) => {
 					text
@@ -1664,7 +1668,7 @@ export class MainPage extends BaseSettingsPage {
 							setting.setDesc(example(value));
 							await this.plugin.saveSettings();
 						});
-					text.inputEl.style.width = '7em';
+					text.inputEl.addClass('sbm-input-xs');
 				});
 		});
 	}
@@ -1674,15 +1678,15 @@ export class MainPage extends BaseSettingsPage {
 		// 5. Matrice Eisenhower
 		// =========================================================================
 		const matrixGroup = new SettingGroup(this.containerEl).setHeading(
-			'Matrice d’Eisenhower',
+			t('settings.matrix.heading'),
 			'layout-grid',
-			'Organisation et classification des tâches selon l\'urgence et l\'importance'
+			t('settings.matrix.headingDesc')
 		);
 
 		matrixGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Activer les quadrants')
-				.setDesc('Désactivé : plus aucun quadrant n’est lu ni proposé. L’IA, le briefing, la reprise, les pièces et les trophées n’en tiennent plus compte, et les boutons de quadrant disparaissent. Les tags déjà présents dans vos notes ne sont pas modifiés.')
+				.setName(t('settings.matrix.enable'))
+				.setDesc(t('settings.matrix.enableDesc'))
 				.addToggle((toggle) => {
 					toggle
 						.setValue(this.plugin.settings.matrixEnabled !== false)
@@ -1700,15 +1704,16 @@ export class MainPage extends BaseSettingsPage {
 
 		if (this.plugin.settings.matrixEnabled !== false) matrixGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Fournisseur de matrice')
-				.setDesc('Sélectionnez le format de tag de matrice utilisé dans votre coffre')
+				.setName(t('settings.matrix.provider'))
+				.setDesc(t('settings.matrix.providerDesc'))
 				.addDropdown((dropdown) => {
 					dropdown
 						.addOption('task-matrix', 'TaskMatrix (#tm/qN)')
 						.addOption('focus-first', 'Focus First (#focus, #qN)')
-						.addOption('custom', 'Tags personnalisés (#q1, #q2...)')
+						.addOption('custom', t('settings.matrix.custom'))
 						.setValue(this.plugin.settings.matrixProvider)
-						.onChange(async (value: 'focus-first' | 'task-matrix' | 'quad-tasks' | '4d-matrix' | 'custom') => {
+						.onChange(async (raw) => {
+							const value = raw as 'focus-first' | 'task-matrix' | 'quad-tasks' | '4d-matrix' | 'custom';
 							this.plugin.settings.matrixProvider = value;
 							await this.plugin.saveSettings();
 						});
@@ -1721,15 +1726,15 @@ export class MainPage extends BaseSettingsPage {
 		// Statuts de tâche du plugin Tasks
 		// =========================================================================
 		const statusGroup = new SettingGroup(this.containerEl).setHeading(
-			'Statuts de tâche (plugin Tasks)',
+			t('settings.status.heading'),
 			'list-checks',
-			'Reprend les statuts personnalisés de Tasks : nom, type et statut suivant au clic sur la case, cases « non-tâche » ignorées, filtre global respecté.'
+			t('settings.status.headingDesc')
 		);
 
 		statusGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Utiliser les statuts du plugin Tasks')
-				.setDesc('Les réglages de Tasks sont relus automatiquement dès qu’ils changent.')
+				.setName(t('settings.status.use'))
+				.setDesc(t('settings.status.useDesc'))
 				.addToggle((toggle) => {
 					toggle
 						.setValue(this.plugin.settings.useTasksPluginStatuses !== false)
@@ -1742,10 +1747,10 @@ export class MainPage extends BaseSettingsPage {
 						});
 				})
 				.addExtraButton((btn) => {
-					btn.setIcon('refresh-cw').setTooltip('Relire les réglages de Tasks').onClick(async () => {
+					btn.setIcon('refresh-cw').setTooltip(t('settings.status.reload')).onClick(async () => {
 						const n = await this.plugin.syncTasksPluginStatuses();
 						this.plugin.refreshTaskViews();
-						new Notice(n ? `${n} statuts lus depuis le plugin Tasks.` : 'Plugin Tasks introuvable : statuts par défaut utilisés.');
+						new Notice(n ? t('settings.status.reloaded', { count: n }) : t('settings.status.notFound'));
 						this.rerender();
 					});
 				});
@@ -1754,13 +1759,13 @@ export class MainPage extends BaseSettingsPage {
 		statusGroup.addSetting((setting: Setting) => {
 			const fromTasks = TaskStatusRegistry.isFromTasksPlugin();
 			setting
-				.setName(fromTasks ? 'Statuts reconnus' : 'Statuts reconnus (par défaut)')
+				.setName(fromTasks ? t('settings.status.recognized') : t('settings.status.recognizedDefault'))
 				.setDesc(fromTasks
-					? `Lus depuis le plugin Tasks${TaskStatusRegistry.globalFilter ? ` · filtre global : « ${TaskStatusRegistry.globalFilter} »` : ''}.`
-					: 'Le plugin Tasks n’est pas installé dans ce coffre, ou l’option est désactivée.');
+					? t('settings.status.fromTasks', { filter: TaskStatusRegistry.globalFilter ? t('settings.status.globalFilter', { filter: TaskStatusRegistry.globalFilter }) : '' })
+					: t('settings.status.noTasks'));
 			setting.settingEl.addClass('sbm-setting-stacked');
 			const typeLabels: Record<TasksStatusType, string> = {
-				TODO: 'À faire', DONE: 'Terminée', IN_PROGRESS: 'En cours', CANCELLED: 'Annulée', ON_HOLD: 'En attente', NON_TASK: 'Non-tâche'
+				TODO: t('status.todo'), DONE: t('status.done'), IN_PROGRESS: t('status.inProgress'), CANCELLED: t('status.cancelled'), ON_HOLD: t('status.onHold'), NON_TASK: t('status.nonTask')
 			};
 			const list = setting.controlEl.createDiv({ cls: 'sbm-status-list' });
 			TaskStatusRegistry.all().forEach(st => {
@@ -1778,9 +1783,9 @@ export class MainPage extends BaseSettingsPage {
 		// Exclusion de tâches (toutes les requêtes du plugin)
 		// =========================================================================
 		const exclusionGroup = new SettingGroup(this.containerEl).setHeading(
-			'Exclusion de tâches',
+			t('settings.exclusion.heading'),
 			'filter-x',
-			'Tâches ignorées partout : tableau de bord, calendrier, briefing, revue du soir, reprise et recherches de l’IA. Les sous-tâches suivent leur tâche parente. Les pièces restent gagnées si vous les cochez.'
+			t('settings.exclusion.headingDesc')
 		);
 
 		// Les vues sont actualisées peu après la fin de la saisie
@@ -1811,40 +1816,40 @@ export class MainPage extends BaseSettingsPage {
 
 		exclusionField(
 			'taskExcludeTags',
-			'Tags',
-			'Un tag exclut aussi ses sous-tags (#projet exclut #projet/client). Les tags de la note (frontmatter ou corps) comptent aussi.',
-			'ex : #archive, #un-jour, #modèle, #idée'
+			t('settings.exclusion.tags'),
+			t('settings.exclusion.tagsDesc'),
+			t('settings.exclusion.tagsPlaceholder')
 		);
 		exclusionField(
 			'taskExcludeWords',
-			'Mots ou expressions',
-			'Recherchés dans le titre de la tâche, sans tenir compte des majuscules. Une expression régulière s’écrit entre barres obliques : /^brouillon/.',
-			'ex : à voir plus tard, exemple, /^test\\b/'
+			t('settings.exclusion.words'),
+			t('settings.exclusion.wordsDesc'),
+			t('settings.exclusion.wordsPlaceholder')
 		);
 		exclusionField(
 			'taskExcludePaths',
-			'Dossiers ou fichiers',
-			'Un dossier exclut tout son contenu. * remplace n’importe quels caractères (ex. *Brouillon*, Archives/2024*).',
-			'ex : Archives, Modèles, 99 - Corbeille, *Brouillon*'
+			t('settings.exclusion.paths'),
+			t('settings.exclusion.pathsDesc'),
+			t('settings.exclusion.pathsPlaceholder')
 		);
 		exclusionField(
 			'taskExcludeStatuses',
-			'Statuts',
-			'Caractères de case à ignorer (voir la liste des statuts ci-dessus), ex. - pour les tâches annulées.',
-			'ex : -, >, I'
+			t('settings.exclusion.statuses'),
+			t('settings.exclusion.statusesDesc'),
+			t('settings.exclusion.statusesPlaceholder')
 		);
 
 		exclusionGroup.addSetting((setting: Setting) => {
 			const resultEl = createDiv({ cls: 'sbm-exclusion-result' });
 			setting
-				.setName('Tester les règles')
-				.setDesc('Compte les tâches exclues dans le coffre et en montre quelques-unes.')
+				.setName(t('settings.exclusion.test'))
+				.setDesc(t('settings.exclusion.testDesc'))
 				.addButton((btn) => {
-					btn.setButtonText('Tester').onClick(async () => {
+					btn.setButtonText(t('settings.exclusion.testButton')).onClick(async () => {
 						btn.setDisabled(true);
-						btn.setButtonText('Analyse…');
+						btn.setButtonText(t('settings.exclusion.scanning'));
 						const reasonLabels: Record<ExclusionReason, string> = {
-							tag: 'tag', 'note-tag': 'tag de la note', word: 'mot', path: 'dossier/fichier', status: 'statut', parent: 'tâche parente', others: 'attribuée à une autre personne'
+							tag: t('settings.exclusion.reason.tag'), 'note-tag': t('settings.exclusion.reason.noteTag'), word: t('settings.exclusion.reason.word'), path: t('settings.exclusion.reason.path'), status: t('settings.exclusion.reason.status'), parent: t('settings.exclusion.reason.parent'), others: t('settings.exclusion.reason.others')
 						};
 						const rules = getTaskExclusionRules(this.plugin.app, this.plugin.settings);
 						let total = 0;
@@ -1864,15 +1869,15 @@ export class MainPage extends BaseSettingsPage {
 							}
 						}
 						resultEl.empty();
-						resultEl.createDiv({ cls: 'sbm-exclusion-summary', text: `${excluded} tâche${excluded > 1 ? 's' : ''} exclue${excluded > 1 ? 's' : ''} sur ${total}.` });
+						resultEl.createDiv({ cls: 'sbm-exclusion-summary', text: t('settings.exclusion.result', { excluded, total }) });
 						const ul = resultEl.createEl('ul');
 						samples.forEach(sm => {
 							const li = ul.createEl('li');
-							li.createSpan({ text: sm.title || '(sans titre)' });
+							li.createSpan({ text: sm.title || t('common.untitled') });
 							li.createSpan({ cls: 'sbm-exclusion-meta', text: ` · ${sm.reason} · ${sm.path}` });
 						});
 						btn.setDisabled(false);
-						btn.setButtonText('Tester');
+						btn.setButtonText(t('settings.exclusion.testButton'));
 					});
 				});
 			setting.descEl.appendChild(resultEl);
@@ -1884,18 +1889,18 @@ export class MainPage extends BaseSettingsPage {
 		// 6. Confidentialité & Filtres d'Exclusion IA
 		// =========================================================================
 		const filtersGroup = new SettingGroup(this.containerEl).setHeading(
-			'Confidentialité de l’IA',
+			t('settings.privacy.heading'),
 			'shield',
-			'Notes, dossiers, tags et métadonnées protégés ne devant jamais être envoyés à l\'IA'
+			t('settings.privacy.headingDesc')
 		);
 
 		filtersGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Dossiers exclus de l\'IA')
-				.setDesc('Dossiers dont les fichiers et tâches ne seront jamais indexés, analysés ni envoyés à l\'IA (séparés par des virgules ou retours à la ligne).')
+				.setName(t('settings.privacy.folders'))
+				.setDesc(t('settings.privacy.foldersDesc'))
 				.addTextArea((textarea) => {
 					textarea
-						.setPlaceholder('ex: Chaos/Archives, 99 - Privé, Templates, .trash')
+						.setPlaceholder(t('settings.privacy.foldersPlaceholder'))
 						.setValue(this.plugin.settings.excludedFolders || '')
 						.onChange(async (value) => {
 							this.plugin.settings.excludedFolders = value;
@@ -1907,11 +1912,11 @@ export class MainPage extends BaseSettingsPage {
 
 		filtersGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Fichiers exclus de l\'IA')
-				.setDesc('Fichiers ou motifs avec jokers (*) à exclure totalement des requêtes IA (séparés par des virgules ou retours à la ligne).')
+				.setName(t('settings.privacy.files'))
+				.setDesc(t('settings.privacy.filesDesc'))
 				.addTextArea((textarea) => {
 					textarea
-						.setPlaceholder('ex: MotsDePasse.md, Journal Intime.md, *.secret.md, *Confidentiel*')
+						.setPlaceholder(t('settings.privacy.filesPlaceholder'))
 						.setValue(this.plugin.settings.excludedFiles || '')
 						.onChange(async (value) => {
 							this.plugin.settings.excludedFiles = value;
@@ -1923,11 +1928,11 @@ export class MainPage extends BaseSettingsPage {
 
 		filtersGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Tags exclus de l\'IA')
-				.setDesc('Tags empêchant l\'envoi d\'une note ou d\'une tâche à l\'IA si elle le contient (séparés par des virgules ou retours à la ligne, ex: #secret, #prive).')
+				.setName(t('settings.privacy.tags'))
+				.setDesc(t('settings.privacy.tagsDesc'))
 				.addTextArea((textarea) => {
 					textarea
-						.setPlaceholder('ex: #secret, #prive, #confidentiel, #perso, #no-ai')
+						.setPlaceholder(t('settings.privacy.tagsPlaceholder'))
 						.setValue(this.plugin.settings.excludedTags || '')
 						.onChange(async (value) => {
 							this.plugin.settings.excludedTags = value;
@@ -1939,11 +1944,11 @@ export class MainPage extends BaseSettingsPage {
 
 		filtersGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Propriétés frontmatter exclues de l\'IA')
-				.setDesc('Propriétés YAML de note excluant la note de l\'IA (ex: private, secret: true, publish: false, no-ai).')
+				.setName(t('settings.privacy.props'))
+				.setDesc(t('settings.privacy.propsDesc'))
 				.addTextArea((textarea) => {
 					textarea
-						.setPlaceholder('ex: private, secret: true, publish: false, confidential: true, no-ai')
+						.setPlaceholder(t('settings.privacy.propsPlaceholder'))
 						.setValue(this.plugin.settings.excludedProperties || '')
 						.onChange(async (value) => {
 							this.plugin.settings.excludedProperties = value;
@@ -1978,25 +1983,25 @@ export class MainPage extends BaseSettingsPage {
 	private renderBriefingProfileSettings(): void {
 		const prefs = () => this.plugin.settings.briefingPrefs;
 		const group = new SettingGroup(this.containerEl).setHeading(
-			'Votre profil',
+			t('settings.profile.heading'),
 			'user',
-			'Ce que les briefings savent de vous. Rien n’est obligatoire : plus c’est précis, plus le plan est juste.'
+			t('settings.profile.headingDesc')
 		);
 		this.stackedTextArea(group, {
-			name: 'Qui êtes-vous ?',
-			desc: 'Métier, contexte de vie, contraintes, façon de travailler. Envoyé à l’IA à chaque briefing.',
-			placeholder: 'Ex. : graphiste indépendante, deux enfants. Je suis plus efficace le matin, l’après-midi est souvent coupé par l’école. Je prépare un déménagement en mars.',
+			name: t('settings.profile.who'),
+			desc: t('settings.profile.whoDesc'),
+			placeholder: t('settings.profile.whoPlaceholder'),
 			rows: 4,
 			get: () => prefs().profile,
 			set: (v) => { prefs().profile = v; }
 		});
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Note de profil')
-				.setDesc('Note du coffre lue à chaque briefing, si vous tenez déjà une note « À propos de moi ». Ses propriétés ne sont pas envoyées, et une note exclue des envois à l’IA n’est jamais lue.')
+				.setName(t('settings.profile.note'))
+				.setDesc(t('settings.profile.noteDesc'))
 				.addText((text) => {
 					text
-						.setPlaceholder('Moi/À propos de moi.md')
+						.setPlaceholder(t('settings.profile.notePlaceholder'))
 						.setValue(prefs().profileNotePath)
 						.onChange(async (value) => {
 							prefs().profileNotePath = value.trim() ? normalizePath(value.trim()) : '';
@@ -2006,9 +2011,9 @@ export class MainPage extends BaseSettingsPage {
 				});
 		});
 		this.stackedTextArea(group, {
-			name: 'Objectifs du moment',
-			desc: 'Un par ligne. Le matin, le plan privilégie ce qui les sert et signale un objectif que rien ne fait avancer ; le soir, la revue note ce qui a progressé.',
-			placeholder: 'Lancer le site du studio avant fin mars\nCourir 3 fois par semaine\nFinir la formation de comptabilité',
+			name: t('settings.profile.goals'),
+			desc: t('settings.profile.goalsDesc'),
+			placeholder: t('settings.profile.goalsPlaceholder'),
 			rows: 3,
 			get: () => prefs().goals,
 			set: (v) => { prefs().goals = v; }
@@ -2018,14 +2023,14 @@ export class MainPage extends BaseSettingsPage {
 	private renderBriefingRhythmSettings(): void {
 		const prefs = () => this.plugin.settings.briefingPrefs;
 		const group = new SettingGroup(this.containerEl).setHeading(
-			'Votre semaine',
+			t('settings.week.heading'),
 			'calendar-clock',
-			'Pour ne pas planifier du travail un jour de repos ni une journée entière à 15 h.'
+			t('settings.week.headingDesc')
 		);
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Jours travaillés')
-				.setDesc('Les autres jours, le briefing allège et privilégie le personnel ; le soir, rien n’est reporté sur un jour de repos. Aucun jour choisi : pas de distinction.');
+				.setName(t('settings.week.days'))
+				.setDesc(t('settings.week.daysDesc'));
 			const row = setting.controlEl.createDiv({ cls: 'sbm-weekday-picker' });
 			// Lundi en premier, dimanche en dernier
 			const order = [1, 2, 3, 4, 5, 6, 0];
@@ -2039,20 +2044,20 @@ export class MainPage extends BaseSettingsPage {
 					btn.setAttr('aria-pressed', String(on));
 				};
 				sync();
-				btn.addEventListener('click', async () => {
+				btn.addEventListener('click', asyncHandler(async () => {
 					const days = new Set(prefs().workDays);
 					if (days.has(day)) days.delete(day);
 					else days.add(day);
 					prefs().workDays = [...days].sort();
 					sync();
 					await this.plugin.saveSettings();
-				});
+				}));
 			}
 		});
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Horaires de travail')
-				.setDesc('Début et fin, par ex. 9:00 et 17:30. Un briefing lancé en cours de journée ne planifie que ce qui tient dans le temps restant.');
+				.setName(t('settings.week.hours'))
+				.setDesc(t('settings.week.hoursDesc'));
 			// Conteneur dédié : l'ordre début → fin ne dépend pas de la mise en page des contrôles
 			const range = setting.controlEl.createDiv({ cls: 'sbm-time-range' });
 			const field = (key: 'workStart' | 'workEnd', placeholder: string) => {
@@ -2069,7 +2074,7 @@ export class MainPage extends BaseSettingsPage {
 						await this.plugin.saveSettings();
 					});
 				text.inputEl.addClass('sbm-time-input');
-				text.inputEl.setAttr('aria-label', key === 'workStart' ? 'Début de la journée de travail' : 'Fin de la journée de travail');
+				text.inputEl.setAttr('aria-label', key === 'workStart' ? t('settings.week.start') : t('settings.week.end'));
 			};
 			field('workStart', '09:00');
 			range.createSpan({ cls: 'sbm-time-sep', text: '–' });
@@ -2080,14 +2085,14 @@ export class MainPage extends BaseSettingsPage {
 	private renderBriefingStyleSettings(): void {
 		const prefs = () => this.plugin.settings.briefingPrefs;
 		const group = new SettingGroup(this.containerEl).setHeading(
-			'Style',
+			t('settings.style.heading'),
 			'message-square',
-			'Le ton et la longueur des briefings, de la revue du soir et de la reprise.'
+			t('settings.style.headingDesc')
 		);
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Ton')
-				.setDesc('Chaleureux : copilote bienveillant. Direct : factuel, sans encouragements. Coach : énergique, tourné vers l’action. Sobre : note de synthèse.')
+				.setName(t('settings.style.tone'))
+				.setDesc(t('settings.style.toneDesc'))
 				.addDropdown((dropdown) => {
 					for (const [id, tone] of Object.entries(BRIEFING_TONES)) dropdown.addOption(id, tone.name);
 					dropdown.setValue(prefs().tone).onChange(async (val) => {
@@ -2098,8 +2103,8 @@ export class MainPage extends BaseSettingsPage {
 		});
 		group.addSetting((setting: Setting) => {
 			setting
-				.setName('Longueur')
-				.setDesc('Court : une dizaine de lignes. Normal : selon le volume de la journée. Détaillé : avec le pourquoi de chaque choix.')
+				.setName(t('settings.style.length'))
+				.setDesc(t('settings.style.lengthDesc'))
 				.addDropdown((dropdown) => {
 					for (const [id, length] of Object.entries(BRIEFING_LENGTHS)) dropdown.addOption(id, length.name);
 					dropdown.setValue(prefs().length).onChange(async (val) => {
@@ -2113,14 +2118,14 @@ export class MainPage extends BaseSettingsPage {
 	private renderBriefingInboxSettings(): void {
 		const prefs = () => this.plugin.settings.briefingPrefs;
 		const group = new SettingGroup(this.containerEl).setHeading(
-			'Boîte de réception',
+			t('settings.inbox.heading'),
 			'inbox',
-			'Ce que les briefings font des notes en attente. Réglage propre à ce coffre.'
+			t('settings.inbox.headingDesc')
 		);
 		group.addSetting((setting: Setting) => {
 			const desc = () => INBOX_MODES[prefs().inboxMode].desc;
 			setting
-				.setName('Notes de la boîte de réception')
+				.setName(t('settings.inbox.notes'))
 				.setDesc(desc())
 				.addDropdown((dropdown) => {
 					for (const [id, mode] of Object.entries(INBOX_MODES)) dropdown.addOption(id, mode.name);
@@ -2137,11 +2142,11 @@ export class MainPage extends BaseSettingsPage {
 		const prefs = () => this.plugin.settings.briefingPrefs;
 		const morning = kind === 'morning';
 		const group = new SettingGroup(this.containerEl).setHeading(
-			morning ? 'Briefing du matin' : 'Revue du soir',
+			morning ? t('view.morningBriefing') : t('view.eveningReview'),
 			morning ? 'sun' : 'moon',
 			morning
-				? 'Le plan du jour est calculé par le plugin ; l’IA écrit seulement un court mot du jour. Parties affichées autour du plan ; une partie vide n’apparaît pas.'
-				: 'Parties proposées après le bilan de la journée, toujours présent. Une partie sans contenu est omise.'
+				? t('settings.briefing.morningDesc')
+				: t('settings.briefing.eveningDesc')
 		);
 		const defs = morning ? MORNING_SECTIONS : EVENING_SECTIONS;
 		for (const def of defs) {
@@ -2159,11 +2164,11 @@ export class MainPage extends BaseSettingsPage {
 			});
 		}
 		this.stackedTextArea(group, {
-			name: morning ? 'Consignes pour le briefing du matin' : 'Consignes pour la revue du soir',
-			desc: 'S’ajoutent aux instructions personnalisées de l’IA, pour ce briefing seulement.',
+			name: morning ? t('settings.briefing.morningInstructions') : t('settings.briefing.eveningInstructions'),
+			desc: t('settings.briefing.instructionsDesc'),
 			placeholder: morning
-				? 'Ex. : commence toujours par le sport. Le lundi, rappelle-moi de faire le point sur la semaine.'
-				: 'Ex. : demande-moi ce qui m’a donné de l’énergie aujourd’hui. Pas de tâches professionnelles le vendredi soir.',
+				? t('settings.briefing.morningPlaceholder')
+				: t('settings.briefing.eveningPlaceholder'),
 			rows: 3,
 			get: () => (morning ? prefs().morningInstructions : prefs().eveningInstructions),
 			set: (v) => {
@@ -2178,18 +2183,18 @@ export class MainPage extends BaseSettingsPage {
 		// 7. Règles de Priorité & Valorisation IA (Briefing)
 		// =========================================================================
 		const priorityGroup = new SettingGroup(this.containerEl).setHeading(
-			'Priorités du briefing',
+			t('settings.aiPriority.heading'),
 			'sparkles',
-			'Tags et propriétés frontmatter accordant une priorité maximale lors du briefing matinal'
+			t('settings.aiPriority.headingDesc')
 		);
 
 		priorityGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Tags prioritaires')
-				.setDesc('Tags accordant une priorité maximale aux notes et tâches correspondantes lors de l\'analyse du matin et de la sélection des priorités (séparés par des virgules ou retours à la ligne).')
+				.setName(t('settings.aiPriority.tags'))
+				.setDesc(t('settings.aiPriority.tagsDesc'))
 				.addTextArea((textarea) => {
 					textarea
-						.setPlaceholder('ex: #urgent, #prioritaire, #important, #focus, #p1')
+						.setPlaceholder(t('settings.aiPriority.tagsPlaceholder'))
 						.setValue(this.plugin.settings.priorityTags || '')
 						.onChange(async (value) => {
 							this.plugin.settings.priorityTags = value;
@@ -2201,11 +2206,11 @@ export class MainPage extends BaseSettingsPage {
 
 		priorityGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Propriétés frontmatter prioritaires')
-				.setDesc('Propriétés YAML valorisant la priorité des notes et de leurs tâches pour l\'IA (ex: priorite: haute, focus: true, statut: actif, priority: high).')
+				.setName(t('settings.aiPriority.props'))
+				.setDesc(t('settings.aiPriority.propsDesc'))
 				.addTextArea((textarea) => {
 					textarea
-						.setPlaceholder('ex: priorite: haute, focus: true, statut: actif, priority: high')
+						.setPlaceholder(t('settings.aiPriority.propsPlaceholder'))
 						.setValue(this.plugin.settings.priorityProperties || '')
 						.onChange(async (value) => {
 							this.plugin.settings.priorityProperties = value;
@@ -2221,22 +2226,22 @@ export class MainPage extends BaseSettingsPage {
 		// 8. Reconnaissance Vocale & Dictée (Voice-to-Text)
 		// =========================================================================
 		const sttGroup = new SettingGroup(this.containerEl).setHeading(
-			'Reconnaissance vocale',
+			t('settings.voice.heading'),
 			'mic',
-			'Transcription vocale locale Whisper WebAssembly ou reconnaissance système'
+			t('settings.voice.headingDesc')
 		);
 
 		sttGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Moteur de transcription')
-				.setDesc('Choisissez entre le modèle Whisper local (100% privé, sans serveur) et la reconnaissance vocale système (Web Speech API).')
+				.setName(t('settings.voice.engine'))
+				.setDesc(t('settings.voice.engineDesc'))
 				.addDropdown((dropdown) => {
 					dropdown
-						.addOption('whisper-local', '🧠 Modèle Whisper WebAssembly local (100% Privé & Hors-ligne)')
-						.addOption('web-speech', '⚡ Reconnaissance vocale système native (Web Speech API - 0 Mo)')
+						.addOption('whisper-local', t('settings.voice.engineWhisper'))
+						.addOption('web-speech', t('settings.voice.engineWeb'))
 						.setValue(this.plugin.settings.sttEngine || 'whisper-local')
-						.onChange(async (val: any) => {
-							this.plugin.settings.sttEngine = val;
+						.onChange(async (val) => {
+							this.plugin.settings.sttEngine = val as SecondBrainSettings['sttEngine'];
 							await this.plugin.saveSettings();
 							this.rerender();
 						});
@@ -2246,16 +2251,16 @@ export class MainPage extends BaseSettingsPage {
 		if ((this.plugin.settings.sttEngine || 'whisper-local') === 'whisper-local') {
 			sttGroup.addSetting((setting: Setting) => {
 				setting
-					.setName('Modèle Whisper')
-					.setDesc('Taille du modèle Whisper quantifié chargé dans le navigateur. "Whisper Base" est vivement recommandé pour le français.')
+					.setName(t('settings.voice.model'))
+					.setDesc(t('settings.voice.modelDesc'))
 					.addDropdown((dropdown) => {
 						dropdown
-							.addOption('whisper-base', '⚖️ Whisper Base (~73 Mo - Précision recommandée en français)')
-							.addOption('whisper-tiny', '⚡ Whisper Tiny (~39 Mo - Ultra-rapide & léger)')
-							.addOption('whisper-small', '🎯 Whisper Small (~240 Mo - Haute fidélité & précision)')
+							.addOption('whisper-base', t('settings.voice.base'))
+							.addOption('whisper-tiny', t('settings.voice.tiny'))
+							.addOption('whisper-small', t('settings.voice.small'))
 							.setValue(this.plugin.settings.sttModel || 'whisper-base')
-							.onChange(async (val: any) => {
-								this.plugin.settings.sttModel = val;
+							.onChange(async (val) => {
+								this.plugin.settings.sttModel = val as SecondBrainSettings['sttModel'];
 								await this.plugin.saveSettings();
 							});
 					});
@@ -2264,16 +2269,16 @@ export class MainPage extends BaseSettingsPage {
 
 		sttGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Langue par défaut de transcription')
-				.setDesc('Langue de reconnaissance pour la transcription vocale (Français par défaut).')
+				.setName(t('settings.voice.language'))
+				.setDesc(t('settings.voice.languageDesc'))
 				.addDropdown((dropdown) => {
 					dropdown
-						.addOption('fr', '🇫🇷 Français (Par défaut)')
-						.addOption('en', '🇬🇧 Anglais')
-						.addOption('auto', '🌐 Détection automatique multilingue')
+						.addOption('fr', t('settings.voice.french'))
+						.addOption('en', t('settings.voice.english'))
+						.addOption('auto', t('settings.voice.auto'))
 						.setValue(this.plugin.settings.sttLanguage || 'fr')
-						.onChange(async (val: any) => {
-							this.plugin.settings.sttLanguage = val;
+						.onChange(async (val) => {
+							this.plugin.settings.sttLanguage = val as SecondBrainSettings['sttLanguage'];
 							await this.plugin.saveSettings();
 						});
 				});
@@ -2281,8 +2286,8 @@ export class MainPage extends BaseSettingsPage {
 
 		sttGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Envoi automatique après la dictée')
-				.setDesc('Si activé, le message transcrit sera directement soumis à l\'IA dès l\'arrêt de l\'enregistrement vocal.')
+				.setName(t('settings.voice.autoSend'))
+				.setDesc(t('settings.voice.autoSendDesc'))
 				.addToggle((toggle) => {
 					toggle
 						.setValue(this.plugin.settings.sttAutoSend ?? false)
@@ -2299,18 +2304,18 @@ export class MainPage extends BaseSettingsPage {
 		// 9. Google Calendar & Synchronisation Agendas
 		// =========================================================================
 		const calGroup = new SettingGroup(this.containerEl).setHeading(
-			'Connexion',
+			t('settings.google.heading'),
 			'calendar',
-			'Connexion OAuth, synchronisation des calendriers et distinction des rôles'
+			t('settings.google.headingDesc')
 		);
 
 		calGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Client ID Google (Obligatoire)')
-				.setDesc('Votre Google Cloud OAuth Client ID (Type Application de bureau ou Application Web).')
+				.setName(t('settings.google.clientId'))
+				.setDesc(t('settings.google.clientIdDesc'))
 				.addText((text) => {
 					text
-						.setPlaceholder('ex: 123456789-xxx.apps.googleusercontent.com')
+						.setPlaceholder(t('settings.google.clientIdPlaceholder'))
 						.setValue(this.plugin.settings.googleClientId || '')
 						.onChange(async (val) => {
 							this.plugin.settings.googleClientId = val.trim();
@@ -2321,8 +2326,8 @@ export class MainPage extends BaseSettingsPage {
 
 		calGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Client Secret Google (Obligatoire)')
-				.setDesc('Votre Google Cloud OAuth Client Secret (GOCSPX-...).')
+				.setName(t('settings.google.clientSecret'))
+				.setDesc(t('settings.google.clientSecretDesc'))
 				.addText((text) => {
 					text
 						.setPlaceholder('GOCSPX-...')
@@ -2340,52 +2345,52 @@ export class MainPage extends BaseSettingsPage {
 		if (isLoggedIn) {
 			calGroup.addSetting((setting: Setting) => {
 				setting
-					.setName('Statut : 🟢 Connecté à Google Calendar')
-					.setDesc('Votre compte est authentifié. Personnalisez ci-dessous le rôle et le propriétaire de chaque calendrier pour guider précisément l\'IA.')
+					.setName(t('settings.google.status'))
+					.setDesc(t('settings.google.statusDesc'))
 					.addButton((btn) => {
 						btn
-							.setButtonText('🔄 Actualiser la liste')
-							.setTooltip('Interroger l\'API Google pour lister tous vos calendriers')
+							.setButtonText(t('settings.google.refresh'))
+							.setTooltip(t('settings.google.refreshDesc'))
 							.onClick(async () => {
 								btn.setDisabled(true);
-								btn.setButtonText('⏳ Chargement...');
+								btn.setButtonText(t('common.loading'));
 								try {
 									this.discoveredCalendars = await GoogleCalendarService.listCalendars(this.plugin.settings);
 									btn.setDisabled(false);
-									btn.setButtonText('🔄 Actualiser la liste');
-									new Notice(`📅 ${this.discoveredCalendars.length} calendrier(s) synchronisé(s).`);
+									btn.setButtonText(t('settings.google.refresh'));
+									new Notice(t('settings.google.synced', { count: this.discoveredCalendars.length }));
 									this.rerender();
 								} catch (err: unknown) {
 									btn.setDisabled(false);
-									btn.setButtonText('🔄 Actualiser la liste');
+									btn.setButtonText(t('settings.google.refresh'));
 									const msg = err instanceof Error ? err.message : String(err);
-									new Notice(`❌ Erreur récupération calendriers : ${msg}`);
+									new Notice(t('settings.google.listError', { message: msg }));
 								}
 							});
 					})
 					.addButton((btn) => {
 						btn
-							.setButtonText('🔄 Tester la connexion')
+							.setButtonText(t('settings.google.test'))
 							.onClick(async () => {
 								btn.setDisabled(true);
-								btn.setButtonText('⏳ Test...');
+								btn.setButtonText(t('settings.google.testing'));
 								try {
 									const events = await GoogleCalendarService.getEvents(this.plugin.settings);
 									btn.setDisabled(false);
-									btn.setButtonText('🔄 Tester la connexion');
-									new Notice(`✅ Connexion réussie ! ${events.length} événement(s) récupéré(s).`);
+									btn.setButtonText(t('settings.google.test'));
+									new Notice(t('settings.google.testOk', { count: events.length }));
 								} catch (err: unknown) {
 									btn.setDisabled(false);
-									btn.setButtonText('🔄 Tester la connexion');
+									btn.setButtonText(t('settings.google.test'));
 									const msg = err instanceof Error ? err.message : String(err);
-									new Notice(`❌ Erreur connexion : ${msg}`);
+									new Notice(t('settings.google.testError', { message: msg }));
 								}
 							});
 					})
 					.addButton((btn) => {
 						btn
-							.setButtonText('Déconnecter')
-							.setWarning()
+							.setButtonText(t('settings.google.disconnect'))
+							.setClass('mod-warning')
 							.onClick(async () => {
 								await GoogleCalendarService.logoutGoogle(this.plugin);
 								this.discoveredCalendars = null;
@@ -2412,9 +2417,9 @@ export class MainPage extends BaseSettingsPage {
 
 			if (this.discoveredCalendars && this.discoveredCalendars.length > 0) {
 				const calendarListGroup = new SettingGroup(this.containerEl).setHeading(
-					'Rôle et couleur de chaque agenda',
+					t('settings.google.roles'),
 					'calendar-check',
-					'Définissez si chaque calendrier est principal, secondaire ou consultatif'
+					t('settings.google.rolesDesc')
 				);
 
 				this.discoveredCalendars.forEach((c) => {
@@ -2432,15 +2437,15 @@ export class MainPage extends BaseSettingsPage {
 					const conf = this.plugin.settings.calendarsConfig![c.id];
 
 					calendarListGroup.addSetting((setting: Setting) => {
-						const primaryBadge = c.primary ? ' (Compte principal)' : '';
+						const primaryBadge = c.primary ? t('settings.google.primaryAccount') : '';
 						setting
 							.setName(`📅 ${c.summary}${primaryBadge}`)
 							.setDesc(`ID : ${c.id}${c.description ? ` — ${c.description.slice(0, 50)}` : ''}`)
 							.addDropdown((dropdown) => {
-								dropdown.addOption('primary', '🌟 Calendrier principal (Mon agenda de référence)');
-								dropdown.addOption('secondary', '🎯 Calendrier secondaire (Mes événements perso/flexibles)');
-								dropdown.addOption('other_person', '👥 Calendrier d\'une autre personne (Consultatif)');
-								dropdown.addOption('ignore', '🚫 Ne pas requêter (Ignoré)');
+								dropdown.addOption('primary', t('settings.google.rolePrimary'));
+								dropdown.addOption('secondary', t('settings.google.roleSecondary'));
+								dropdown.addOption('other_person', t('settings.google.roleOther'));
+								dropdown.addOption('ignore', t('settings.google.roleIgnored'));
 
 								dropdown.setValue(conf.role);
 
@@ -2467,13 +2472,13 @@ export class MainPage extends BaseSettingsPage {
 						if (conf.role === 'other_person') {
 							setting.addText((text) => {
 								text
-									.setPlaceholder('Qui ? (ex: Sophie (conjointe), Équipe Tech...)')
+									.setPlaceholder(t('settings.google.ownerPlaceholder'))
 									.setValue(conf.ownerName || '')
 									.onChange(async (name) => {
 										conf.ownerName = name.trim();
 										await this.plugin.saveSettings();
 									});
-								text.inputEl.style.width = '200px';
+								text.inputEl.addClass('sbm-input-lg');
 							});
 						}
 					});
@@ -2482,18 +2487,18 @@ export class MainPage extends BaseSettingsPage {
 		} else {
 			calGroup.addSetting((setting: Setting) => {
 				setting
-					.setName('Lancer l\'approbation Google Calendar')
-					.setDesc('Démarre le serveur local temporaire et ouvre la page d\'autorisation Google dans votre navigateur. Assurez-vous d\'avoir ajouté l\'URI de redirection "http://127.0.0.1:42813/callback" dans votre console Google Cloud.')
+					.setName(t('settings.google.connect'))
+					.setDesc(t('settings.google.connectDesc'))
 					.addButton((btn) => {
 						btn
-							.setButtonText('🔗 Se connecter à Google Calendar')
+							.setButtonText(t('settings.google.connectButton'))
 							.setCta()
 							.onClick(async () => {
 								btn.setDisabled(true);
-								btn.setButtonText('⏳ Attente d\'approbation...');
+								btn.setButtonText(t('settings.google.waiting'));
 								await GoogleCalendarService.startGoogleLogin(this.plugin, (success) => {
 									btn.setDisabled(false);
-									btn.setButtonText('🔗 Se connecter à Google Calendar');
+									btn.setButtonText(t('settings.google.connectButton'));
 									if (success) {
 										this.rerender();
 									}
@@ -2510,9 +2515,9 @@ export class MainPage extends BaseSettingsPage {
 	 */
 	private renderFeatureSettings(): void {
 		const group = new SettingGroup(this.containerEl).setHeading(
-			'Fonctionnalités actives',
+			t('settings.features.heading'),
 			'toggle-left',
-			'Ce qui est décoché disparaît du ruban, de la palette de commandes et des réglages. Rien n’est supprimé : réactiver remet tout en place.'
+			t('settings.features.headingDesc')
 		);
 
 		for (const feature of FEATURE_DEFINITIONS) {
@@ -2541,19 +2546,19 @@ export class MainPage extends BaseSettingsPage {
 		// 10. Gamification & Boutique de Récompenses
 		// =========================================================================
 		const gamificationGroup = new SettingGroup(this.containerEl).setHeading(
-			'Énergie',
+			t('settings.section.energy'),
 			'zap'
 		);
 
 		gamificationGroup.addSetting((setting: Setting) => {
 			setting
-				.setName('Niveau d\'énergie initial')
-				.setDesc('Votre niveau d\'énergie de base par défaut (de 1 à 10)')
+				.setName(t('settings.energy.base'))
+				.setDesc(t('settings.energy.baseDesc'))
 				.addSlider((slider) => {
 					slider
 						.setLimits(1, 10, 1)
 						.setValue(this.plugin.settings.energyLevel)
-						.setDynamicTooltip()
+						
 						.onChange(async (value) => {
 							this.plugin.settings.energyLevel = value;
 							await this.plugin.saveSettings();

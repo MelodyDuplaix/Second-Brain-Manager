@@ -1,3 +1,4 @@
+import { t, dateLocale } from '../i18n';
 import { ItemView, WorkspaceLeaf, Notice, MarkdownRenderer, setIcon } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import { TaskParser } from '../parsers/taskParser';
@@ -12,6 +13,8 @@ import SecondBrainPlugin from '../main';
 import { renderBriefingTuneBar } from './briefingTuneBar';
 import { normalizeBriefingMemory, setFocusOutcome } from '../models/briefingMemory';
 
+import { asyncHandler } from '../utils/asyncHandler';
+import { cleanAiMarkdown } from '../utils/text';
 export const VIEW_TYPE_EVENING_REVIEW = 'sbm-evening-review-view';
 
 export class EveningReviewView extends ItemView {
@@ -37,7 +40,7 @@ export class EveningReviewView extends ItemView {
 	}
 
 	getDisplayText(): string {
-		return 'Revue du soir';
+		return t('view.eveningReview');
 	}
 
 	getIcon(): string {
@@ -67,7 +70,7 @@ export class EveningReviewView extends ItemView {
 		container.addClass('sbm-briefing-view-container');
 		container.addClass('sbm-evening-view-container');
 
-		const todayFormatted = new Date().toLocaleDateString('fr-FR', {
+		const todayFormatted = new Date().toLocaleDateString(dateLocale(), {
 			weekday: 'long',
 			day: 'numeric',
 			month: 'long',
@@ -76,44 +79,44 @@ export class EveningReviewView extends ItemView {
 		const capDate = todayFormatted.charAt(0).toUpperCase() + todayFormatted.slice(1);
 
 		// 1. Header fixe en haut
-		const headerEl = container.createEl('div', { cls: 'sbm-briefing-view-header sbm-evening-view-header' });
+		const headerEl = container.createDiv({ cls: 'sbm-briefing-view-header sbm-evening-view-header' });
 		
-		const titleRow = headerEl.createEl('div', { cls: 'sbm-briefing-title-row' });
-		const titleLeft = titleRow.createEl('div', { cls: 'sbm-briefing-title-left' });
+		const titleRow = headerEl.createDiv({ cls: 'sbm-briefing-title-row' });
+		const titleLeft = titleRow.createDiv({ cls: 'sbm-briefing-title-left' });
 		
 		const titleIcon = titleLeft.createSpan({ cls: 'sbm-briefing-header-icon sbm-evening-header-icon' });
 		setIcon(titleIcon, 'moon');
 		
 		const titleTextGroup = titleLeft.createDiv({ cls: 'sbm-briefing-title-group' });
-		titleTextGroup.createEl('h2', { text: 'Revue du soir', cls: 'sbm-briefing-main-title' });
-		titleTextGroup.createEl('span', { text: `📅 ${capDate}`, cls: 'sbm-briefing-date-sub' });
+		titleTextGroup.createEl('h2', { text: t('view.eveningReview'), cls: 'sbm-briefing-main-title' });
+		titleTextGroup.createSpan({ text: `📅 ${capDate}`, cls: 'sbm-briefing-date-sub' });
 
 		// Actions & Badges de synthèse en haut à droite
-		const headerActions = titleRow.createEl('div', { cls: 'sbm-briefing-header-actions' });
+		const headerActions = titleRow.createDiv({ cls: 'sbm-briefing-header-actions' });
 
 		this.badgesContainerEl = headerActions.createDiv({ cls: 'sbm-evening-stats-badges' });
 		this.renderHeaderBadges();
 
 		this.regenBtnEl = headerActions.createEl('button', { cls: 'sbm-briefing-regen-btn' });
 		setIcon(this.regenBtnEl, 'rotate-cw');
-		this.regenBtnEl.createSpan({ text: 'Actualiser' });
-		this.regenBtnEl.title = 'Relancer la génération de la revue';
-		this.regenBtnEl.addEventListener('click', async () => {
+		this.regenBtnEl.createSpan({ text: t('brief.refresh') });
+		this.regenBtnEl.title = t('eve.refreshTooltip');
+		this.regenBtnEl.addEventListener('click', asyncHandler(async () => {
 			await this.triggerReviewGeneration();
-		});
+		}));
 
 		// 2. Corps central scrollable
-		const scrollBody = container.createEl('div', { cls: 'sbm-briefing-scroll-body' });
-		this.contentElWrapper = scrollBody.createEl('div', { cls: 'sbm-briefing-content-flow' });
+		const scrollBody = container.createDiv({ cls: 'sbm-briefing-scroll-body' });
+		this.contentElWrapper = scrollBody.createDiv({ cls: 'sbm-briefing-content-flow' });
 
 		if (!this.generatedReviewText) {
 			void this.renderPreflightCard();
 		}
 
 		// Délégation globale de clics : résout les wikilinks dans la revue
-		scrollBody.addEventListener('click', async (e: MouseEvent) => {
+		scrollBody.addEventListener('click', asyncHandler(async (e: MouseEvent) => {
 			const target = e.target as HTMLElement;
-			const linkEl = target.closest('a.internal-link, .sbm-clickable-link, a, code') as HTMLElement | null;
+			const linkEl = target.closest('a.internal-link, .sbm-clickable-link, a, code');
 
 			if (linkEl) {
 				let href = linkEl.getAttribute('data-href') || linkEl.getAttribute('href') || linkEl.textContent || '';
@@ -128,10 +131,10 @@ export class EveningReviewView extends ItemView {
 					await this.app.workspace.openLinkText(cleanPath, '', false);
 				}
 			}
-		});
+		}));
 
 		// 3. Footer fixe en bas pour la transition vers le Chat
-		this.responseAreaEl = container.createEl('div', { cls: 'sbm-briefing-footer-dock' });
+		this.responseAreaEl = container.createDiv({ cls: 'sbm-briefing-footer-dock' });
 		this.renderResponseArea();
 	}
 
@@ -146,7 +149,7 @@ export class EveningReviewView extends ItemView {
 		const heroTitleRow = heroSection.createDiv({ cls: 'sbm-preflight-hero-title-row' });
 		const heroIcon = heroTitleRow.createSpan({ cls: 'sbm-preflight-hero-icon sbm-evening-hero-icon' });
 		setIcon(heroIcon, 'moon');
-		heroTitleRow.createEl('span', { text: 'Revue du Soir', cls: 'sbm-preflight-hero-title' });
+		heroTitleRow.createSpan({ text: t('eve.titleCaps'), cls: 'sbm-preflight-hero-title' });
 
 		// Récupération des statistiques du jour pour l'aperçu
 		let data = this.eveningVaultData;
@@ -165,7 +168,7 @@ export class EveningReviewView extends ItemView {
 		const statsHeader = statsSection.createDiv({ cls: 'sbm-preflight-section-header' });
 		const statsIcon = statsHeader.createSpan({ cls: 'sbm-preflight-icon' });
 		setIcon(statsIcon, 'bar-chart-2');
-		statsHeader.createEl('span', { text: 'Activité du jour', cls: 'sbm-preflight-section-title' });
+		statsHeader.createSpan({ text: t('eve.activity'), cls: 'sbm-preflight-section-title' });
 
 		const statsGrid = statsSection.createDiv({ cls: 'sbm-evening-preflight-grid' });
 
@@ -177,34 +180,34 @@ export class EveningReviewView extends ItemView {
 		const c1 = statsGrid.createDiv({ cls: 'sbm-evening-preflight-stat-card is-success' });
 		c1.createSpan({ cls: 'sbm-stat-icon', text: '✅' });
 		c1.createSpan({ cls: 'sbm-stat-value', text: `${completedCount}` });
-		c1.createSpan({ cls: 'sbm-stat-label', text: `faite${completedCount > 1 ? 's' : ''}` });
+		c1.createSpan({ cls: 'sbm-stat-label', text: t('eve.doneLabel', { count: completedCount }) });
 
 		if (this.plugin.isFeatureEnabled('gamification')) {
 			const c2 = statsGrid.createDiv({ cls: 'sbm-evening-preflight-stat-card is-coins' });
 			c2.createSpan({ cls: 'sbm-stat-icon', text: '🪙' });
 			c2.createSpan({ cls: 'sbm-stat-value', text: `+${coinsCount}` });
-			c2.createSpan({ cls: 'sbm-stat-label', text: `pièce${coinsCount > 1 ? 's' : ''}` });
+			c2.createSpan({ cls: 'sbm-stat-label', text: t('eve.coinsLabel', { count: coinsCount }) });
 		}
 
 		const c3 = statsGrid.createDiv({ cls: 'sbm-evening-preflight-stat-card is-pending' });
 		c3.createSpan({ cls: 'sbm-stat-icon', text: '⏳' });
 		c3.createSpan({ cls: 'sbm-stat-value', text: `${unfinishedCount}` });
-		c3.createSpan({ cls: 'sbm-stat-label', text: `restante${unfinishedCount > 1 ? 's' : ''}` });
+		c3.createSpan({ cls: 'sbm-stat-label', text: t('eve.leftLabel', { count: unfinishedCount }) });
 
 		const c4 = statsGrid.createDiv({ cls: 'sbm-evening-preflight-stat-card is-warning' });
 		c4.createSpan({ cls: 'sbm-stat-icon', text: '⚠️' });
 		c4.createSpan({ cls: 'sbm-stat-value', text: `${overdueCount}` });
-		c4.createSpan({ cls: 'sbm-stat-label', text: `en retard` });
+		c4.createSpan({ cls: 'sbm-stat-label', text: t('eve.overdueLabel') });
 
 		// 3. Bouton Principal de Lancement
 		const ctaSection = preflightCard.createDiv({ cls: 'sbm-preflight-cta-section' });
 		const startBtn = ctaSection.createEl('button', {
 			cls: 'sbm-preflight-start-btn sbm-evening-start-btn',
-			text: '🌙 Lancer la Revue du Soir'
+			text: t('eve.start')
 		});
-		startBtn.addEventListener('click', async () => {
+		startBtn.addEventListener('click', asyncHandler(async () => {
 			await this.triggerReviewGeneration();
-		});
+		}));
 	}
 
 	private renderHeaderBadges(): void {
@@ -217,7 +220,7 @@ export class EveningReviewView extends ItemView {
 			const remainingCount = this.eveningVaultData.unfinishedTodayTasks.length;
 
 			const compBadge = this.badgesContainerEl.createSpan({ cls: 'sbm-evening-badge completed' });
-			compBadge.setText(`✅ ${completedCount} faite${completedCount > 1 ? 's' : ''}`);
+			compBadge.setText(t('eve.doneCount', { count: completedCount }));
 
 			if (this.plugin.isFeatureEnabled('gamification')) {
 				const coinsBadge = this.badgesContainerEl.createSpan({ cls: 'sbm-evening-badge coins' });
@@ -226,7 +229,7 @@ export class EveningReviewView extends ItemView {
 
 			if (remainingCount > 0) {
 				const remBadge = this.badgesContainerEl.createSpan({ cls: 'sbm-evening-badge remaining' });
-				remBadge.setText(`⏳ ${remainingCount} restante${remainingCount > 1 ? 's' : ''}`);
+				remBadge.setText(t('eve.leftCount', { count: remainingCount }));
 			}
 		}
 	}
@@ -246,22 +249,22 @@ export class EveningReviewView extends ItemView {
 		this.contentElWrapper.empty();
 
 		// Indicateur de chargement / réflexion
-		const thinkingBox = this.contentElWrapper.createEl('div', { cls: 'sbm-thinking-box sbm-briefing-loading' });
-		const spinnerIcon = thinkingBox.createEl('div', { cls: 'sbm-thinking-spinner' });
+		const thinkingBox = this.contentElWrapper.createDiv({ cls: 'sbm-thinking-box sbm-briefing-loading' });
+		const spinnerIcon = thinkingBox.createDiv({ cls: 'sbm-thinking-spinner' });
 		spinnerIcon.createSpan({ cls: 'sbm-dot' });
 		spinnerIcon.createSpan({ cls: 'sbm-dot' });
 		spinnerIcon.createSpan({ cls: 'sbm-dot' });
 
-		thinkingBox.createEl('span', {
+		thinkingBox.createSpan({
 			cls: 'sbm-thinking-label',
-			text: '🌙 Synthèse des accomplissements et préparation du bilan de soirée...'
+			text: t('eve.generating')
 		});
 
 		// Priorité du matin : faite ou pas ? (une question, deux réponses)
 		const focusHost = this.contentElWrapper.createDiv();
 		if (this.eveningVaultData) this.renderMorningFocus(focusHost, this.eveningVaultData);
 
-		const textDisplayEl = this.contentElWrapper.createEl('div', { cls: 'sbm-briefing-text-display sbm-msg-streaming' });
+		const textDisplayEl = this.contentElWrapper.createDiv({ cls: 'sbm-briefing-text-display sbm-msg-streaming' });
 
 		this.currentAbortController = new AbortController();
 
@@ -292,42 +295,42 @@ export class EveningReviewView extends ItemView {
 
 			const saveDailyBtn = reviewActionBar.createEl('button', {
 				cls: 'sbm-doc-action-btn',
-				text: '📝 Enregistrer dans ma Daily Note'
+				text: t('brief.saveDaily')
 			});
-			saveDailyBtn.title = 'Inscrire le bilan de la soirée dans la note quotidienne du jour';
-			saveDailyBtn.addEventListener('click', async () => {
+			saveDailyBtn.title = t('eve.saveTooltip');
+			saveDailyBtn.addEventListener('click', asyncHandler(async () => {
 				const path = await EveningReviewService.saveReviewToDailyNote(
 					this.app,
 					this.plugin,
 					this.generatedReviewText,
 					result.data.dateStr
 				);
-				new Notice(`Revue du soir enregistrée dans [[${path}]] !`);
-				saveDailyBtn.setText('📄 Ouvrir la Daily Note');
+				new Notice(t('eve.saved', { path }));
+				saveDailyBtn.setText(t('brief.openDaily'));
 				saveDailyBtn.addClass('is-saved');
 				saveDailyBtn.onclick = async () => {
 					await this.app.workspace.openLinkText(path, '', false);
 				};
-			});
+			}));
 
 			if (result.data.unfinishedTodayTasks.length > 0) {
 				const deferAllBtn = reviewActionBar.createEl('button', {
 					cls: 'sbm-doc-action-btn',
-					text: '⏩ Reporter les tâches restantes à demain'
+					text: t('eve.postponeAll')
 				});
-				deferAllBtn.title = 'Appliquer la date de demain aux tâches non terminées d\'aujourd\'hui';
-				deferAllBtn.addEventListener('click', async () => {
+				deferAllBtn.title = t('eve.postponeTooltip');
+				deferAllBtn.addEventListener('click', asyncHandler(async () => {
 					const count = await EveningReviewService.deferUnfinishedTasksToTomorrow(
 						this.app,
 						this.plugin,
 						result.data.unfinishedTodayTasks
 					);
-					new Notice(`${count} tâche(s) reportée(s) à demain !`);
-				});
+					new Notice(t('eve.postponed', { count }));
+				}));
 			}
 
 			// 2. Rendu du corps Markdown
-			const cleanedText = result.text.replace(/`(\[\[[^`\]]+\]\])`/g, '$1');
+			const cleanedText = cleanAiMarkdown(result.text);
 			const textBodyContainer = textDisplayEl.createDiv({ cls: 'sbm-briefing-rendered-body' });
 			await MarkdownRenderer.render(this.app, cleanedText, textBodyContainer, '', this);
 
@@ -345,7 +348,7 @@ export class EveningReviewView extends ItemView {
 			const isAborted = err instanceof DOMException && err.name === 'AbortError';
 
 			if (isAborted) {
-				this.contentElWrapper.createEl('p', { cls: 'sbm-empty-text', text: 'Génération interrompue.' });
+				this.contentElWrapper.createEl('p', { cls: 'sbm-empty-text', text: t('chat.stopped') });
 				return;
 			}
 
@@ -355,29 +358,29 @@ export class EveningReviewView extends ItemView {
 			const titleLeft = errorHeader.createDiv({ cls: 'sbm-error-title-left' });
 			const warnIcon = titleLeft.createSpan({ cls: 'sbm-error-warn-icon' });
 			setIcon(warnIcon, 'alert-triangle');
-			titleLeft.createEl('span', { text: `Erreur IA (${this.plugin.settings.llmProvider.toUpperCase()})` });
+			titleLeft.createSpan({ text: t('eve.aiError', { provider: this.plugin.settings.llmProvider.toUpperCase() }) });
 
 			const errorBody = errorCard.createDiv({ cls: 'sbm-error-message-box' });
 			errorBody.setText(errorMsg);
 
 			const actionsBar = errorCard.createDiv({ cls: 'sbm-error-actions-bar' });
 
-			const retryBtn = actionsBar.createEl('button', { cls: 'sbm-error-action-btn mod-cta', text: '🔄 Réessayer' });
-			retryBtn.addEventListener('click', async () => {
+			const retryBtn = actionsBar.createEl('button', { cls: 'sbm-error-action-btn mod-cta', text: t('chat.retryButton') });
+			retryBtn.addEventListener('click', asyncHandler(async () => {
 				await this.triggerReviewGeneration();
-			});
+			}));
 
-			const secretsBtn = actionsBar.createEl('button', { cls: 'sbm-error-action-btn', text: '🔑 Gérer les clés d\'API' });
+			const secretsBtn = actionsBar.createEl('button', { cls: 'sbm-error-action-btn', text: t('eve.manageKeys') });
 			secretsBtn.addEventListener('click', () => {
 				new SecretsManagementModal(
 					this.app,
 					this.plugin,
-					() => this.triggerReviewGeneration(),
+					asyncHandler(() => this.triggerReviewGeneration()),
 					this.plugin.settings.llmProvider
 				).open();
 			});
 
-			new Notice(`Erreur lors de la génération de la revue : ${errorMsg.slice(0, 80)}`);
+			new Notice(t('eve.genFailed', { message: errorMsg.slice(0, 80) }));
 		} finally {
 			this.isGenerating = false;
 			this.currentAbortController = null;
@@ -397,10 +400,10 @@ export class EveningReviewView extends ItemView {
 		const text = card.createSpan({ cls: 'sbm-plan-continuity-text' });
 		if (focus.done) {
 			card.addClass('is-done');
-			text.setText(`✓ Ce matin, ta priorité était « ${focus.title} » : faite.`);
+			text.setText(t('eve.focusDone', { title: focus.title }));
 			return;
 		}
-		text.setText(`Ce matin, ta priorité était « ${focus.title} ». Faite ?`);
+		text.setText(t('eve.focusAsk', { title: focus.title }));
 		const actions = card.createDiv({ cls: 'sbm-plan-continuity-actions' });
 		const answer = async (outcome: 'done' | 'notDone') => {
 			if (outcome === 'done' && focus.task) {
@@ -415,13 +418,13 @@ export class EveningReviewView extends ItemView {
 			actions.remove();
 			card.toggleClass('is-done', outcome === 'done');
 			text.setText(outcome === 'done'
-				? `✓ « ${focus.title} » cochée.`
-				: `Noté : « ${focus.title} » reviendra en tête demain matin si elle presse toujours.`);
+				? t('eve.focusChecked', { title: focus.title })
+				: t('eve.focusLater', { title: focus.title }));
 		};
-		const doneBtn = actions.createEl('button', { cls: 'sbm-decision-btn mod-cta', text: '✓ C’est fait' });
+		const doneBtn = actions.createEl('button', { cls: 'sbm-decision-btn mod-cta', text: t('eve.itsDone') });
 		doneBtn.addEventListener('click', () => void answer('done'));
 		if (focus.outcome !== 'notDone') {
-			const notYetBtn = actions.createEl('button', { cls: 'sbm-decision-btn', text: 'Pas encore' });
+			const notYetBtn = actions.createEl('button', { cls: 'sbm-decision-btn', text: t('gam.notYet') });
 			notYetBtn.addEventListener('click', () => void answer('notDone'));
 		}
 	}
@@ -439,28 +442,30 @@ export class EveningReviewView extends ItemView {
 		const chipsRow = inputCard.createDiv({ cls: 'sbm-card-top-context sbm-briefing-chips-row' });
 
 		const suggestions = [
-			{ label: '🌙 Clôturer ma journée', prompt: 'Merci pour ce bilan ! Aide-moi à clôturer sereinement ma journée et à déconnecter l\'esprit tranquille.' },
-			{ label: '⏩ Reporter tout à demain', prompt: 'Peux-tu reporter à demain toutes les tâches ouvertes restantes sans culpabilité ?' },
-			{ label: '🧹 Classer mes notes Inbox', prompt: 'Aide-moi à trier et classer les notes prises en vrac dans ma boîte de réception aujourd\'hui.' },
-			{ label: '📝 Noter dans mon journal', prompt: 'Enregistre le résumé de mes accomplissements dans le journal de ma note quotidienne.' },
-			{ label: '💭 Débriefer de ma journée', prompt: 'J\'aimerais débriefer rapidement de ce qui a bien marché et de ce qui a été bloquant aujourd\'hui.' }
+			{ label: t('eve.chip.close'), prompt: t('eve.chip.closePrompt') },
+			{ label: t('eve.chip.postpone'), prompt: t('eve.chip.postponePrompt') },
+			{ label: t('eve.chip.inbox'), prompt: t('eve.chip.inboxPrompt') },
+			{ label: t('eve.chip.journal'), prompt: t('eve.chip.journalPrompt') },
+			{ label: t('eve.chip.debrief'), prompt: t('eve.chip.debriefPrompt') }
 		];
 
 		suggestions.forEach(s => {
 			const chipBtn = chipsRow.createEl('button', { cls: 'sbm-briefing-chip-btn', text: s.label });
-			chipBtn.addEventListener('click', async () => {
+			chipBtn.addEventListener('click', asyncHandler(async () => {
 				await this.continueInChat(s.prompt);
-			});
+			}));
 		});
 
 		// 2. Zone de texte qui s'agrandit avec le contenu
 		const textarea = inputCard.createEl('textarea', {
 			cls: 'sbm-chat-textarea',
-			placeholder: 'Répondre au bilan du soir, poser une question ou débriefer de votre journée…'
+			placeholder: t('eve.reply')
 		});
 		const adjustHeight = () => {
-			textarea.style.height = 'auto';
-			textarea.style.height = `${Math.min(Math.max(textarea.scrollHeight, 44), 220)}px`;
+			textarea.addClass('sbm-autosize-measuring');
+			const natural = textarea.scrollHeight;
+			textarea.removeClass('sbm-autosize-measuring');
+			textarea.setCssStyles({ height: `${Math.min(Math.max(natural, 44), 220)}px` });
 		};
 		textarea.addEventListener('input', adjustHeight);
 
@@ -471,7 +476,7 @@ export class EveningReviewView extends ItemView {
 			cls: 'sbm-input-model-btn',
 			text: `⚡ ${this.plugin.settings.llmModel || this.plugin.settings.llmProvider} ▾`
 		});
-		modelBtn.title = 'Changer de modèle ou de fournisseur IA';
+		modelBtn.title = t('brief.modelTooltip');
 		modelBtn.addEventListener('click', () => {
 			new ModelPickerModal(this.app, this.plugin, (selected) => {
 				modelBtn.setText(`⚡ ${selected.name} ▾`);
@@ -482,7 +487,7 @@ export class EveningReviewView extends ItemView {
 			cls: 'sbm-chat-send-btn mod-cta'
 		});
 		setIcon(submitBtn, 'arrow-up');
-		submitBtn.title = 'Poursuivre la discussion dans le Chat (Entrée)';
+		submitBtn.title = t('brief.continueChat');
 
 		const handleSubmit = async () => {
 			const userText = textarea.value.trim();
@@ -490,12 +495,12 @@ export class EveningReviewView extends ItemView {
 			await this.continueInChat(userText);
 		};
 
-		submitBtn.addEventListener('click', handleSubmit);
+		submitBtn.addEventListener('click', asyncHandler(handleSubmit));
 
 		textarea.addEventListener('keydown', (e: KeyboardEvent) => {
 			if (e.key === 'Enter' && !e.shiftKey) {
 				e.preventDefault();
-				handleSubmit();
+				void handleSubmit();
 			}
 		});
 	}
@@ -512,7 +517,7 @@ export class EveningReviewView extends ItemView {
 		} else {
 			conversation.push({
 				role: 'assistant',
-				content: 'Bonsoir ! Je suis à votre écoute pour faire le bilan de votre journée.',
+				content: t('eve.welcome'),
 				timestamp: new Date().toISOString()
 			});
 		}
@@ -524,7 +529,7 @@ export class EveningReviewView extends ItemView {
 		});
 
 		await this.plugin.openChatWithConversation(conversation, true);
-		new Notice('Transition vers l\'Assistant IA...');
+		new Notice(t('brief.toChat'));
 	}
 
 	private isTaskMatch(text: string, vaultTitle: string): boolean {
@@ -599,7 +604,7 @@ export class EveningReviewView extends ItemView {
 			});
 
 			if (taskLines.length > 0) {
-				const tasksContainer = document.createElement('div');
+				const tasksContainer = createDiv();
 				tasksContainer.className = 'sbm-chat-tasks-container';
 				// Ordre et masquage selon les règles de priorité des réglages
 				prioritizeTasks(taskLines, this.plugin.settings.priorityRules).forEach(t => {
@@ -635,7 +640,7 @@ export class EveningReviewView extends ItemView {
 			});
 
 			if (rowTasks.length > 0) {
-				const tasksContainer = document.createElement('div');
+				const tasksContainer = createDiv();
 				tasksContainer.className = 'sbm-chat-tasks-container';
 				prioritizeTasks(rowTasks, this.plugin.settings.priorityRules).forEach(t => {
 					TaskCardWidget.render(tasksContainer, t, this.plugin, () => {});
@@ -661,7 +666,7 @@ export class EveningReviewView extends ItemView {
 					text.includes('📅') ||
 					text.includes('⚡') ||
 					text.includes('#tm/') ||
-					text.includes('#energie/');
+					text.includes(`#${this.plugin.settings.energyTagPrefix || 'energie'}/`);
 				if (!isTaskLike) return;
 			}
 
@@ -675,13 +680,12 @@ export class EveningReviewView extends ItemView {
 				const taskId = `${matched.filePath}:${matched.lineNumber}`;
 				usedTaskIds.add(taskId);
 
-				const wrapper = document.createElement('div');
+				const wrapper = createDiv();
 				wrapper.className = 'sbm-inline-task-wrapper';
 				TaskCardWidget.render(wrapper, matched, this.plugin, () => {});
 				
 				if (el.parentElement && (el.parentElement.tagName.toLowerCase() === 'ul' || el.parentElement.tagName.toLowerCase() === 'ol')) {
-					el.parentElement.style.listStyle = 'none';
-					el.parentElement.style.paddingLeft = '0';
+					el.parentElement.addClass('sbm-bare-list');
 				}
 				el.replaceWith(wrapper);
 			} else if (
@@ -693,13 +697,12 @@ export class EveningReviewView extends ItemView {
 				const cleanLine = TaskMutator.cleanTaskPrefix(text);
 				const parsed = TaskParser.parseLine(`- [ ] ${cleanLine}`, 'Coffre', 1, this.plugin.settings);
 				if (parsed) {
-					const wrapper = document.createElement('div');
+					const wrapper = createDiv();
 					wrapper.className = 'sbm-inline-task-wrapper';
 					TaskCardWidget.render(wrapper, parsed, this.plugin, () => {});
 					
 					if (el.parentElement && (el.parentElement.tagName.toLowerCase() === 'ul' || el.parentElement.tagName.toLowerCase() === 'ol')) {
-						el.parentElement.style.listStyle = 'none';
-						el.parentElement.style.paddingLeft = '0';
+						el.parentElement.addClass('sbm-bare-list');
 					}
 					el.replaceWith(wrapper);
 				}

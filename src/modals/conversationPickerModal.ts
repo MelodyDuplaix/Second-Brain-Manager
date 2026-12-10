@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { App, FuzzyMatch, FuzzySuggestModal, Platform, TFile, normalizePath, setIcon } from 'obsidian';
 import { CONVERSATION_TYPE } from '../services/chatTranscript';
 
@@ -17,8 +18,8 @@ function relativeDate(mtime: number): string {
 	const today = new Date();
 	const days = Math.floor((new Date(today.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 86400000);
 	const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-	if (days === 0) return `aujourd'hui ${time}`;
-	if (days === 1) return `hier ${time}`;
+	if (days === 0) return t('conv.today', { time });
+	if (days === 1) return t('conv.yesterday', { time });
 	return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
 }
 
@@ -26,12 +27,12 @@ function relativeDate(mtime: number): string {
 export class ConversationPickerModal extends FuzzySuggestModal<TFile> {
 	constructor(app: App, private folder: string, private onChoose: (file: TFile) => void) {
 		super(app);
-		this.setPlaceholder('Charger une conversation sauvegardée…');
-		this.emptyStateText = 'Aucune conversation sauvegardée pour l\'instant.';
+		this.setPlaceholder(t('conv.placeholder'));
+		this.emptyStateText = t('conv.empty');
 		if (!Platform.isMobile) {
 			this.setInstructions([
-				{ command: '↵', purpose: 'charger' },
-				{ command: 'échap', purpose: 'fermer' }
+				{ command: '↵', purpose: t('picker.load') },
+				{ command: t('picker.esc'), purpose: t('picker.close') }
 			]);
 		}
 	}
@@ -58,7 +59,7 @@ export class ConversationPickerModal extends FuzzySuggestModal<TFile> {
 		const meta = text.createDiv({ cls: 'sbm-launcher-meta' });
 		const count = this.app.metadataCache.getFileCache(file)?.frontmatter?.messages as unknown;
 		meta.createSpan({ text: relativeDate(file.stat.mtime) });
-		if (typeof count === 'number') meta.createSpan({ text: `${count} message${count > 1 ? 's' : ''}` });
+		if (typeof count === 'number') meta.createSpan({ text: t('conv.messages', { count }) });
 	}
 
 	onChooseItem(file: TFile): void {

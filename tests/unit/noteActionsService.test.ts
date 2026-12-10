@@ -46,12 +46,12 @@ describe('NoteActionsService', () => {
 	});
 
 	it('complete retire le bloc de code englobant', async () => {
-		vi.spyOn(LLMService, 'generateResponse').mockResolvedValue({ content: '```markdown\nLigne 1\nLigne 2\n```' } as never);
+		vi.spyOn(LLMService, 'generateResponse').mockResolvedValue({ content: '```markdown\nLigne 1\nLigne 2\n```' });
 		expect(await NoteActionsService.complete([{ role: 'user', content: 'x' }], mockPlugin as never)).toBe('Ligne 1\nLigne 2');
 	});
 
 	it('l\'ajustement rappelle la consigne d\'origine et le résultat courant', async () => {
-		const spy = vi.spyOn(LLMService, 'generateResponse').mockResolvedValue({ content: 'Texte raccourci.' } as never);
+		const spy = vi.spyOn(LLMService, 'generateResponse').mockResolvedValue({ content: 'Texte raccourci.' });
 		const refined = await NoteActionsService.refineResult(
 			{ sourceText: 'Texte source long', currentResult: 'Texte généré', followUp: 'Plus concis', instruction: 'Corrige sans reformuler.', actionName: 'Corriger' },
 			mockPlugin as never

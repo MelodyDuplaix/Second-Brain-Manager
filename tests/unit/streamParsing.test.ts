@@ -70,7 +70,7 @@ describe('Gemini request', () => {
 	it('reports a cut answer and keeps the key out of the URL', async () => {
 		const chunk = { candidates: [{ content: { parts: [{ text: 'début' }] }, finishReason: 'MAX_TOKENS' }] };
 		const fetchMock = vi.fn().mockResolvedValue(new Response(`data: ${JSON.stringify(chunk)}`, { status: 200 }));
-		window.fetch = fetchMock as unknown as typeof window.fetch;
+		window.fetch = fetchMock;
 		const onStop = vi.fn();
 		const config: LLMConfig = { provider: 'gemini', endpoint: '', model: 'gemini-2.5-flash', apiKey: 'secret', onStop };
 

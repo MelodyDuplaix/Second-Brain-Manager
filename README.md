@@ -1,137 +1,176 @@
-# Second Brain Manager — Plugin Obsidian
+# Second Brain Manager
 
-> **Un orchestrateur agentique, gamifié et intelligent pour votre coffre Obsidian.**
-> Compatible nativement avec Obsidian Tasks, la matrice d'Eisenhower et les modèles de langage (LLM).
+Plan your day from the notes you already have. Second Brain Manager reads the tasks in your vault, writes you a short morning briefing, shows everything on a calendar, and gives you an AI assistant that can work directly on your notes. If you like a little motivation, finished tasks can also earn coins and trophies.
 
----
+> **A note on how this was made:** I built this plugin for my own vault, and a good part of the code was written with the help of AI tools. I review, test and use every feature daily, but please keep that in mind and report anything that looks off.
 
-## 🌟 Fonctionnalités Principales
+**New here?** The [user guide](GUIDE.md) walks through every feature, including the shortcuts that are easy to miss (right-click the filter button to switch presets, Alt+click a tag to exclude it, `/ActionName` in the chat…).
 
-- **Tâches 100% Markdown & Standard Obsidian Tasks** :
-  - Parsing complet des échéances (`📅`), dates de début (`🛫`), planifiées (`⏳`), récurrences (`🔁`).
-  - Tags normalisés : `#energie/1-10`, `#difficulte/...`, `#pieces/N`, `#domaine/...`, `#contexte/...`.
-  - Tags Unicode : accents et caractères non latins reconnus partout (`#ménage`, `#santé`, `#日本`).
-  - Mode de priorité configurable : Emojis Tasks (`🔺 ⏫ 🔼 🔽 ⏬`) ou tags hiérarchiques (`#priorite/haute`).
-  - **Statuts personnalisés du plugin Tasks** : les statuts (`[/]`, `[-]`, `[>]`…), leurs types (à faire, en cours, terminée, annulée, en attente) et le filtre global sont lus directement dans les réglages de Tasks.
-  - Bouton de suppression d'une tâche sur les cartes, le tableau de bord et les aperçus d'actions IA.
+![Morning briefing being generated](docs/images/brief.gif)
 
-- **Matrice d'Eisenhower optionnelle** :
-  - Compatibilité via `MatrixAdapter` (TaskMatrix `#tm/q1..4`, Focus First, Custom tags).
-  - Interrupteur « Activer les quadrants » : désactivée, la matrice disparaît partout (cartes, tableau de bord, prompts et outils de l'IA, barème de pièces, trophées).
-  - Les sous-tâches gardent leur indentation lors d'un changement de quadrant.
+## What it does
 
-- **Exclusion de tâches** :
-  - Tâches ignorées dans toutes les vues et requêtes (tableau de bord, calendrier, briefing, revue du soir, reprise, recherches de l'IA). Cocher une tâche exclue ne rapporte pas de pièces.
-  - Règles par tags (sous-tags et tags de note inclus), mots ou expressions régulières, dossiers / fichiers (avec jokers `*`) et statuts.
-  - Bouton « Tester les règles » pour voir immédiatement les tâches exclues.
+### Morning briefing
 
-- **Calendrier unifié tâches + Google Agenda (`TaskCalendarView`)** :
-  - Vues Jour et Semaine avec grille horaire (déplacer / redimensionner à la souris, cliquer-glisser sur un créneau vide pour créer, zoom avec Ctrl + molette ou `+` / `-`), Mois et Agenda continu, dans la barre latérale ou la zone principale (en barre latérale étroite : liste ou grille du jour).
-  - Tâches et événements Google réunis, plusieurs agendas avec couleurs, dédoublonnage des événements présents dans plusieurs agendas.
-  - **Couleurs au choix** : tâches par quadrant (ou par priorité quand les quadrants sont désactivés), tâches sans catégorie, entrées de note quotidienne, jour courant, agenda principal, agendas des autres ; couleur propre à chaque agenda Google ou reprise des couleurs de Google Agenda.
-  - **Filtres** (bouton Filtres ou touche `F`) : types affichés (tâches, terminées, entrées, événements), agendas par rôle en un clic (ex. masquer tous les agendas secondaires) ou un par un (« Seulement »), quadrants ou priorités, personne qui a donné la tâche (option). Filtres actifs résumés sur une ligne sous la barre d'outils.
-  - **Préréglages de filtres** : Tout, Mon agenda, Tâches, Rendez-vous, À faire et les vôtres ; tous renommables, modifiables, réordonnables et rétablissables, avec un préréglage appliqué à l'ouverture du calendrier au choix.
-  - L'agenda reste sur le même jour quand le calendrier se met à jour (tâche cochée, synchronisation).
-  - **Entrées des notes quotidiennes** : les lignes horodatées (`- 11:30 - 12:00 Dentiste`, `- 13:16 [[Projet]]`, cases à cocher comprises) s'affichent à leur heure. Section lue, formes de ligne (`{start}`, `{end}`, `{text}`), format d'heure, modèle d'écriture et position d'insertion sont réglables, avec un champ d'essai. Ajout, modification, déplacement et suppression depuis le calendrier.
-  - **Autocomplétion dans la saisie** (entrée de note quotidienne, tâche rapide) : `[[` propose les notes et leurs alias, `#` les tags du coffre ; `Ctrl+Entrée` enregistre l'entrée.
-  - Glisser-déposer pour replanifier, menus contextuels, ajout rapide d'une tâche, d'une entrée de note quotidienne ou d'un événement.
-  - **Sur mobile** : appui simple sur un élément pour son menu, appui long (doigt immobile) pour le déplacer ; refermer la barre latérale d'un balayage ne déplace rien. Appui long sur un créneau vide puis glisser pour choisir une plage horaire.
-  - **Tâches avec ou sans heure** : glisser une tâche du bandeau « Journée » vers la grille lui donne une heure (elle rejoint la note quotidienne), et l'inverse la rend à la journée. Le clic droit sur une tâche horodatée réunit les actions d'entrée et de tâche.
-  - **Fenêtre « Nouvelle tâche »** : texte avec autocomplétion, jour (raccourcis de demain à dans 1 mois), échéance ou date prévue, priorité ; la tâche reçoit sa date de création ➕ et va dans la section des nouvelles tâches.
-  - Bacs « En retard » et « Sans date » fixés en haut de la barre latérale.
-  - Vue Mois : tout reste visible (les semaines chargées s'agrandissent), sans bouton pour déplier une journée.
+Pick your energy level for the day, optionally a project to focus on, and the plugin builds a realistic plan: one main task, a few that fit your energy, the overdue items worth a decision, and what is coming up next. It looks at how much you actually finish on a typical day instead of handing you a list of twenty things.
 
-- **Gamification & Portefeuille de Pièces d'Or** :
-  - Écouteur automatique de complétion de tâches (`app.vault.on('modify')`), y compris pour les cases cochées dans les requêtes du plugin Tasks.
-  - Portefeuille persistant avec détection d'unicité et barème automatique ou explicite.
-  - Les anciennes tâches déjà cochées (date ✅ passée) ne sont jamais recomptées, même quand des lignes sont ajoutées dans la note.
-  - **45 trophées** regroupés par famille (régularité, volume, moments de la journée, effort, variété, matrice, boutique…), calculés rétroactivement.
-  - **Boutique de récompenses** : échangez vos pièces contre les récompenses de votre catalogue (achat confirmé en deux clics, annulation possible).
-  - Historique unique des tâches validées et des récompenses échangées, avec recherche et annulation / remboursement en cas de missclick.
-  - Statistiques avancées avec graphiques vectoriels SVG natifs zéro-dépendance (Courbe 14 jours, Camembert Donut, Barres journalières).
+Every task in the plan is a live card: you can complete, pause, postpone or open it without leaving the briefing. You can also answer the briefing ("lighten my day", "move everything overdue to tomorrow") and it adjusts. There is a matching evening review, and a recovery mode for when things have piled up (after a week away, or on demand).
 
-- **Tableau de Bord Interactif (`DashboardView`)** :
-  - Jauge d'énergie (1 à 10) et bascule de mode Économie vs Pleine Énergie.
-  - 4 sections de triage : Aujourd'hui & Urgences, Recommandées selon énergie, Non classées, Boîte de réception Inbox.
-  - Barre de recherche en temps réel et popover de changement de priorité.
+![Morning briefing](docs/images/briefing.png)
 
-- **Personnes dans les tâches (option, désactivée par défaut)** :
-  - Activez « Personnes dans les tâches (@nom) » dans Fonctionnalités, puis choisissez le sens de la mention dans Tâches. Par défaut, `@Antoine` attribue la tâche à Antoine : elle n'apparaît pas dans vos tâches, briefings ou pièces. Renseignez vos noms pour que vos propres tâches restent les vôtres lorsque vous êtes mentionné.
-  - Vous pouvez aussi choisir « donnée par » (`@Antoine` signifie qu'Antoine vous a confié la tâche) ou « contexte » (Antoine est lié à la tâche, qui reste la vôtre).
-  - Jeton personnalisable (`@`, `de:`, `👤`, `#de/`…). Les formes `@[[Claire Dupont]]` et `@"Jean Dupont"` sont aussi reconnues. Un prénom seul est relié à la note de contact correspondante quand elle est unique.
-  - Dans le calendrier : badge de la personne, filtre selon le sens choisi (mes tâches, celles qui mentionnent quelqu'un, ou une personne précise, enregistrable dans un préréglage) et entrée correspondante dans le menu d'une tâche.
-  - Dans les briefings : les tâches mentionnant une personne sont regroupées par personne et signalées quand elles arrivent à échéance. Seules les tâches attribuées à quelqu'un d'autre sont retirées des tâches personnelles.
+In the evening, the review sums up the day, asks whether the morning's priority got done, sorts what is left and looks at tomorrow without overloading it. It can save itself to your daily note.
 
-- **Briefing du matin, revue du soir et reprise** :
-  - L'IA reçoit le rythme réel de l'utilisateur (tâches terminées par jour actif sur 14 jours, moment de la journée le plus productif, thèmes fréquents) et adapte le nombre de tâches proposées à ce rythme et à l'énergie déclarée.
-  - Les prompts reflètent le coffre tel qu'il est configuré : sans agenda connecté, sans gamification ou sans quadrants, l'IA n'en parle pas ; chaque tâche n'est envoyée qu'une fois et les parties sans contenu sont omises (journée calme = briefing court).
-  - Continuité : le briefing du matin relit la revue d'hier soir, la revue du soir compare avec le plan du matin et tient compte de ce qui est déjà prévu pour demain.
-  - **Aucune création forcée** : le bloc d'actions est facultatif, l'IA ajuste l'existant plutôt que de créer, les créations qui doublonnent une tâche ou un rendez-vous sont écartées et les autres sont proposées décochées. « Planifier pour aujourd'hui » ne concerne plus que les tâches réellement recommandées dans le texte.
-  - Zone de réponse identique à celle du chat pour dialoguer avec l'assistant pendant le briefing.
-  - Les tâches proposées et acceptées sont écrites dans le corps de la note (jamais dans les propriétés), à la fin de la section de tâches, ou de la section choisie dans les réglages (« Section des nouvelles tâches »).
+![Evening review](docs/images/evening-review.png)
 
-- **Actions IA sur les notes (prompts personnalisés)** :
-  - Chaque action choisit le **texte traité** (sélection, ligne, paragraphe, section ou note, avec repli : « sélection, sinon la note »), du **contexte en plus** lu sans être modifié (titre, propriétés, notes ouvertes, liens, rétroliens, note du jour, presse-papier, une précision tapée au lancement…) et une **destination** : remplacer, insérer avant/après, au curseur, en haut/fin de note, sous un titre, dans une propriété, plusieurs propriétés et le titre en un appel, comme titre de la note, nouvelle note, note du jour, presse-papier ou chat.
-  - Fenêtre d'aperçu non bloquante (panneau en bas d'écran sur mobile) : changer le texte traité ou le contexte, ajuster le résultat, choisir une autre destination par la flèche ▾. Mode **direct** au choix : appliqué sans fenêtre, avec « Annuler » dans la notification.
-  - Le texte d'origine est retrouvé au moment d'appliquer : une sélection qui a changé entre-temps n'est jamais écrasée, et l'annulation se fait en une étape (Ctrl+Z).
-  - Variables dans la consigne (`{{texte}}`, `{{titre}}`, `{{date}}`, `{{saisie}}`, `{{prop.nom}}`…), modèle léger par action, conditions d'affichage (sélection, ligne de tâche, dossier, tag).
-  - Commande **« Lancer une action IA… »** (à placer dans la barre d'outils mobile) qui ne montre que les actions applicables ici, avec leur destination réelle.
+### Task calendar
 
-- **Assistant IA Conversationnel & Streaming en Temps Réel (`ChatView`)** :
-  - Multi-fournisseurs : Google Gemini (1.5 / 2.0 Flash / Pro), OpenAI ChatGPT (GPT-4o), Ollama & LM Studio (Local).
-  - Déroulement fluide mot à mot (Typewriter Queue à 16ms) avec curseur actif (`▌`).
-  - Rendu Markdown soigné et compact.
-  - Prompt de correction qui corrige le texte sans jamais le surligner ni le mettre en forme.
-  - Pas de défilement forcé quand on relit plus haut : le suivi reprend en bas, avec un bouton « revenir en bas ».
-  - **Actions IA avec « / »** : `/Nom texte` traite le texte tapé, `/Nom` seul traite la note active ; le résultat arrive dans la conversation avec un bouton pour l'appliquer à la note.
-  - **Conversations sauvegardées en notes** : bouton « Sauvegarder » (une note Markdown lisible dans le dossier choisi, mise à jour aux sauvegardes suivantes) et bouton « Conversations » pour en recharger une.
+Day, week, month and agenda views for your tasks, with timed entries from your daily notes and, optionally, your Google Calendar events. Drag to reschedule, resize to change a duration, drag on an empty slot to create something. Overdue and undated tasks stay in their own trays so they don't get lost.
 
-- **Interface** :
-  - Densité réglable (Confortable, Compacte, Très compacte) appliquée à toutes les vues du plugin.
-  - Vues de la barre latérale ouvertes automatiquement au démarrage (au choix).
+![Week view](docs/images/calendar-week.png)
 
-- **Paramètres Natifs & Secret Storage** :
-  - Architecture modulaire inspirée du plugin officiel *Spaced Repetition* (`SettingsPageManager`).
-  - **Six sections navigables** (Général, Tâches, Calendrier, Intelligence artificielle, Dictée vocale, Gamification & boutique), chacune en sous-page native d'Obsidian avec retour et valeur courante affichée ; sous-page dédiée à Google Agenda. Blocs repliables sur Obsidian < 1.13.
-  - Réglages déclaratifs avec **barre de recherche** pour retrouver un réglage instantanément, sous-pages comprises.
-  - Boutique de récompenses gérée directement dans la section Gamification.
-  - Navigation 100% accessible au clavier (`Tab`, `Entrée`, `Espace`).
-  - Intégration officielle de l'API `SecretStorage` d'Obsidian pour sécuriser les clés d'API.
+![Month view](docs/images/calendar-month.png)
 
----
+In a narrow sidebar, the calendar switches to a compact layout with a week strip and the agenda. Double-click a day (or use its **+**) to add a task: the window suggests your notes and tags as you type and has one-click dates.
 
-## Screenshots
+| Sidebar | New task |
+| --- | --- |
+| ![Calendar in the sidebar](docs/images/calendar-sidebar.png) | ![New task window](docs/images/new-task.png) |
 
-![Gamification et trophés](gamification-et-trophes.png)
-![Démarrage du briefing du matin](demarrage-du-briefing-du-matin.png)
-![Tableau de bord](tableau-de-bord.png)
-![Propositions de rangements](propositions-de-rangements.png)
-![Vue Chat](vue-chat.png)
-![Vue des trophés](vue-des-trophes.png)
-![Vue calendrier main et sidebar](Vue-calendrier-main-et-sidebar.png)
+The filter panel (`F`) narrows the calendar down to what you need right now:
 
+- **what to show**: tasks, completed or cancelled items, daily-note entries, calendar events;
+- **text**: searched in task titles, entries, and event titles, locations and notes;
+- **tags**: keep only a tag or exclude it (`-tag`), parent tags include their subtags, and the tags of your vault are one click away;
+- **Google calendars**: by role in one click (main, secondary, other people's) or one by one, with "show only this one";
+- **quadrants**, or **priorities** when quadrants are off;
+- **people**: your tasks, the ones you handed to someone, or a given person (when people in tasks is on).
 
-## 🚀 Installation & Développement
+Any combination can be saved as a preset ("Tasks", "To do", "My calendar"…). Presets can be renamed, updated, reordered or restored, and one can be applied every time the calendar opens. Active filters are summed up on a line under the toolbar, and colors are configurable too.
+
+![Filters and presets](docs/images/calendar-filters.png)
+
+### AI chat that knows your vault
+
+Ask questions about your notes, tell it about a meeting so it can create the note and the follow-up tasks, or ask what to focus on. The assistant searches your vault on its own, and anything it wants to change (new note, edited section, moved task, calendar event) is shown as a proposal you accept or reject first.
+
+![Chat](docs/images/chat.gif)
+
+![Chat answer with task cards](docs/images/chat.png)
+
+Conversations can be saved as regular Markdown notes and reopened later.
+
+### AI actions on notes
+
+Fix spelling, summarize, rephrase, extract tasks from meeting notes, break a task into subtasks… You can edit the built-in actions or write your own: choose what text they work on (selection, paragraph, section, whole note), what extra context they read, and where the result goes. The result is always previewed before it touches your note.
+
+Each action is set up in the settings: the text it reads, the extra context, where the result goes, and when it shows up in the menu (only on a task line, only in a given folder…). Actions can be run from the right-click menu, the command palette or a single "Run an AI action…" command, which is handy in the mobile toolbar.
+
+![AI actions in the settings](docs/images/settings-ai-actions.png)
+
+![AI action preview](docs/images/ai-action.png)
+
+![Extracting tasks from a note](docs/images/extract-tasks.png)
+
+### Dashboard
+
+Your energy level, today's main task, tasks recommended for your current energy, unsorted tasks and the inbox, all in one place, with search.
+
+![Dashboard](docs/images/dashboard.png)
+
+### Rewards (optional)
+
+Checking off a task earns coins: an amount you set on the task, or an automatic scale that rewards important tasks more. Coins can be spent in a shop of rewards you define yourself ("an episode of a show", "a nice coffee"). There are 45 trophies to unlock, a streak counter, and a full history where any accidental check can be undone. The whole thing can be switched off.
+
+| Trophies | Shop | Stats |
+| --- | --- | --- |
+| ![Trophies](docs/images/trophies.png) | ![Shop](docs/images/shop.png) | ![Stats](docs/images/stats.png) |
+
+### On your phone
+
+Everything works on mobile too, with layouts designed for small screens and touch: tap an item for its menu, long-press to move it.
+
+| Calendar | Month picker | Briefing |
+| --- | --- | --- |
+| <img src="docs/images/mobile-calendar.png" width="230" alt="Calendar agenda on mobile"> | <img src="docs/images/mobile-calendar-month.png" width="230" alt="Calendar with the month picker open on mobile"> | <img src="docs/images/mobile-briefing.png" width="230" alt="Morning briefing on mobile"> |
+
+| Chat | Dashboard | Rewards |
+| --- | --- | --- |
+| <img src="docs/images/mobile-chat.png" width="230" alt="Chat on mobile"> | <img src="docs/images/mobile-dashboard.png" width="230" alt="Dashboard on mobile"> | <img src="docs/images/mobile-rewards.png" width="230" alt="Rewards history on mobile"> |
+
+| Trophies | Shop | Stats |
+| --- | --- | --- |
+| <img src="docs/images/mobile-trophies.png" width="230" alt="Trophies on mobile"> | <img src="docs/images/mobile-shop.png" width="230" alt="Rewards shop on mobile"> | <img src="docs/images/mobile-stats.png" width="230" alt="Coin statistics on mobile"> |
+
+## Use only what you need
+
+Every major part of the plugin can be switched off in *Settings → Second Brain Manager → Features*: the calendar, the AI, the briefings, the rewards, people in tasks. A disabled feature disappears from the ribbon, the command palette, the settings and the AI's instructions. Nothing is deleted, so turning it back on restores everything. You can use the plugin as a plain task calendar with no AI at all, or as an AI assistant without the coins.
+
+![Features settings](docs/images/settings-features.png)
+
+Smaller parts are optional as well: Eisenhower quadrants, Google Calendar, voice dictation, the views opened at startup.
+
+**Voice dictation** in the chat and the briefing runs Whisper locally on your device (downloaded on first use), or uses the system's speech recognition.
+
+![Voice dictation settings](docs/images/settings-voice.png)
+
+## Your tasks stay plain Markdown
+
+The plugin reads and writes the [Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) format: `📅` due dates, `⏳` scheduled, `🛫` start, `🔁` recurrence, priority emojis, and the custom statuses you defined in the Tasks plugin. If you prefer [Dataview](https://github.com/blacksmithgu/obsidian-dataview) inline fields (`[due:: 2026-12-10]`) or plain tags (`#due/2026-12-10`), choose that format in the settings: all three are read, and the plugin writes in the one you picked. Energy is an ordinary tag (`#energie/3` by default, the prefix is configurable). Nothing is hidden in a database: uninstall the plugin and your notes are still readable.
+
+Also supported, all optional:
+
+- **Eisenhower quadrants** with TaskMatrix-style tags (`#tm/q1`…`#tm/q4`) or your own tags.
+- **People in tasks** (`@Sam`): tasks assigned to someone else stay out of your plan.
+- **Exclusion rules** by folder, tag, text or status, for the parts of your vault that are not your to-do list.
+
+## Getting started
+
+1. Install **Second Brain Manager** from *Settings → Community plugins*, then enable it.
+2. Open *Settings → Second Brain Manager → Artificial intelligence* and choose a provider:
+   - **Google Gemini**, **OpenAI**, **OpenRouter** or **Infomaniak AI Services** with your own API key;
+   - **Ollama** or **LM Studio** to keep everything on your machine, no key needed.
+
+   API keys are kept in Obsidian's secret storage, not in the plugin's settings file.
+
+   ![AI settings](docs/images/settings-ai.png)
+3. Run **Open morning briefing** from the command palette (or the ribbon icon) and start your day.
+
+The calendar, dashboard and rewards work without any AI provider.
+
+**Google Calendar** is optional. Signing in is only available on desktop. Once connected, events show up on mobile too.
+
+The interface follows Obsidian's language. English and French are available.
+
+## Network use and privacy
+
+The plugin has no telemetry and no account of its own. It only connects to the internet for features you turn on:
+
+| Service | When | What is sent |
+| --- | --- | --- |
+| Your AI provider (Gemini, OpenAI, OpenRouter or Infomaniak) | When you use the chat, a briefing, a review or an AI action | Your request and the parts of your vault needed to answer it (the tasks and notes it reads) |
+| Ollama / LM Studio | Same as above | Nothing leaves your computer: these run locally |
+| Google Calendar (`googleapis.com`) | Only if you connect a calendar | Reading your events, and creating or editing the ones you ask for |
+| `cdn.jsdelivr.net` | The first time you use local Whisper dictation | Download of the speech recognition engine (transformers.js 3.3.3), then cached |
+| Hugging Face (`huggingface.co`) | The first time you use local Whisper dictation | Download of the Whisper model, then cached. Your audio is transcribed on your device and never uploaded |
+
+Folders you exclude are left out of what the AI can search. In the chat, you can bring one back temporarily for a single conversation.
+
+## Building from source
 
 ```bash
-# Installation des dépendances
 npm install
-
-# Lancer la compilation en mode développement
-npm run dev
-
-# Vérification du typage et du code
-npm run lint
-
-# Exécuter les tests unitaires
-npx vitest run
-
-# Compiler pour la production
-npm run build
+npm run dev      # watch mode
+npm run build    # type check + production build
+npm test         # unit tests
+npx eslint .
 ```
 
----
+Copy `main.js`, `styles.css` and `manifest.json` into `<your vault>/.obsidian/plugins/second-brain-manager/`.
 
-## 📜 Licence
+## Full guide
 
-MIT License.
+Shortcuts, gestures, every setting and how each view works: see [GUIDE.md](GUIDE.md).
+
+## License
+
+[MIT](LICENSE)

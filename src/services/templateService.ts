@@ -1,6 +1,8 @@
-import { App, TFile, normalizePath } from 'obsidian';
+import { App, TFile, moment, normalizePath } from 'obsidian';
+import { TemplaterPlugin, communityPlugin, corePluginOptions } from '../utils/obsidianInternals';
 import { SecondBrainSettings } from '../main';
 import { normalizeCanonicalKey } from './vaultContextService';
+import { localYmd, parseLocalYmd } from '../utils/date';
 
 export interface TemplateInfo {
 	name: string;
@@ -36,14 +38,14 @@ export class TemplateService {
 		}
 
 		// 1. Détection via plugin natif Obsidian "Templates"
-		const coreTemplatesFolder = (app as any).internalPlugins?.plugins?.['templates']?.instance?.options?.folder;
+		const coreTemplatesFolder = corePluginOptions(app, 'templates')?.folder;
 		if (coreTemplatesFolder && typeof coreTemplatesFolder === 'string') {
 			return normalizePath(coreTemplatesFolder.trim());
 		}
 
 		// 2. Détection via plugin communautaire "Templater"
-		const templaterFolder = (app as any).plugins?.plugins?.['templater-obsidian']?.settings?.templates_folder ||
-			(app as any).plugins?.plugins?.['templater-obsidian']?.settings?.template_folder;
+		const templaterSettings = communityPlugin<TemplaterPlugin>(app, 'templater-obsidian')?.settings;
+		const templaterFolder = templaterSettings?.templates_folder || templaterSettings?.template_folder;
 		if (templaterFolder && typeof templaterFolder === 'string') {
 			return normalizePath(templaterFolder.trim());
 		}
@@ -51,7 +53,7 @@ export class TemplateService {
 		// 3. Dossiers conventionnels du coffre s'ils existent
 		const candidates = ['Templates', '05 - Modèles', '05 - Templates', 'Modèles', 'Templates & Modèles'];
 		for (const cand of candidates) {
-			const folderObj = (app.vault as any).getFolderByPath ? (app.vault as any).getFolderByPath(cand) : app.vault.getAbstractFileByPath(cand);
+			const folderObj = app.vault.getFolderByPath ? app.vault.getFolderByPath(cand) : app.vault.getAbstractFileByPath(cand);
 			if (folderObj) {
 				return cand;
 			}
@@ -200,8 +202,8 @@ export class TemplateService {
 			return null;
 		}
 
-		const content = (typeof (app.vault as any).cachedRead === 'function')
-			? await (app.vault as any).cachedRead(file)
+		const content = (typeof app.vault.cachedRead === 'function')
+			? await app.vault.cachedRead(file)
 			: await app.vault.read(file);
 
 		// Extraction de tous les placeholders (Obsidian {{...}}, Templater <% ... %>, QuickAdd {{...}})
@@ -241,31 +243,28 @@ export class TemplateService {
 		const title = context.title || 'Sans titre';
 		const folder = context.folder || '';
 		const now = new Date();
-		const dateIso = context.date || now.toISOString().split('T')[0];
+		const dateIso = context.date || localYmd(now);
 		const timeStr = context.time || `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
 		const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateIso);
 		const frDate = isoMatch ? `${isoMatch[3]}-${isoMatch[2]}-${isoMatch[1]}` : dateIso;
 
-		const dateObj = new Date(dateIso);
+		const dateObj = parseLocalYmd(dateIso);
 		const yesterday = new Date(dateObj);
 		yesterday.setDate(yesterday.getDate() - 1);
-		const yesterdayIso = yesterday.toISOString().split('T')[0];
+		const yesterdayIso = localYmd(yesterday);
 		const yesterdayFr = `${String(yesterday.getDate()).padStart(2, '0')}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${yesterday.getFullYear()}`;
 
 		const tomorrow = new Date(dateObj);
 		tomorrow.setDate(tomorrow.getDate() + 1);
-		const tomorrowIso = tomorrow.toISOString().split('T')[0];
+		const tomorrowIso = localYmd(tomorrow);
 		const tomorrowFr = `${String(tomorrow.getDate()).padStart(2, '0')}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${tomorrow.getFullYear()}`;
 
 		// Moment format helper
 		const formatWithMoment = (fmt: string, dateVal = dateIso): string => {
 			try {
-				const momentFn = (app as any)?.moment || (window as any)?.moment;
-				if (typeof momentFn === 'function') {
-					const m = momentFn(dateVal, 'YYYY-MM-DD');
-					if (m.isValid()) return m.format(fmt);
-				}
+				const m = moment(dateVal, 'YYYY-MM-DD');
+				if (m.isValid()) return m.format(fmt);
 			} catch {
 				// ignore
 			}
@@ -306,9 +305,9 @@ export class TemplateService {
 			.replace(/\{\{\s*folder\s*\}\}/gi, folder);
 
 		// Format personnalisé {{date:FORMAT}} ou {{DATE:FORMAT}}
-		rendered = rendered.replace(/\{\{\s*DATE:([^}]+)\s*\}\}/gi, (_, fmt) => formatWithMoment(fmt.trim(), dateIso));
-		rendered = rendered.replace(/\{\{\s*date:([^}]+)\s*\}\}/gi, (_, fmt) => formatWithMoment(fmt.trim(), dateIso));
-		rendered = rendered.replace(/\{\{\s*time:([^}]+)\s*\}\}/gi, (_, fmt) => formatWithMoment(fmt.trim(), dateIso));
+		rendered = rendered.replace(/\{\{\s*DATE:([^}]+)\s*\}\}/gi, (_, fmt: string) => formatWithMoment(fmt.trim(), dateIso));
+		rendered = rendered.replace(/\{\{\s*date:([^}]+)\s*\}\}/gi, (_, fmt: string) => formatWithMoment(fmt.trim(), dateIso));
+		rendered = rendered.replace(/\{\{\s*time:([^}]+)\s*\}\}/gi, (_, fmt: string) => formatWithMoment(fmt.trim(), dateIso));
 
 		// 3. Templater Placeholders : <% tp.file.title %>, <% tp.date.now() %>, etc.
 		rendered = rendered
@@ -331,7 +330,7 @@ export class TemplateService {
 			.replace(/<%\s*tp\.date\.tomorrow\(\)\s*%>/gi, tomorrowFr);
 
 		// Format personnalisé <% tp.date.now("FORMAT") %>
-		rendered = rendered.replace(/<%\s*tp\.date\.now\(["']([^"']+)["'][^)]*\)\s*%>/gi, (_, fmt) => formatWithMoment(fmt.trim(), dateIso));
+		rendered = rendered.replace(/<%\s*tp\.date\.now\(["']([^"']+)["'][^)]*\)\s*%>/gi, (_, fmt: string) => formatWithMoment(fmt.trim(), dateIso));
 
 		// 4. QuickAdd generic cleanups : {{VALUE}}, {{VALUE:prompt}}
 		rendered = rendered.replace(/\{\{\s*VALUE(?::[^}]+)?\s*\}\}/gi, '');
@@ -391,7 +390,7 @@ export class TemplateService {
 	 */
 	public static async executeTemplaterIfAvailable(app: App, targetFile: TFile, rawTemplate?: string): Promise<boolean> {
 		try {
-			const templaterPlugin = (app as any).plugins?.plugins?.['templater-obsidian'];
+			const templaterPlugin = communityPlugin<TemplaterPlugin>(app, 'templater-obsidian');
 			if (!templaterPlugin) return false;
 
 			if (templaterPlugin.templater?.overwrite_file_commands) {

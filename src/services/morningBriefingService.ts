@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { App, Notice, normalizePath, TFile } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import { TaskParser } from '../parsers/taskParser';
@@ -16,7 +17,7 @@ import SecondBrainPlugin from '../main';
 import { extractActionBlocks } from '../utils/actionBlocks';
 import { BriefingFocusRecord, activeDismissals, dismissUntil, lastFocusBefore, normalizeBriefingMemory, noteKey, pruneDismissals, recordFocus } from '../models/briefingMemory';
 import { DayPlan, buildDayPlan } from './briefingPlan';
-import { ActionProposal } from '../models/actions';
+import { ActionDraft, ActionProposal } from '../models/actions';
 import { DelegationFeature } from '../models/delegation';
 import { CalendarDate } from './taskCalendarService';
 import { getTaskExclusionRules } from './taskExclusionService';
@@ -62,6 +63,18 @@ export function notePreview(raw: string, max: number): string {
 	return text.length > max ? `${text.slice(0, max).trimEnd()}…` : text;
 }
 
+
+/**
+ * Seuils du mode reprise automatique : volontairement hauts, pour qu'il ne se déclenche
+ * que lorsqu'il y a vraiment un tri à faire (sinon la commande le force à la demande).
+ */
+export const RECOVERY_THRESHOLDS = {
+	/** Les tâches en retard depuis plus d'une semaine en font partie : pas de seuil séparé */
+	overdue: 10,
+	inboxTasks: 12,
+	inboxNotes: 12,
+	inactivityDays: 7
+} as const;
 
 export interface BriefingVaultData {
 	dateStr: string;
@@ -144,7 +157,7 @@ export class MorningBriefingService {
 	public static calculateInactivity(lastActiveTimestamp?: string | number): { inactivityText: string; inactivityDays: number } {
 		const now = Date.now();
 		if (!lastActiveTimestamp) {
-			return { inactivityText: 'Reprise de session', inactivityDays: 0 };
+			return { inactivityText: t('brief.away.session'), inactivityDays: 0 };
 		}
 
 		const lastTime = typeof lastActiveTimestamp === 'string'
@@ -152,7 +165,7 @@ export class MorningBriefingService {
 			: lastActiveTimestamp;
 
 		if (isNaN(lastTime)) {
-			return { inactivityText: 'Reprise de session', inactivityDays: 0 };
+			return { inactivityText: t('brief.away.session'), inactivityDays: 0 };
 		}
 
 		const diffMs = Math.max(0, now - lastTime);
@@ -161,19 +174,19 @@ export class MorningBriefingService {
 
 		if (diffDays >= 30) {
 			const months = Math.floor(diffDays / 30);
-			return { inactivityText: `Reprise après ${months} mois de pause`, inactivityDays: diffDays };
+			return { inactivityText: t('brief.away.months', { count: months }), inactivityDays: diffDays };
 		} else if (diffDays >= 7) {
 			const weeks = Math.floor(diffDays / 7);
-			return { inactivityText: `Reprise après ${weeks} semaine(s) de pause`, inactivityDays: diffDays };
+			return { inactivityText: t('brief.away.weeks', { count: weeks }), inactivityDays: diffDays };
 		} else if (diffDays >= 2) {
-			return { inactivityText: `Reprise après ${diffDays} jours de pause`, inactivityDays: diffDays };
+			return { inactivityText: t('brief.away.days', { count: diffDays }), inactivityDays: diffDays };
 		} else if (diffDays === 1) {
-			return { inactivityText: `Reprise de session (hier)`, inactivityDays: 1 };
+			return { inactivityText: t('brief.away.yesterday'), inactivityDays: 1 };
 		} else if (diffHours >= 2) {
-			return { inactivityText: `Reprise après ${diffHours} heures de pause`, inactivityDays: 0 };
+			return { inactivityText: t('brief.away.hours', { count: diffHours }), inactivityDays: 0 };
 		}
 
-		return { inactivityText: 'Session active', inactivityDays: 0 };
+		return { inactivityText: t('brief.away.active'), inactivityDays: 0 };
 	}
 
 	/** Libellé du mode selon l'énergie déclarée. */
@@ -196,7 +209,7 @@ export class MorningBriefingService {
 		overdueTasks: ObsidianTask[];
 		userPrioritizedTasks: ObsidianTask[];
 		today: string;
-		quadrantOf?: (t: ObsidianTask) => string | undefined;
+		quadrantOf?: (t: ObsidianTask) => string | null | undefined;
 	}): { priorityTasks: ObsidianTask[]; quickWinTasks: ObsidianTask[]; oneThingTask?: ObsidianTask; upcomingTasks: ObsidianTask[] } {
 		const { activeOpenTasks, todayTasks, overdueTasks, userPrioritizedTasks, today } = input;
 		const quadrantOf = input.quadrantOf ?? (() => undefined);
@@ -268,6 +281,8 @@ export class MorningBriefingService {
 			priorityTags?: string[];
 			adhocPriority?: string;
 			energy?: number;
+			/** Mode reprise demandé explicitement (commande « Reprendre après une pause ») */
+			forceRecovery?: boolean;
 		}
 	): Promise<BriefingVaultData> {
 		const today = new Date();
@@ -294,6 +309,7 @@ export class MorningBriefingService {
 		let selectedPriorityTags: string[] = [];
 		let adhocPriority: string | undefined;
 		let requestedEnergy: number | undefined;
+		let forceRecovery = false;
 
 		if (typeof focusProjectOrOptions === 'string') {
 			focusProject = focusProjectOrOptions;
@@ -304,6 +320,7 @@ export class MorningBriefingService {
 			selectedPriorityTags = focusProjectOrOptions.priorityTags || [];
 			adhocPriority = focusProjectOrOptions.adhocPriority?.trim() || undefined;
 			requestedEnergy = focusProjectOrOptions.energy;
+			forceRecovery = focusProjectOrOptions.forceRecovery === true;
 		}
 
 		const energy = requestedEnergy !== undefined ? requestedEnergy : plugin.settings.energyLevel;
@@ -312,8 +329,10 @@ export class MorningBriefingService {
 
 		// Récupération de l'horodatage d'activité le plus récent parmi toutes les sources disponibles
 		const candidateTimestamps: number[] = [];
-		if (plugin.pluginData?.lastActiveSession) {
-			const t = new Date(plugin.pluginData.lastActiveSession).getTime();
+		// La session en cours a déjà été enregistrée au chargement : on se fie à la précédente
+		const lastSession = plugin.previousActiveSession !== undefined ? plugin.previousActiveSession : plugin.pluginData?.lastActiveSession;
+		if (lastSession) {
+			const t = new Date(lastSession).getTime();
 			if (!isNaN(t)) candidateTimestamps.push(t);
 		}
 		if (plugin.pluginData?.completionEvents) {
@@ -348,8 +367,8 @@ export class MorningBriefingService {
 		const results = await Promise.all(
 			files.map(async (file) => {
 				try {
-					const raw = (typeof (app.vault as any).cachedRead === 'function')
-						? await (app.vault as any).cachedRead(file)
+					const raw = (typeof app.vault.cachedRead === 'function')
+						? await app.vault.cachedRead(file)
 						: await app.vault.read(file);
 					if (filterService.isFileExcluded(file, raw)) {
 						return [];
@@ -394,8 +413,7 @@ export class MorningBriefingService {
 			const hasSelectedPriorityTag = normPriorityTags.some(tag => {
 				const tagWithHash = '#' + tag;
 				return (t.domainTags && t.domainTags.some(dt => dt.toLowerCase() === tagWithHash || dt.toLowerCase().replace(/^#/, '') === tag)) ||
-					(t.rawText && t.rawText.toLowerCase().includes(tagWithHash)) ||
-					(t.rawLine && t.rawLine.toLowerCase().includes(tagWithHash));
+					(t.rawText && t.rawText.toLowerCase().includes(tagWithHash));
 			});
 			return inPriorityFolder || inPriorityFile || hasPriorityTagOrProp || hasSelectedPriorityTag;
 		});
@@ -443,7 +461,7 @@ export class MorningBriefingService {
 		// Condition spéciale : le LLM peut suggérer les tâches en pause UNIQUEMENT s'il y a très peu de tâches actives (< 3)
 		const canSuggestPausedTasks = actionableTasks.length < 3 && pausedTasks.length > 0;
 
-		const looseNotes = structure.looseNotes || [];
+		const looseNotes: string[] = [];
 
 		// Récupération des dossiers et des aperçus des notes en boîte de réception / vrac pour donner du contexte à l'IA
 		// Mode « traiter » : un aperçu plus long, pour proposer l'action concrète qu'appelle la note
@@ -457,8 +475,8 @@ export class MorningBriefingService {
 				let preview = '';
 				if (file instanceof TFile) {
 					try {
-						const raw = (typeof (app.vault as any).cachedRead === 'function')
-							? await (app.vault as any).cachedRead(file)
+						const raw = (typeof app.vault.cachedRead === 'function')
+							? await app.vault.cachedRead(file)
 							: await app.vault.read(file);
 						if (filterService.isFileExcluded(file, raw)) {
 							return null;
@@ -480,11 +498,13 @@ export class MorningBriefingService {
 			.filter(p => !dismissed.includes(noteKey(p.path)));
 		const previousFocus = this.resolvePreviousFocus(lastFocusBefore(memory, dateStr), exclusionRules.filter(results.flat()), dateStr);
 
-		// Déclenchement automatique du mode Reprise & Décongestion si encombrement ou pause prolongée (>= 3 jours)
-		// Les notes à traiter une par une (mode « traiter ») ne déclenchent pas un tri général
-		const notesClutter = prefs.inboxMode === 'file' && inboxNotePreviews.length >= 6;
-		const isCluttered = overdueTasks.length >= 4 || staleTasks.length >= 2 || inboxTasks.length >= 6 || notesClutter;
-		const isRecoveryMode = isCluttered || inactivityDays >= 3;
+		// Déclenchement automatique du mode Reprise & Décongestion si fort encombrement ou pause prolongée (une semaine),
+		// ou à la demande. Les notes à traiter une par une (mode « traiter ») ne déclenchent pas un tri général
+		const notesClutter = prefs.inboxMode === 'file' && inboxNotePreviews.length >= RECOVERY_THRESHOLDS.inboxNotes;
+		const isCluttered = overdueTasks.length >= RECOVERY_THRESHOLDS.overdue
+			|| inboxTasks.length >= RECOVERY_THRESHOLDS.inboxTasks
+			|| notesClutter;
+		const isRecoveryMode = forceRecovery || isCluttered || inactivityDays >= RECOVERY_THRESHOLDS.inactivityDays;
 
 		// Lecture ou création automatique de la note quotidienne du jour (avec template et Templater)
 		let dailyNoteContent: string | undefined;
@@ -848,7 +868,7 @@ STYLE :
 		const extracted = extractActionBlocks(responseText);
 		const cleanText = extracted.cleanText;
 		// Types non autorisés dans ce briefing (ex. ranger une note en mode « traiter ») : écartés
-		const actions = extracted.actions.filter(a => !allowedTypes || allowedTypes.includes(a.type)) as any[];
+		const actions = extracted.actions.filter(a => !allowedTypes || allowedTypes.includes(a.type)) as ActionDraft[];
 		const validatedProposals: ActionProposal[] = actions.map((p, index) => {
 			const rawTarget = p.targetPath || (p.folder ? `${p.folder}/${p.fileName || 'Note'}` : p.fileName) || p.description || 'Note';
 			const targetPath = String(rawTarget).replace(/[\r\n]+/g, ' ').trim();
@@ -867,7 +887,7 @@ STYLE :
 				taskTitle,
 				description: p.description || p.reason || taskTitle,
 				selected: true
-			};
+			} as ActionProposal;
 
 			return TaskSafetyGuard.sanitizeProposal(prop, matchedTask, todayStr);
 		});
@@ -1021,7 +1041,7 @@ STYLE :
 			await plugin.savePluginData();
 			if (newlyUnlocked && newlyUnlocked.length > 0) {
 				for (const b of newlyUnlocked) {
-					new Notice(`🏆 NOUVEAU BADGE DÉBLOQUÉ : ${b.name} !\n${b.description}`, 7000);
+					new Notice(t('gam.newTrophy', { name: b.name, description: b.description }), 7000);
 				}
 			}
 		}

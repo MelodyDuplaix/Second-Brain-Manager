@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { App, Modal, Notice } from 'obsidian';
 import { TaskPriority } from '../models/task';
 import { LinkTagSuggest } from '../suggesters/linkTagSuggest';
@@ -19,13 +20,13 @@ export interface NewTaskModalOptions {
 	onSubmit: (draft: NewTaskDraft) => unknown;
 }
 
-const PRIORITIES: Array<{ value: TaskPriority | ''; label: string }> = [
-	{ value: '', label: 'Aucune' },
-	{ value: 'highest', label: '🔺 La plus haute' },
-	{ value: 'high', label: '⏫ Haute' },
-	{ value: 'medium', label: '🔼 Moyenne' },
-	{ value: 'low', label: '🔽 Basse' },
-	{ value: 'lowest', label: '⏬ La plus basse' }
+const PRIORITIES = (): Array<{ value: TaskPriority | ''; label: string }> => [
+	{ value: '', label: t('prio.none') },
+	{ value: 'highest', label: t('prio.highest') },
+	{ value: 'high', label: t('prio.high') },
+	{ value: 'medium', label: t('prio.medium') },
+	{ value: 'low', label: t('prio.low') },
+	{ value: 'lowest', label: t('prio.lowest') }
 ];
 
 /** Jour à `days` jours (et `months` mois) d'aujourd'hui, en AAAA-MM-JJ. */
@@ -59,15 +60,15 @@ export class NewTaskModal extends Modal {
 		contentEl.empty();
 		this.modalEl.addClass('sbm-new-task-modal');
 		contentEl.addClass('sbm-entry-modal');
-		this.titleEl.setText('Nouvelle tâche');
+		this.titleEl.setText(t('newTask.title'));
 		if (opts.destination) contentEl.createDiv({ cls: 'sbm-entry-modal-file', text: `📄 ${opts.destination}` });
 
 		const form = contentEl.createEl('form', { cls: 'sbm-entry-form' });
 
 		const textRow = form.createDiv({ cls: 'sbm-entry-field is-wide' });
-		textRow.createEl('label', { text: 'Tâche' });
+		textRow.createEl('label', { text: t('newTask.task') });
 		const text = textRow.createEl('input', { type: 'text', cls: 'sbm-new-task-text', value: opts.draft.text ?? '' });
-		text.placeholder = 'Que faut-il faire ? [[note]] #tag';
+		text.placeholder = t('newTask.placeholder');
 		// Autocomplétion : [[ propose les notes, # propose les tags du coffre
 		const suggest = new LinkTagSuggest(this.app, text);
 		this.suggest = suggest;
@@ -75,31 +76,31 @@ export class NewTaskModal extends Modal {
 		const row = form.createDiv({ cls: 'sbm-entry-row' });
 
 		const dateField = row.createDiv({ cls: 'sbm-entry-field' });
-		dateField.createEl('label', { text: 'Jour' });
+		dateField.createEl('label', { text: t('gcal.day') });
 		const date = dateField.createEl('input', { type: 'date', value: opts.draft.date });
 
 		const kindField = row.createDiv({ cls: 'sbm-entry-field' });
-		kindField.createEl('label', { text: 'Date' });
+		kindField.createEl('label', { text: t('common.date') });
 		const kind = kindField.createEl('select', { cls: 'dropdown' });
-		kind.createEl('option', { value: 'due', text: '📅 Échéance' });
-		kind.createEl('option', { value: 'scheduled', text: '⏳ Prévue' });
+		kind.createEl('option', { value: 'due', text: t('newTask.due') });
+		kind.createEl('option', { value: 'scheduled', text: t('newTask.scheduled') });
 		kind.value = opts.draft.dateField;
 
 		const prioField = row.createDiv({ cls: 'sbm-entry-field' });
-		prioField.createEl('label', { text: 'Priorité' });
+		prioField.createEl('label', { text: t('cal.priority') });
 		const prio = prioField.createEl('select', { cls: 'dropdown' });
-		PRIORITIES.forEach(p => prio.createEl('option', { value: p.value, text: p.label }));
+		PRIORITIES().forEach(p => prio.createEl('option', { value: p.value, text: p.label }));
 		prio.value = opts.draft.priority ?? '';
 
 		// Raccourcis de jour, comme dans le reste du calendrier
 		const quick = form.createDiv({ cls: 'sbm-new-task-quick' });
 		const shortcuts: Array<[string, number, number?]> = [
-			['Aujourd’hui', 0],
-			['Demain', 1],
-			['Dans 2 jours', 2],
-			['Dans 1 semaine', 7],
-			['Dans 2 semaines', 14],
-			['Dans 1 mois', 0, 1]
+			[t('date.today'), 0],
+			[t('date.tomorrow'), 1],
+			[t('newTask.in2d'), 2],
+			[t('newTask.in1w'), 7],
+			[t('newTask.in2w'), 14],
+			[t('newTask.in1m'), 0, 1]
 		];
 		const syncQuick = () => quick.querySelectorAll<HTMLElement>('button').forEach(b =>
 			b.toggleClass('is-active', b.dataset.day === date.value));
@@ -115,22 +116,22 @@ export class NewTaskModal extends Modal {
 		syncQuick();
 
 		const actions = form.createDiv({ cls: 'modal-button-container' });
-		const cancel = actions.createEl('button', { type: 'button', text: 'Annuler' });
+		const cancel = actions.createEl('button', { type: 'button', text: t('common.cancel') });
 		cancel.addEventListener('click', () => this.close());
-		const saveBtn = actions.createEl('button', { type: 'submit', text: 'Créer la tâche', cls: 'mod-cta' });
-		saveBtn.title = 'Créer (Entrée)';
+		const saveBtn = actions.createEl('button', { type: 'submit', text: t('newTask.create'), cls: 'mod-cta' });
+		saveBtn.title = t('newTask.createKey');
 
 		let saved = false;
 		const save = () => {
 			if (saved) return;
 			const value = text.value.trim();
 			if (!value) {
-				new Notice('Le texte de la tâche est vide.');
+				new Notice(t('newTask.empty'));
 				text.focus();
 				return;
 			}
 			if (!/^\d{4}-\d{2}-\d{2}$/.test(date.value)) {
-				new Notice('Jour invalide.');
+				new Notice(t('newTask.badDay'));
 				return;
 			}
 			saved = true;
@@ -152,7 +153,7 @@ export class NewTaskModal extends Modal {
 		form.addEventListener('keydown', (e: KeyboardEvent) => {
 			if (e.key !== 'Enter' || e.isComposing) return;
 			const mod = e.ctrlKey || e.metaKey;
-			if (!mod && (e.target instanceof HTMLButtonElement || suggest.isBusy())) return;
+			if (!mod && ((e.target as HTMLElement | null)?.instanceOf?.(HTMLButtonElement) || suggest.isBusy())) return;
 			e.preventDefault();
 			e.stopPropagation();
 			suggest.close();

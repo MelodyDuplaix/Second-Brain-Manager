@@ -38,10 +38,10 @@ describe('ActionPreviewWidget & Interactive Proposals Customization', () => {
 			selected: true,
 			targetPath: '00 - Inbox/Idées vrac.md',
 			destinationFolder: '01 - Projets'
-		} as MoveNoteActionProposal;
+		};
 
 		// User modifies destination folder and adds new filename (Move & Rename)
-		const moveProp = prop as MoveNoteActionProposal;
+		const moveProp = prop;
 		moveProp.destinationFolder = '02 - Domaines/Maison';
 		moveProp.newFileName = 'Organisation Maison.md';
 
@@ -174,7 +174,7 @@ describe('ActionPreviewWidget & Interactive Proposals Customization', () => {
 				lineNumber: 2,
 				taskTitle: 'Tâche test 1',
 				newDueDate: '2026-08-28'
-			} as UpdateTaskActionProposal,
+			},
 			{
 				id: 'prop-single-2',
 				type: 'create_task',

@@ -1,12 +1,11 @@
+import { t } from '../i18n';
 import { App, TFile, TFolder, normalizePath, MarkdownView } from 'obsidian';
 import {
 	ActionProposal,
 	ActionResult,
 	CreateTaskActionProposal,
 	UpdateTaskActionProposal,
-	DecomposeTaskActionProposal,
-	CreateCalendarEventActionProposal,
-	UpdateCalendarEventActionProposal
+	DecomposeTaskActionProposal
 } from '../models/actions';
 import { TaskMutator } from '../mutators/taskMutator';
 import { MatrixAdapterFactory } from '../adapters/matrixAdapter';
@@ -16,11 +15,17 @@ import { VaultContextService, normalizeCanonicalKey, isTFile } from './vaultCont
 import { TemplateService } from './templateService';
 import { SecondBrainSettings } from '../main';
 import { appendToSection, applyEdit } from './noteEdit';
+import { localYmd } from '../utils/date';
 
 export class ActionExecutor {
 	private app: App;
 	private settings: SecondBrainSettings;
 	private vaultContext: VaultContextService;
+
+	/** Préfixe du tag d'énergie tel qu'il sera écrit dans les tâches. */
+	get energyTagPrefix(): string {
+		return this.settings.energyTagPrefix || 'energie';
+	}
 
 	constructor(app: App, settings: SecondBrainSettings, vaultContext?: VaultContextService) {
 		this.app = app;
@@ -44,7 +49,6 @@ export class ActionExecutor {
 			if (newContent !== oldContent) {
 				await this.app.vault.modify(file, newContent);
 				modified = true;
-				console.log(`[Second Brain Manager] Fichier "${file.path}" modifié avec succès sur le disque.`);
 			} else {
 				console.warn(`[Second Brain Manager] Le contenu de "${file.path}" n'a pas changé après application de l'updater.`);
 			}
@@ -52,8 +56,8 @@ export class ActionExecutor {
 			console.error(`[Second Brain Manager] Échec lors de la modification de "${file.path}" via vault.modify:`, vaultErr);
 			// Fallback process si read/modify a rencontré un souci
 			try {
-				if (typeof (this.app.vault as any).process === 'function') {
-					await (this.app.vault as any).process(file, (content: string) => {
+				if (typeof this.app.vault.process === 'function') {
+					await this.app.vault.process(file, (content: string) => {
 						const updated = updater(content);
 						if (updated !== content) {
 							modified = true;
@@ -73,8 +77,8 @@ export class ActionExecutor {
 				const leaves = this.app.workspace.getLeavesOfType('markdown');
 				for (const leaf of leaves) {
 					const view = leaf.view as MarkdownView;
-					if (view && (view as any).file && view.editor) {
-						const leafPath = (view as any).file.path;
+					if (view?.file && view.editor) {
+						const leafPath = view.file.path;
 						if (normalizeCanonicalKey(leafPath) === targetCanonicalKey) {
 							if (newContent) {
 								view.editor.setValue(newContent);
@@ -102,9 +106,7 @@ export class ActionExecutor {
 			}
 
 			try {
-				console.log(`[Second Brain Manager] Exécution de la proposition (${proposal.type}) pour "${proposal.targetPath}":`, proposal);
 				const result = await this.executeSingleProposal(proposal);
-				console.log(`[Second Brain Manager] Résultat de l'exécution:`, result);
 				results.push(result);
 			} catch (err: unknown) {
 				const errorMsg = err instanceof Error ? err.message : String(err);
@@ -112,7 +114,7 @@ export class ActionExecutor {
 				results.push({
 					proposalId: proposal.id,
 					success: false,
-					message: `Erreur lors de l'exécution : ${errorMsg}`,
+					message: t('exec.error', { message: errorMsg }),
 					createdOrModifiedPath: proposal.targetPath
 				});
 			}
@@ -174,7 +176,7 @@ export class ActionExecutor {
 				const parts = frMatch[1].split('-');
 				targetDate = `${parts[2]}-${parts[1]}-${parts[0]}`;
 			} else {
-				targetDate = new Date().toISOString().split('T')[0];
+				targetDate = localYmd();
 			}
 
 			const dailyCheck = await this.vaultContext.getDailyNote(targetDate);
@@ -609,7 +611,7 @@ export class ActionExecutor {
 					return {
 						proposalId: proposal.id,
 						success: false,
-						message: `Impossible d'accéder au fichier : "${targetPath}".`,
+						message: t('exec.noAccess', { path: targetPath }),
 						createdOrModifiedPath: resolved.path
 					};
 				}
@@ -630,7 +632,7 @@ export class ActionExecutor {
 					return {
 						proposalId: proposal.id,
 						success: true,
-						message: `Note "[[${createdNew.basename}]]" créée avec succès dans "${createdNew.parent?.path || ''}".`,
+						message: t('exec.created', { name: createdNew.basename, folder: createdNew.parent?.path || '' }),
 						createdOrModifiedPath: forcedPath
 					};
 				}
@@ -650,14 +652,14 @@ export class ActionExecutor {
 					return {
 						proposalId: proposal.id,
 						success: true,
-						message: `Note existante "[[${file.basename}]]" complétée dans "${file.parent?.path || ''}".`,
+						message: t('exec.completed', { name: file.basename, folder: file.parent?.path || '' }),
 						createdOrModifiedPath: resolved.path
 					};
 				} else {
 					return {
 						proposalId: proposal.id,
 						success: true,
-						message: `Note "[[${file.basename}]]" créée avec succès dans "${file.parent?.path || ''}".`,
+						message: t('exec.created2', { name: file.basename, folder: file.parent?.path || '' }),
 						createdOrModifiedPath: resolved.path
 					};
 				}
@@ -674,7 +676,7 @@ export class ActionExecutor {
 					return {
 						proposalId: proposal.id,
 						success: false,
-						message: `Fichier introuvable : "${proposal.targetPath}".`,
+						message: t('exec.notFound', { path: proposal.targetPath }),
 						createdOrModifiedPath: resolved.path
 					};
 				}
@@ -685,7 +687,7 @@ export class ActionExecutor {
 				return {
 					proposalId: proposal.id,
 					success: true,
-					message: `Contenu ajouté dans "[[${file.basename}]]".`,
+					message: t('exec.appended', { name: file.basename }),
 					createdOrModifiedPath: resolved.path
 				};
 			}
@@ -697,7 +699,7 @@ export class ActionExecutor {
 					return {
 						proposalId: proposal.id,
 						success: false,
-						message: `Fichier introuvable : "${proposal.targetPath}".`,
+						message: t('exec.notFound', { path: proposal.targetPath }),
 						createdOrModifiedPath: resolved.path
 					};
 				}
@@ -714,8 +716,8 @@ export class ActionExecutor {
 				});
 
 				return failure
-					? { proposalId: proposal.id, success: false, message: `Modification de "[[${file.basename}]]" impossible : ${failure}.`, createdOrModifiedPath: resolved.path }
-					: { proposalId: proposal.id, success: true, message: `Note "[[${file.basename}]]" modifiée.`, createdOrModifiedPath: resolved.path };
+					? { proposalId: proposal.id, success: false, message: t('exec.editFailed', { name: file.basename, reason: failure }), createdOrModifiedPath: resolved.path }
+					: { proposalId: proposal.id, success: true, message: t('exec.edited', { name: file.basename }), createdOrModifiedPath: resolved.path };
 			}
 
 			case 'create_task': {
@@ -738,7 +740,7 @@ export class ActionExecutor {
 					return {
 						proposalId: proposal.id,
 						success: false,
-						message: `Fichier introuvable pour liaison : "${proposal.targetPath}".`,
+						message: t('exec.linkNotFound', { path: proposal.targetPath }),
 						createdOrModifiedPath: resolved.path
 					};
 				}
@@ -749,7 +751,7 @@ export class ActionExecutor {
 				return {
 					proposalId: proposal.id,
 					success: true,
-					message: `Liaison effectuée : ${summary}.`,
+					message: t('exec.linked', { summary }),
 					createdOrModifiedPath: resolved.path
 				};
 			}
@@ -763,7 +765,7 @@ export class ActionExecutor {
 					return {
 						proposalId: proposal.id,
 						success: false,
-						message: `Fichier source introuvable : "${proposal.targetPath}".`,
+						message: t('exec.sourceNotFound', { path: proposal.targetPath }),
 						createdOrModifiedPath: resolved.path
 					};
 				}
@@ -799,34 +801,24 @@ export class ActionExecutor {
 
 				if (proposal.targetNoteName) {
 					const direction = proposal.linkDirection || 'forward';
-					await this.executeNoteLink(currentFile, proposal.targetNoteName, direction, (proposal as any).contextExplanation);
+					await this.executeNoteLink(currentFile, proposal.targetNoteName, direction, proposal.contextExplanation);
 				}
 
-				if ((proposal as any).appendContent) {
-					const textToAppend = (proposal as any).appendContent;
-					const section = (proposal as any).section;
-					await this.app.vault.process(currentFile, (content) => {
-						if (section) {
-							const sectionHeader = `## ${section}`;
-							if (content.includes(sectionHeader)) {
-								return content.replace(sectionHeader, `${sectionHeader}\n\n${textToAppend}`);
-							} else {
-								return `${content.trim()}\n\n${sectionHeader}\n${textToAppend}\n`;
-							}
-						}
-						return `${content.trim()}\n\n${textToAppend}\n`;
-					});
+				if (proposal.appendContent) {
+					const textToAppend = proposal.appendContent;
+					const section = proposal.section;
+					await this.app.vault.process(currentFile, (content) => appendToSection(content, textToAppend, section));
 				}
 
 				const actionsDesc: string[] = [];
-				if (proposal.destinationFolder && destFolder !== fallbackParent) actionsDesc.push(`déplacée vers "${destFolder}"`);
-				if (proposal.newFileName && proposal.newFileName !== file.name) actionsDesc.push(`renommée en "${finalFileName}"`);
-				if (proposal.targetNoteName) actionsDesc.push(`liée à [[${proposal.targetNoteName}]] (${proposal.linkDirection || 'forward'})`);
-				if ((proposal as any).appendContent) actionsDesc.push(`contenu ajouté`);
+				if (proposal.destinationFolder && destFolder !== fallbackParent) actionsDesc.push(t('exec.movedTo', { folder: destFolder }));
+				if (proposal.newFileName && proposal.newFileName !== file.name) actionsDesc.push(t('exec.renamedTo', { name: finalFileName }));
+				if (proposal.targetNoteName) actionsDesc.push(t('exec.linkedTo', { name: proposal.targetNoteName, direction: proposal.linkDirection || 'forward' }));
+				if (proposal.appendContent) actionsDesc.push(t('exec.contentAdded'));
 
 				const summary = actionsDesc.length > 0
-					? `Note ${actionsDesc.join(', ')}.`
-					: `Note traitée ("${newPath}").`;
+					? t('exec.noteSummary', { actions: actionsDesc.join(', ') })
+					: t('exec.noteProcessed', { path: newPath });
 
 				return {
 					proposalId: proposal.id,
@@ -837,7 +829,7 @@ export class ActionExecutor {
 			}
 
 			case 'create_calendar_event': {
-				const calProp = proposal as CreateCalendarEventActionProposal;
+				const calProp = proposal;
 				try {
 					await GoogleCalendarService.createEvent(this.settings, {
 						summary: calProp.title,
@@ -852,20 +844,20 @@ export class ActionExecutor {
 					return {
 						proposalId: proposal.id,
 						success: true,
-						message: `Événement Google Calendar "${calProp.title}" créé avec succès (${calProp.startDate}${calProp.startTime ? ` à ${calProp.startTime}` : ''}).`
+						message: t('exec.calCreated', { title: calProp.title, date: calProp.startDate, time: calProp.startTime ? t('exec.atTime', { time: calProp.startTime }) : '' })
 					};
 				} catch (err: unknown) {
 					const errorMsg = err instanceof Error ? err.message : String(err);
 					return {
 						proposalId: proposal.id,
 						success: false,
-						message: `Erreur création Google Calendar : ${errorMsg}`
+						message: t('exec.calCreateError', { message: errorMsg })
 					};
 				}
 			}
 
 			case 'update_calendar_event': {
-				const calProp = proposal as UpdateCalendarEventActionProposal;
+				const calProp = proposal;
 				try {
 					await GoogleCalendarService.updateEvent(this.settings, calProp.eventId, {
 						summary: calProp.title,
@@ -880,20 +872,20 @@ export class ActionExecutor {
 					return {
 						proposalId: proposal.id,
 						success: true,
-						message: `Événement Google Calendar "${calProp.title || calProp.eventId}" mis à jour avec succès.`
+						message: t('exec.calUpdated', { title: calProp.title || calProp.eventId })
 					};
 				} catch (err: unknown) {
 					const errorMsg = err instanceof Error ? err.message : String(err);
 					return {
 						proposalId: proposal.id,
 						success: false,
-						message: `Erreur modification Google Calendar : ${errorMsg}`
+						message: t('exec.calUpdateError', { message: errorMsg })
 					};
 				}
 			}
 
 			case 'open_note': {
-				const openProp = proposal as any;
+				const openProp = proposal;
 				const opened = await this.vaultContext.openNoteInWorkspace(openProp.targetPath, {
 					newLeaf: openProp.newLeaf,
 					lineNumber: openProp.lineNumber
@@ -902,28 +894,28 @@ export class ActionExecutor {
 					return {
 						proposalId: proposal.id,
 						success: true,
-						message: `Note "${openProp.targetPath}" ouverte dans l'espace de travail.`,
+						message: t('exec.opened', { path: openProp.targetPath }),
 						createdOrModifiedPath: openProp.targetPath
 					};
 				} else {
 					return {
 						proposalId: proposal.id,
 						success: false,
-						message: `Impossible d'ouvrir la note : "${openProp.targetPath}".`,
+						message: t('exec.openFailed', { path: openProp.targetPath }),
 						createdOrModifiedPath: openProp.targetPath
 					};
 				}
 			}
 
 			case 'execute_command': {
-				const cmdProp = proposal as any;
+				const cmdProp = proposal;
 				const res = this.vaultContext.executeObsidianCommand(cmdProp.commandId);
 				return {
 					proposalId: proposal.id,
 					success: res.success,
 					message: res.success
-						? `Commande "${res.commandName || cmdProp.commandId}" exécutée avec succès.`
-						: `Erreur exécution commande "${cmdProp.commandId}" : ${res.error || 'Introuvable.'}`,
+						? t('exec.cmdRun', { name: res.commandName || cmdProp.commandId })
+						: t('exec.cmdError', { name: cmdProp.commandId, error: res.error || t('exec.notFoundShort') }),
 					createdOrModifiedPath: cmdProp.commandId
 				};
 			}
@@ -941,7 +933,7 @@ export class ActionExecutor {
 			return {
 				proposalId: proposal.id,
 				success: false,
-				message: `Impossible d'accéder au fichier : "${proposal.targetPath}".`,
+				message: t('exec.noAccess2', { path: proposal.targetPath }),
 				createdOrModifiedPath: resolved.path
 			};
 		}
@@ -954,7 +946,7 @@ export class ActionExecutor {
 			/\b\d{4}-\d{2}-\d{2}\b/.test(resolved.path) ||
 			/\b\d{2}-\d{2}-\d{4}\b/.test(resolved.path);
 
-		const isExplicitlyNoDate = (proposal as any).dueDate === null || (proposal as any).scheduledDate === null;
+		const isExplicitlyNoDate = (proposal as { dueDate?: unknown }).dueDate === null || proposal.scheduledDate === null;
 
 		if (isDailyNote && !proposal.scheduledDate && !isExplicitlyNoDate && proposal.dueDate !== undefined) {
 			const isoMatch = resolved.path.match(/\b(\d{4}-\d{2}-\d{2})\b/);
@@ -965,7 +957,7 @@ export class ActionExecutor {
 				const parts = frMatch[1].split('-');
 				proposal.scheduledDate = `${parts[2]}-${parts[1]}-${parts[0]}`;
 			} else {
-				proposal.scheduledDate = new Date().toISOString().split('T')[0];
+				proposal.scheduledDate = localYmd();
 			}
 		}
 
@@ -1024,7 +1016,7 @@ export class ActionExecutor {
 		return {
 			proposalId: proposal.id,
 			success: true,
-			message: `Tâche créée : "${proposal.taskTitle}" dans "[[${noteBase}]]".`,
+			message: t('exec.taskCreated', { title: proposal.taskTitle, note: noteBase }),
 			createdOrModifiedPath: resolved.path
 		};
 	}
@@ -1037,7 +1029,7 @@ export class ActionExecutor {
 			return {
 				proposalId: proposal.id,
 				success: false,
-				message: `Fichier introuvable : "${proposal.targetPath}".`,
+				message: t('exec.notFound', { path: proposal.targetPath }),
 				createdOrModifiedPath: resolved.path
 			};
 		}
@@ -1068,7 +1060,7 @@ export class ActionExecutor {
 
 				if (proposal.newStatus !== undefined) {
 					if (proposal.newStatus === 'done' || proposal.newStatus === 'completed') {
-						const todayStr = new Date().toISOString().split('T')[0];
+						const todayStr = localYmd();
 						line = TaskMutator.setCompleted(line, true, todayStr, this.settings);
 					} else {
 						line = TaskMutator.setStatus(line, proposal.newStatus, this.settings);
@@ -1081,8 +1073,8 @@ export class ActionExecutor {
 						line = TaskMutator.setDueDate(line, proposal.newDueDate, this.settings);
 					}
 				}
-				if ((proposal as any).newScheduledDate !== undefined) {
-					line = TaskMutator.setScheduledDate(line, (proposal as any).newScheduledDate, this.settings);
+				if (proposal.newScheduledDate !== undefined) {
+					line = TaskMutator.setScheduledDate(line, proposal.newScheduledDate, this.settings);
 				}
 				if (proposal.newStartDate !== undefined) {
 					line = TaskMutator.setStartDate(line, proposal.newStartDate, this.settings);
@@ -1114,7 +1106,7 @@ export class ActionExecutor {
 		return {
 			proposalId: proposal.id,
 			success: true,
-			message: `Tâche à la ligne ${proposal.lineNumber} mise à jour dans "[[${file.basename}]]".`,
+			message: t('exec.taskUpdated', { line: proposal.lineNumber, note: file.basename }),
 			createdOrModifiedPath: resolved.path
 		};
 	}
@@ -1127,7 +1119,7 @@ export class ActionExecutor {
 			return {
 				proposalId: proposal.id,
 				success: false,
-				message: `Fichier introuvable : "${proposal.targetPath}".`,
+				message: t('exec.notFound', { path: proposal.targetPath }),
 				createdOrModifiedPath: resolved.path
 			};
 		}
@@ -1171,7 +1163,7 @@ export class ActionExecutor {
 		return {
 			proposalId: proposal.id,
 			success: true,
-			message: `${proposal.subtasks.length} sous-tâches insérées dans "[[${file.basename}]]".`,
+			message: t('exec.subtasks', { count: proposal.subtasks.length, note: file.basename }),
 			createdOrModifiedPath: resolved.path
 		};
 	}
@@ -1181,7 +1173,7 @@ export class ActionExecutor {
 		if (!normalized || normalized === '/' || normalized === '.') return;
 
 		try {
-			const folder = (this.app.vault as any).getFolderByPath ? (this.app.vault as any).getFolderByPath(normalized) : this.app.vault.getAbstractFileByPath(normalized);
+			const folder = this.app.vault.getFolderByPath ? this.app.vault.getFolderByPath(normalized) : this.app.vault.getAbstractFileByPath(normalized);
 			if (folder instanceof TFolder) return;
 		} catch {
 			// continue
@@ -1193,7 +1185,7 @@ export class ActionExecutor {
 		for (const part of parts) {
 			current = current ? `${current}/${part}` : part;
 			try {
-				const existing = (this.app.vault as any).getFolderByPath ? (this.app.vault as any).getFolderByPath(current) : this.app.vault.getAbstractFileByPath(current);
+				const existing = this.app.vault.getFolderByPath ? this.app.vault.getFolderByPath(current) : this.app.vault.getAbstractFileByPath(current);
 				if (!existing) {
 					await this.app.vault.createFolder(current);
 				}
@@ -1230,9 +1222,9 @@ export class ActionExecutor {
 				if (content.includes(`[[${cleanTargetName}]]`)) {
 					return content;
 				}
-				return `${content.trim()}\n\n### Liens associés\n${linkText}\n`;
+				return `${content.trim()}\n\n### ${t('exec.relatedHeading')}\n${linkText}\n`;
 			});
-			messages.push(`lien vers [[${cleanTargetName}]] dans [[${sourceBasename}]]`);
+			messages.push(t('exec.linkTo', { target: cleanTargetName, source: sourceBasename }));
 		}
 
 		// 2. Sens Backward ou Both : insérer [[sourceBasename]] dans targetFile
@@ -1243,14 +1235,14 @@ export class ActionExecutor {
 					if (content.includes(`[[${sourceBasename}]]`)) {
 						return content;
 					}
-					return `${content.trim()}\n\n### Liens associés\n${reverseLinkText}\n`;
+					return `${content.trim()}\n\n### ${t('exec.relatedHeading')}\n${reverseLinkText}\n`;
 				});
-				messages.push(`lien inverse vers [[${sourceBasename}]] dans [[${cleanTargetName}]]`);
+				messages.push(t('exec.backlinkTo', { source: sourceBasename, target: cleanTargetName }));
 			} else {
-				messages.push(`note cible [[${cleanTargetName}]] introuvable pour liaison inverse`);
+				messages.push(t('exec.backlinkMissing', { target: cleanTargetName }));
 			}
 		}
 
-		return messages.join(' et ');
+		return messages.join(t('exec.and'));
 	}
 }

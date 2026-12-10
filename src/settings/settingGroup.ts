@@ -151,7 +151,7 @@ export class SettingGroup {
 					pageRun = [];
 					out.push({ type: 'group', cls: 'sbm-native-group sbm-native-sections', items: pageRun });
 				}
-				pageRun.push(page as SettingGroupItem);
+				pageRun.push(page);
 				continue;
 			}
 			pageRun = null;

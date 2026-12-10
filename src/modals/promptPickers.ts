@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { App, Modal, Platform, SuggestModal } from 'obsidian';
 
 /**
@@ -24,7 +25,7 @@ class TextInputModal extends Modal {
 			: contentEl.createEl('input', { cls: 'sbm-prompt-input-field', attr: { type: 'text', placeholder: this.opts.placeholder ?? '' } });
 		field.value = this.opts.value ?? '';
 		const footer = contentEl.createDiv({ cls: 'sbm-prompt-input-footer' });
-		const ok = footer.createEl('button', { cls: 'mod-cta', text: this.opts.cta ?? 'Valider' });
+		const ok = footer.createEl('button', { cls: 'mod-cta', text: this.opts.cta ?? t('common.ok') });
 		const submit = () => {
 			const v = field.value.trim();
 			if (!v) return;

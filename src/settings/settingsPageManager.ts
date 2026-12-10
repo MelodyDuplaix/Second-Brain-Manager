@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import SecondBrainPlugin from '../main';
 import { BaseSettingsPage } from './baseSettingsPage';
 import { MainPage } from './pages/mainPage';
@@ -15,11 +16,11 @@ export const SettingsPageTypesArray: ReadonlyArray<SettingsPageType> = [
 export function getPageName(pageType: SettingsPageType): string {
 	switch (pageType) {
 		case 'main-page':
-			return 'Paramètres généraux';
+			return t('settings.page.main');
 		case 'rewards-page':
-			return 'Récompenses de boutique';
+			return t('settings.page.rewards');
 		case 'prompts-page':
-			return 'Prompts & Actions IA';
+			return t('settings.page.prompts');
 	}
 }
 

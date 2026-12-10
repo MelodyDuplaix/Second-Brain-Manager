@@ -1,9 +1,14 @@
+import { t, dateLocale } from '../i18n';
+import { openSettingsTab } from '../utils/obsidianInternals';
 import { ItemView, WorkspaceLeaf, Notice, setIcon, Modal, App } from 'obsidian';
 import { GoogleCalendarEvent, CalendarViewType } from '../models/googleCalendar';
 import { GoogleCalendarService } from '../services/googleCalendarService';
 import { addMinutesToClock, resolveEventEnd } from '../services/calendarEventsService';
 import SecondBrainPlugin from '../main';
 
+import { asyncHandler } from '../utils/asyncHandler';
+import { ConfirmModal } from '../modals/confirmModal';
+import { localYmd } from '../utils/date';
 export const VIEW_TYPE_CALENDAR = 'sbm-calendar-view';
 
 export class CalendarView extends ItemView {
@@ -26,7 +31,7 @@ export class CalendarView extends ItemView {
 	}
 
 	getDisplayText(): string {
-		return 'Agenda Google';
+		return t('view.googleCalendar');
 	}
 
 	getIcon(): string {
@@ -71,7 +76,7 @@ export class CalendarView extends ItemView {
 			} catch (err: unknown) {
 				const msg = err instanceof Error ? err.message : String(err);
 				console.warn('[Second Brain Manager] Erreur chargement agenda:', err);
-				new Notice(`Erreur Google Calendar: ${msg}`);
+				new Notice(t('gcal.loadError', { message: msg }));
 			}
 		}
 
@@ -130,38 +135,38 @@ export class CalendarView extends ItemView {
 		const titleGroup = navRow.createDiv({ cls: 'sbm-calendar-title-group' });
 		const calIcon = titleGroup.createSpan({ cls: 'sbm-calendar-header-icon' });
 		setIcon(calIcon, 'calendar');
-		titleGroup.createEl('h3', { text: 'Agenda Google', cls: 'sbm-calendar-main-title' });
+		titleGroup.createEl('h3', { text: t('view.googleCalendar'), cls: 'sbm-calendar-main-title' });
 
 		const controlsGroup = navRow.createDiv({ cls: 'sbm-calendar-controls-group' });
 
 		// Boutons de navigation temporelle
-		const prevBtn = controlsGroup.createEl('button', { cls: 'sbm-cal-nav-btn', title: 'Précédent' });
+		const prevBtn = controlsGroup.createEl('button', { cls: 'sbm-cal-nav-btn', title: t('gcal.prev') });
 		setIcon(prevBtn, 'chevron-left');
-		prevBtn.addEventListener('click', async () => {
+		prevBtn.addEventListener('click', asyncHandler(async () => {
 			this.navigateTime(-1);
 			await this.refreshEvents();
-		});
+		}));
 
-		const todayBtn = controlsGroup.createEl('button', { cls: 'sbm-cal-nav-btn sbm-cal-today-btn', text: 'Aujourd\'hui' });
-		todayBtn.addEventListener('click', async () => {
+		const todayBtn = controlsGroup.createEl('button', { cls: 'sbm-cal-nav-btn sbm-cal-today-btn', text: t('date.today') });
+		todayBtn.addEventListener('click', asyncHandler(async () => {
 			this.currentDate = new Date();
 			this.miniCalMonth = new Date(this.currentDate.getFullYear(), this.currentDate.getMonth(), 1);
 			await this.refreshEvents();
-		});
+		}));
 
-		const nextBtn = controlsGroup.createEl('button', { cls: 'sbm-cal-nav-btn', title: 'Suivant' });
+		const nextBtn = controlsGroup.createEl('button', { cls: 'sbm-cal-nav-btn', title: t('gcal.next') });
 		setIcon(nextBtn, 'chevron-right');
-		nextBtn.addEventListener('click', async () => {
+		nextBtn.addEventListener('click', asyncHandler(async () => {
 			this.navigateTime(1);
 			await this.refreshEvents();
-		});
+		}));
 
 		// Sélecteur de mode de vue (Jour / Semaine / Planning)
 		const modeGroup = controlsGroup.createDiv({ cls: 'sbm-cal-mode-selector' });
 		const modes: Array<{ id: CalendarViewType; label: string }> = [
-			{ id: 'day', label: 'Jour' },
-			{ id: 'week', label: 'Semaine' },
-			{ id: 'schedule', label: 'Planning' }
+			{ id: 'day', label: t('gcal.day') },
+			{ id: 'week', label: t('gcal.week') },
+			{ id: 'schedule', label: t('gcal.schedule') }
 		];
 
 		modes.forEach(m => {
@@ -169,16 +174,16 @@ export class CalendarView extends ItemView {
 				cls: `sbm-cal-mode-btn ${this.currentViewMode === m.id ? 'is-active' : ''}`,
 				text: m.label
 			});
-			btn.addEventListener('click', async () => {
+			btn.addEventListener('click', asyncHandler(async () => {
 				this.currentViewMode = m.id;
 				await this.refreshEvents();
-			});
+			}));
 		});
 
 		// Bouton Ajouter Événement
-		const addEventBtn = controlsGroup.createEl('button', { cls: 'sbm-cal-action-btn mod-cta', title: 'Ajouter un événement' });
+		const addEventBtn = controlsGroup.createEl('button', { cls: 'sbm-cal-action-btn mod-cta', title: t('gcal.addEvent') });
 		setIcon(addEventBtn, 'plus');
-		addEventBtn.createSpan({ text: 'Événement' });
+		addEventBtn.createSpan({ text: t('gcal.event') });
 		addEventBtn.addEventListener('click', () => {
 			const selectedDateStr = this.formatDateKey(this.currentDate);
 			new CalendarEventModal(this.app, this.plugin, undefined, selectedDateStr, async () => {
@@ -187,12 +192,12 @@ export class CalendarView extends ItemView {
 		});
 
 		// Bouton Actualiser
-		const refreshBtn = controlsGroup.createEl('button', { cls: 'sbm-cal-action-btn', title: 'Actualiser l\'agenda' });
+		const refreshBtn = controlsGroup.createEl('button', { cls: 'sbm-cal-action-btn', title: t('gcal.refresh') });
 		setIcon(refreshBtn, 'rotate-cw');
 		if (this.isLoading) refreshBtn.addClass('is-loading');
-		refreshBtn.addEventListener('click', async () => {
+		refreshBtn.addEventListener('click', asyncHandler(async () => {
 			await this.refreshEvents();
-		});
+		}));
 
 		// 2. Corps de la vue
 		const bodyEl = container.createDiv({ cls: 'sbm-calendar-body' });
@@ -208,7 +213,7 @@ export class CalendarView extends ItemView {
 		if (this.isLoading) {
 			const loadingEl = bodyEl.createDiv({ cls: 'sbm-cal-loading-state' });
 			loadingEl.createDiv({ cls: 'sbm-cal-spinner' });
-			loadingEl.createSpan({ text: 'Chargement des événements...' });
+			loadingEl.createSpan({ text: t('gcal.loading') });
 			return;
 		}
 
@@ -241,9 +246,9 @@ export class CalendarView extends ItemView {
 	private renderEmptyState(parentEl: HTMLElement): void {
 		const emptyEl = parentEl.createDiv({ cls: 'sbm-cal-empty-state' });
 		setIcon(emptyEl.createDiv({ cls: 'sbm-cal-empty-icon' }), 'calendar-x');
-		emptyEl.createEl('h4', { text: 'Aucun événement pour cette période' });
-		emptyEl.createEl('p', { text: 'Votre agenda est totalement libre.' });
-		const createBtn = emptyEl.createEl('button', { cls: 'mod-cta', text: '➕ Créer un événement' });
+		emptyEl.createEl('h4', { text: t('gcal.noEvents') });
+		emptyEl.createEl('p', { text: t('gcal.free') });
+		const createBtn = emptyEl.createEl('button', { cls: 'mod-cta', text: t('gcal.createEvent') });
 		createBtn.addEventListener('click', () => {
 			const selectedDateStr = this.formatDateKey(this.currentDate);
 			new CalendarEventModal(this.app, this.plugin, undefined, selectedDateStr, async () => {
@@ -261,34 +266,34 @@ export class CalendarView extends ItemView {
 		// En-tête du mini-calendrier (Mois Année + Navigation)
 		const miniHeader = miniCalWrap.createDiv({ cls: 'sbm-mini-cal-header' });
 
-		const prevMonthBtn = miniHeader.createEl('button', { cls: 'sbm-mini-cal-nav-btn', title: 'Mois précédent' });
+		const prevMonthBtn = miniHeader.createEl('button', { cls: 'sbm-mini-cal-nav-btn', title: t('gcal.prevMonth') });
 		setIcon(prevMonthBtn, 'chevron-left');
-		prevMonthBtn.addEventListener('click', async () => {
+		prevMonthBtn.addEventListener('click', asyncHandler(async () => {
 			this.miniCalMonth.setMonth(this.miniCalMonth.getMonth() - 1);
 			await this.refreshEvents();
-		});
+		}));
 
 		const monthLabel = miniHeader.createSpan({ cls: 'sbm-mini-cal-month-label' });
-		const monthName = this.miniCalMonth.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+		const monthName = this.miniCalMonth.toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric' });
 		monthLabel.setText(monthName.charAt(0).toUpperCase() + monthName.slice(1));
-		monthLabel.addEventListener('click', async () => {
+		monthLabel.addEventListener('click', asyncHandler(async () => {
 			this.currentDate = new Date();
 			this.miniCalMonth = new Date(this.currentDate.getFullYear(), this.currentDate.getMonth(), 1);
 			await this.refreshEvents();
-		});
+		}));
 
-		const nextMonthBtn = miniHeader.createEl('button', { cls: 'sbm-mini-cal-nav-btn', title: 'Mois suivant' });
+		const nextMonthBtn = miniHeader.createEl('button', { cls: 'sbm-mini-cal-nav-btn', title: t('gcal.nextMonth') });
 		setIcon(nextMonthBtn, 'chevron-right');
-		nextMonthBtn.addEventListener('click', async () => {
+		nextMonthBtn.addEventListener('click', asyncHandler(async () => {
 			this.miniCalMonth.setMonth(this.miniCalMonth.getMonth() + 1);
 			await this.refreshEvents();
-		});
+		}));
 
 		// Grille des jours
 		const grid = miniCalWrap.createDiv({ cls: 'sbm-mini-cal-grid' });
 
 		// En-têtes (Lu, Ma, Me...)
-		const dayNames = ['Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa', 'Di'];
+		const dayNames = t('gcal.dayNames').split(',');
 		dayNames.forEach(name => {
 			grid.createDiv({ cls: 'sbm-mini-cal-day-name', text: name });
 		});
@@ -355,17 +360,17 @@ export class CalendarView extends ItemView {
 			}
 
 			const eventSummaries = dayEvents.map(e => `• ${e.summary}`).join('\n');
-			cell.title = `${date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}\n${dayEvents.length} événement(s) :\n${eventSummaries}`;
+			cell.title = t('gcal.cellTitle', { date: date.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' }), count: dayEvents.length, list: eventSummaries });
 		} else {
-			cell.title = date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+			cell.title = date.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' });
 		}
 
 		// Clic sur la date -> Déplace la sélection sur ce jour et bascule en mode Jour
-		cell.addEventListener('click', async () => {
+		cell.addEventListener('click', asyncHandler(async () => {
 			this.currentDate = new Date(date);
 			this.currentViewMode = 'day';
 			await this.refreshEvents();
-		});
+		}));
 	}
 
 	/**
@@ -406,20 +411,20 @@ export class CalendarView extends ItemView {
 			});
 
 			const dayHeader = dayCard.createDiv({ cls: 'sbm-week-day-header' });
-			const dayLabel = dayDate.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' });
+			const dayLabel = dayDate.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'short' });
 			dayHeader.createSpan({
 				cls: `sbm-week-day-title ${isToday ? 'is-today' : ''}`,
-				text: isToday ? `📍 Aujourd'hui (${dayLabel})` : dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1)
+				text: isToday ? t('gcal.todayLabel', { date: dayLabel }) : dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1)
 			});
 
 			const headerRight = dayHeader.createDiv({ cls: 'sbm-week-day-header-right' });
 			if (hasEvents) {
-				headerRight.createSpan({ cls: 'sbm-week-events-badge', text: `${dayEvents.length} rdv` });
+				headerRight.createSpan({ cls: 'sbm-week-events-badge', text: t('gcal.appts', { count: dayEvents.length }) });
 			} else {
-				headerRight.createSpan({ cls: 'sbm-week-free-badge', text: 'Libre' });
+				headerRight.createSpan({ cls: 'sbm-week-free-badge', text: t('gcal.freeBadge') });
 			}
 
-			const addBtn = headerRight.createEl('button', { cls: 'sbm-week-quick-add', title: 'Ajouter un événement ce jour' });
+			const addBtn = headerRight.createEl('button', { cls: 'sbm-week-quick-add', title: t('gcal.addOnDay') });
 			setIcon(addBtn, 'plus');
 			addBtn.addEventListener('click', (e) => {
 				e.stopPropagation();
@@ -436,11 +441,11 @@ export class CalendarView extends ItemView {
 			}
 
 			// Clic sur l'en-tête pour zoomer sur la vue Jour
-			dayHeader.addEventListener('click', async () => {
+			dayHeader.addEventListener('click', asyncHandler(async () => {
 				this.currentDate = new Date(dayDate);
 				this.currentViewMode = 'day';
 				await this.refreshEvents();
-			});
+			}));
 		}
 	}
 
@@ -454,7 +459,7 @@ export class CalendarView extends ItemView {
 		// Groupement par date
 		const grouped = new Map<string, GoogleCalendarEvent[]>();
 		eventsToRender.forEach(ev => {
-			const dateKey = ev.start.date || (ev.start.dateTime ? ev.start.dateTime.split('T')[0] : 'Sans date');
+			const dateKey = ev.start.date || (ev.start.dateTime ? ev.start.dateTime.split('T')[0] : t('gcal.noDate'));
 			if (!grouped.has(dateKey)) {
 				grouped.set(dateKey, []);
 			}
@@ -473,15 +478,15 @@ export class CalendarView extends ItemView {
 			const d = new Date(`${dateKey}T00:00:00`);
 			const diffDays = Math.round((d.getTime() - new Date(`${todayStr}T00:00:00`).getTime()) / 86400000);
 
-			if (diffDays === 0) relativeLabel = 'Aujourd\'hui';
-			else if (diffDays === 1) relativeLabel = 'Demain';
-			else if (diffDays === -1) relativeLabel = 'Hier';
-			else if (diffDays > 1 && diffDays <= 6) relativeLabel = `Dans ${diffDays} j`;
-			else if (diffDays >= 7 && diffDays <= 13) relativeLabel = 'Semaine prochaine';
-			else if (diffDays >= 14) relativeLabel = `Dans ${Math.round(diffDays / 7)} sem.`;
+			if (diffDays === 0) relativeLabel = t('date.today');
+			else if (diffDays === 1) relativeLabel = t('date.tomorrow');
+			else if (diffDays === -1) relativeLabel = t('date.yesterday');
+			else if (diffDays > 1 && diffDays <= 6) relativeLabel = t('gcal.inDays', { count: diffDays });
+			else if (diffDays >= 7 && diffDays <= 13) relativeLabel = t('gcal.nextWeek');
+			else if (diffDays >= 14) relativeLabel = t('gcal.inWeeks', { count: Math.round(diffDays / 7) });
 
 			const sectionHeader = section.createDiv({ cls: 'sbm-schedule-header' });
-			const formattedDate = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+			const formattedDate = d.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' });
 			const titleText = formattedDate.charAt(0).toUpperCase() + formattedDate.slice(1);
 
 			const leftGroup = sectionHeader.createDiv({ cls: 'sbm-schedule-header-left' });
@@ -490,7 +495,7 @@ export class CalendarView extends ItemView {
 				leftGroup.createSpan({ cls: `sbm-schedule-rel-badge ${diffDays === 0 ? 'is-today' : ''}`, text: relativeLabel });
 			}
 
-			sectionHeader.createSpan({ cls: 'sbm-schedule-count', text: `${dayEvents.length} événement${dayEvents.length > 1 ? 's' : ''}` });
+			sectionHeader.createSpan({ cls: 'sbm-schedule-count', text: t('gcal.eventCount', { count: dayEvents.length }) });
 
 			const eventsGrid = section.createDiv({ cls: 'sbm-schedule-events-grid' });
 			dayEvents.forEach(ev => {
@@ -521,16 +526,16 @@ export class CalendarView extends ItemView {
 		const options: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' };
 		if (this.currentViewMode === 'day') {
 			const isToday = this.formatDateKey(this.currentDate) === this.formatDateKey(new Date());
-			const formatted = this.currentDate.toLocaleDateString('fr-FR', options);
+			const formatted = this.currentDate.toLocaleDateString(dateLocale(), options);
 			const title = formatted.charAt(0).toUpperCase() + formatted.slice(1);
-			return isToday ? `📍 Aujourd'hui (${title})` : `📅 ${title}`;
+			return isToday ? t('gcal.todayTitle', { date: title }) : `📅 ${title}`;
 		} else if (this.currentViewMode === 'week') {
 			const { timeMin, timeMax } = this.calculateDateRange();
-			const startStr = timeMin.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-			const endStr = timeMax.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-			return `Semaine du ${startStr} au ${endStr}`;
+			const startStr = timeMin.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' });
+			const endStr = timeMax.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' });
+			return t('gcal.weekOf', { start: startStr, end: endStr });
 		} else {
-			return 'Planning des 30 prochains jours';
+			return t('gcal.next30');
 		}
 	}
 
@@ -539,9 +544,9 @@ export class CalendarView extends ItemView {
 		const iconSpan = card.createDiv({ cls: 'sbm-cal-connect-icon' });
 		setIcon(iconSpan, 'calendar-off');
 
-		card.createEl('h3', { text: 'Google Calendar non connecté' });
+		card.createEl('h3', { text: t('gcal.notConnected') });
 		card.createEl('p', {
-			text: 'Connectez votre compte Google pour permettre à l\'IA de consulter votre agenda et de visualiser vos événements ici.'
+			text: t('gcal.connectDesc')
 		});
 
 		const actionsRow = card.createDiv({ cls: 'sbm-cal-connect-actions' });
@@ -551,28 +556,27 @@ export class CalendarView extends ItemView {
 		if (hasCredentials) {
 			const loginBtn = actionsRow.createEl('button', {
 				cls: 'mod-cta sbm-cal-login-btn',
-				text: '🔗 Se connecter à Google Calendar'
+				text: t('gcal.connect')
 			});
-			loginBtn.addEventListener('click', async () => {
+			loginBtn.addEventListener('click', asyncHandler(async () => {
 				loginBtn.disabled = true;
-				loginBtn.setText('⏳ Connexion en cours...');
-				await GoogleCalendarService.startGoogleLogin(this.plugin, async (success) => {
+				loginBtn.setText(t('gcal.connecting'));
+				await GoogleCalendarService.startGoogleLogin(this.plugin, asyncHandler(async (success) => {
 					loginBtn.disabled = false;
-					loginBtn.setText('🔗 Se connecter à Google Calendar');
+					loginBtn.setText(t('gcal.connect'));
 					if (success) {
 						await this.refreshEvents();
 					}
-				});
-			});
+				}));
+			}));
 		}
 
 		const settingsBtn = actionsRow.createEl('button', {
-			text: hasCredentials ? '⚙️ Réglages Google Calendar' : '⚙️ Renseigner Client ID & Secret dans les Réglages',
+			text: hasCredentials ? t('gcal.settings') : t('gcal.enterCreds'),
 			cls: hasCredentials ? '' : 'mod-cta'
 		});
 		settingsBtn.addEventListener('click', () => {
-			(this.app as any).setting?.open?.();
-			(this.app as any).setting?.openTabById?.(this.plugin.manifest.id);
+			openSettingsTab(this.app, this.plugin.manifest.id);
 		});
 	}
 
@@ -580,10 +584,10 @@ export class CalendarView extends ItemView {
 		const card = parentEl.createDiv({ cls: 'sbm-cal-event-card' });
 
 		// Horaires
-		let timeStr = 'Toute la journée';
+		let timeStr = t('gcal.allDay');
 		if (ev.start.dateTime && ev.end.dateTime) {
-			const startTime = new Date(ev.start.dateTime).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-			const endTime = new Date(ev.end.dateTime).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+			const startTime = new Date(ev.start.dateTime).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
+			const endTime = new Date(ev.end.dateTime).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
 			timeStr = `${startTime} - ${endTime}`;
 		}
 
@@ -609,7 +613,7 @@ export class CalendarView extends ItemView {
 		// Actions rapides
 		const actionsWrap = card.createDiv({ cls: 'sbm-cal-card-actions' });
 
-		const editBtn = actionsWrap.createEl('button', { cls: 'sbm-cal-item-action-btn', title: 'Modifier' });
+		const editBtn = actionsWrap.createEl('button', { cls: 'sbm-cal-item-action-btn', title: t('common.edit') });
 		setIcon(editBtn, 'edit-2');
 		editBtn.addEventListener('click', (e) => {
 			e.stopPropagation();
@@ -618,24 +622,24 @@ export class CalendarView extends ItemView {
 			}).open();
 		});
 
-		const deleteBtn = actionsWrap.createEl('button', { cls: 'sbm-cal-item-action-btn is-delete', title: 'Supprimer' });
+		const deleteBtn = actionsWrap.createEl('button', { cls: 'sbm-cal-item-action-btn is-delete', title: t('common.delete') });
 		setIcon(deleteBtn, 'trash-2');
-		deleteBtn.addEventListener('click', async (e) => {
+		deleteBtn.addEventListener('click', (e) => {
 			e.stopPropagation();
-			if (window.confirm(`Voulez-vous supprimer l'événement "${ev.summary}" de Google Calendar ?`)) {
-				try {
-					await GoogleCalendarService.deleteEvent(this.plugin.settings, ev.id, ev.calendarId);
-					new Notice(`Événement "${ev.summary}" supprimé.`);
-					await this.refreshEvents();
-				} catch (err: unknown) {
-					const msg = err instanceof Error ? err.message : String(err);
-					new Notice(`Erreur lors de la suppression: ${msg}`);
-				}
+			new ConfirmModal(this.app, t('gcal.deleteConfirm', { title: ev.summary }), t('gcal.deleteDesc'), asyncHandler(async () => {
+			try {
+				await GoogleCalendarService.deleteEvent(this.plugin.settings, ev.id, ev.calendarId);
+				new Notice(t('gcal.deleted', { title: ev.summary }));
+				await this.refreshEvents();
+			} catch (err: unknown) {
+				const msg = err instanceof Error ? err.message : String(err);
+				new Notice(t('gcal.deleteError', { message: msg }));
 			}
+			})).open();
 		});
 
 		if (ev.htmlLink) {
-			const linkBtn = actionsWrap.createEl('a', { cls: 'sbm-cal-item-action-btn', href: ev.htmlLink, title: 'Ouvrir dans Google Calendar' });
+			const linkBtn = actionsWrap.createEl('a', { cls: 'sbm-cal-item-action-btn', href: ev.htmlLink, title: t('gcal.openInGoogle') });
 			setIcon(linkBtn, 'external-link');
 		}
 	}
@@ -713,19 +717,19 @@ export class CalendarEventModal extends Modal {
 		contentEl.addClass('sbm-cal-event-modal');
 
 		const isEdit = !!this.existingEvent;
-		contentEl.createEl('h2', { text: isEdit ? 'Modifier l\'événement Google Calendar' : 'Nouvel événement Google Calendar' });
+		contentEl.createEl('h2', { text: isEdit ? t('gcal.editTitle') : t('gcal.newTitle') });
 
 		const form = contentEl.createEl('form', { cls: 'sbm-cal-event-form' });
 
 		// Titre
 		const titleGroup = form.createDiv({ cls: 'sbm-form-group' });
-		titleGroup.createEl('label', { text: 'Titre de l\'événement *' });
-		this.titleInput = titleGroup.createEl('input', { type: 'text', placeholder: 'Ex: Rendez-vous client, Point d\'équipe...', value: this.existingEvent?.summary || '' });
+		titleGroup.createEl('label', { text: t('gcal.titleLabel') });
+		this.titleInput = titleGroup.createEl('input', { type: 'text', placeholder: t('gcal.titlePlaceholder'), value: this.existingEvent?.summary || '' });
 		this.titleInput.required = true;
 
 		// Date & Heure
 		const now = new Date();
-		const defaultDate = this.presetDate || now.toISOString().split('T')[0];
+		const defaultDate = this.presetDate || localYmd(now);
 		const defaultTime = this.presetTime || `${String(now.getHours()).padStart(2, '0')}:00`;
 
 		const defaultStartDateTime = this.existingEvent?.start.dateTime;
@@ -735,21 +739,21 @@ export class CalendarEventModal extends Modal {
 		const isAllDayInit = this.existingEvent ? this.existingEvent.allDay : false;
 
 		const allDayRow = form.createDiv({ cls: 'sbm-form-group-inline' });
-		this.allDayToggle = allDayRow.createEl('input', { type: 'checkbox', id: 'sbm-cal-all-day' });
+		this.allDayToggle = allDayRow.createEl('input', { type: 'checkbox', attr: { id: 'sbm-cal-all-day' } });
 		this.allDayToggle.checked = isAllDayInit;
-		allDayRow.createEl('label', { text: 'Événement sur toute la journée', attr: { for: 'sbm-cal-all-day' } });
+		allDayRow.createEl('label', { text: t('gcal.allDayLabel'), attr: { for: 'sbm-cal-all-day' } });
 
 		const startRow = form.createDiv({ cls: 'sbm-form-row' });
 		const startDateGroup = startRow.createDiv({ cls: 'sbm-form-group' });
-		startDateGroup.createEl('label', { text: 'Date de début *' });
+		startDateGroup.createEl('label', { text: t('gcal.startDate') });
 		this.startDateInput = startDateGroup.createEl('input', { type: 'date', value: defaultStartDate });
 
 		const startTimeGroup = startRow.createDiv({ cls: 'sbm-form-group' });
-		startTimeGroup.createEl('label', { text: 'Heure de début' });
+		startTimeGroup.createEl('label', { text: t('gcal.startTime') });
 		this.startTimeInput = startTimeGroup.createEl('input', { type: 'time', value: defaultStartTime });
 
 		const endTimeGroup = startRow.createDiv({ cls: 'sbm-form-group' });
-		endTimeGroup.createEl('label', { text: 'Heure de fin' });
+		endTimeGroup.createEl('label', { text: t('gcal.endTime') });
 		this.endTimeInput = endTimeGroup.createEl('input', { type: 'time', value: this.defaultEndTime(defaultStartTime) });
 		const endHint = endTimeGroup.createDiv({ cls: 'sbm-form-hint' });
 
@@ -757,7 +761,7 @@ export class CalendarEventModal extends Modal {
 		const refreshEndHint = () => {
 			const diff = CalendarEventModal.clockDiff(this.startTimeInput.value, this.endTimeInput.value);
 			endHint.toggleClass('is-visible', diff !== null && diff <= 0);
-			endHint.setText(diff !== null && diff <= 0 ? 'Se termine le lendemain' : '');
+			endHint.setText(diff !== null && diff <= 0 ? t('gcal.nextDay') : '');
 		};
 		refreshEndHint();
 
@@ -791,32 +795,32 @@ export class CalendarEventModal extends Modal {
 
 		// Lieu
 		const locGroup = form.createDiv({ cls: 'sbm-form-group' });
-		locGroup.createEl('label', { text: 'Lieu ou lien de réunion' });
-		this.locationInput = locGroup.createEl('input', { type: 'text', placeholder: 'Ex: Bureau, Zoom, Paris...', value: this.existingEvent?.location || '' });
+		locGroup.createEl('label', { text: t('gcal.location') });
+		this.locationInput = locGroup.createEl('input', { type: 'text', placeholder: t('gcal.locationPlaceholder'), value: this.existingEvent?.location || '' });
 
 		// Description
 		const descGroup = form.createDiv({ cls: 'sbm-form-group' });
-		descGroup.createEl('label', { text: 'Description / Ordre du jour' });
-		this.descInput = descGroup.createEl('textarea', { placeholder: 'Notes, détails...', rows: 3 });
+		descGroup.createEl('label', { text: t('gcal.description') });
+		this.descInput = descGroup.createEl('textarea', { placeholder: t('gcal.notesPlaceholder'), attr: { rows: 3 } });
 		this.descInput.value = this.existingEvent?.description || '';
 
 		// Boutons
 		const actionsRow = form.createDiv({ cls: 'sbm-modal-actions-row' });
-		const cancelBtn = actionsRow.createEl('button', { type: 'button', text: 'Annuler' });
+		const cancelBtn = actionsRow.createEl('button', { type: 'button', text: t('common.cancel') });
 		cancelBtn.addEventListener('click', () => this.close());
 
-		const saveBtn = actionsRow.createEl('button', { type: 'submit', cls: 'mod-cta', text: isEdit ? '💾 Enregistrer les modifications' : '➕ Créer l\'événement' });
+		const saveBtn = actionsRow.createEl('button', { type: 'submit', cls: 'mod-cta', text: isEdit ? t('gcal.saveChanges') : t('gcal.create') });
 
-		form.addEventListener('submit', async (e) => {
+		form.addEventListener('submit', asyncHandler(async (e) => {
 			e.preventDefault();
 			const summary = this.titleInput.value.trim();
 			if (!summary) {
-				new Notice('Le titre de l\'événement est obligatoire.');
+				new Notice(t('gcal.titleRequired'));
 				return;
 			}
 
 			saveBtn.disabled = true;
-			saveBtn.setText('Enregistrement...');
+			saveBtn.setText(t('common.saving'));
 
 			try {
 				const isAllDay = this.allDayToggle.checked;
@@ -827,8 +831,8 @@ export class CalendarEventModal extends Modal {
 					const resolved = resolveEventEnd(startDate, startTime, this.endTimeInput.value);
 					if (!resolved) {
 						saveBtn.disabled = false;
-						saveBtn.setText(isEdit ? 'Enregistrer' : 'Créer');
-						new Notice('Heure de début ou de fin invalide.');
+						saveBtn.setText(isEdit ? t('common.save') : t('common.create'));
+						new Notice(t('gcal.badTime'));
 						return;
 					}
 					endParts = resolved;
@@ -844,7 +848,7 @@ export class CalendarEventModal extends Modal {
 						description: this.descInput.value.trim() || undefined,
 						calendarId: this.existingEvent.calendarId
 					});
-					new Notice(`Événement "${summary}" mis à jour.`);
+					new Notice(t('gcal.updated', { title: summary }));
 				} else {
 					await GoogleCalendarService.createEvent(this.plugin.settings, {
 						summary,
@@ -854,18 +858,18 @@ export class CalendarEventModal extends Modal {
 						location: this.locationInput.value.trim() || undefined,
 						description: this.descInput.value.trim() || undefined
 					});
-					new Notice(`Événement "${summary}" créé dans Google Calendar.`);
+					new Notice(t('gcal.created', { title: summary }));
 				}
 
 				this.close();
 				await this.onSaved();
 			} catch (err: unknown) {
 				saveBtn.disabled = false;
-				saveBtn.setText(isEdit ? 'Enregistrer' : 'Créer');
+				saveBtn.setText(isEdit ? t('common.save') : t('common.create'));
 				const msg = err instanceof Error ? err.message : String(err);
-				new Notice(`Erreur: ${msg}`);
+				new Notice(t('common.errorMsg', { message: msg }));
 			}
-		});
+		}));
 	}
 
 	onClose(): void {

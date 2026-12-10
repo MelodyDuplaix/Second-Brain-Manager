@@ -1,13 +1,12 @@
+import { t } from '../i18n';
+import { plainLinks } from '../utils/text';
 import { App, Notice, normalizePath, TFile, TFolder, setIcon } from 'obsidian';
 import {
 	ActionProposal,
 	ActionResult,
 	UpdateTaskActionProposal,
-	CreateTaskActionProposal,
 	MoveNoteActionProposal,
 	RenameNoteActionProposal,
-	LinkNotesActionProposal,
-	CreateNoteActionProposal,
 	EditNoteActionProposal
 } from '../models/actions';
 import { ActionExecutor } from '../services/actionExecutor';
@@ -17,7 +16,13 @@ import { FileSuggest } from '../suggesters/fileSuggest';
 import { TaskPriority } from '../models/task';
 import { MatrixQuadrant, MatrixFeature } from '../adapters/matrixAdapter';
 
+
+import { asyncHandler } from '../utils/asyncHandler';
+import { localYmd } from '../utils/date';
 export class ActionPreviewWidget {
+	/** Préfixe du tag d'énergie réglé par l'utilisateur, pour afficher le tag tel qu'il sera écrit. */
+	private static energyPrefix = 'energie';
+
 	public static render(
 		containerEl: HTMLElement,
 		proposals: ActionProposal[],
@@ -25,6 +30,7 @@ export class ActionPreviewWidget {
 		app?: App,
 		onExecuted?: (results: ActionResult[]) => void
 	): HTMLElement {
+		this.energyPrefix = executor.energyTagPrefix;
 		const widgetEl = containerEl.createDiv({ cls: 'sbm-action-preview-card' });
 
 		// Sauvegarde des propositions initiales pour pouvoir réinitialiser individuellement
@@ -38,15 +44,15 @@ export class ActionPreviewWidget {
 		const titleRow = headerEl.createDiv({ cls: 'sbm-preview-title-row' });
 
 		const titleEl = titleRow.createEl('h4', {
-			text: `📋 Plan d'Allègement & Tri Proposé (${proposals.length} élément${proposals.length > 1 ? 's' : ''})`,
+			text: t('preview.title', { count: proposals.length }),
 			cls: 'sbm-preview-title'
 		});
 
 		// Boutons d'aide à la sélection rapide
 		if (proposals.length > 1) {
 			const selectToggles = titleRow.createDiv({ cls: 'sbm-preview-select-toggles' });
-			const checkAllBtn = selectToggles.createEl('button', { cls: 'sbm-preview-toggle-btn', text: 'Tout cocher' });
-			const uncheckAllBtn = selectToggles.createEl('button', { cls: 'sbm-preview-toggle-btn', text: 'Tout décocher' });
+			const checkAllBtn = selectToggles.createEl('button', { cls: 'sbm-preview-toggle-btn', text: t('preview.checkAll') });
+			const uncheckAllBtn = selectToggles.createEl('button', { cls: 'sbm-preview-toggle-btn', text: t('preview.uncheckAll') });
 
 			checkAllBtn.addEventListener('click', (e) => {
 				e.preventDefault();
@@ -94,14 +100,14 @@ export class ActionPreviewWidget {
 				let title = '';
 				let line = 0;
 				if (prop.type === 'update_task') {
-					const upProp = prop as UpdateTaskActionProposal;
+					const upProp = prop;
 					title = upProp.taskTitle || upProp.diff?.taskTitle || prop.description;
 					line = upProp.lineNumber;
 				} else if (prop.type === 'create_task') {
-					title = (prop as CreateTaskActionProposal).taskTitle;
+					title = (prop).taskTitle;
 				} else if (prop.type === 'move_note' || prop.type === 'rename_note') {
 					const fn = prop.targetPath.split('/').pop()?.replace(/\.md$/, '') || prop.targetPath;
-					title = prop.description || `Note : ${fn}`;
+					title = prop.description || t('preview.noteLabel', { name: fn });
 				} else {
 					title = prop.description;
 				}
@@ -115,50 +121,51 @@ export class ActionPreviewWidget {
 				const normalized = normalizePath(prop.targetPath);
 				const file = app.vault.getFileByPath(normalized) || app.vault.getAbstractFileByPath(normalized);
 				if (file instanceof TFile) {
-					const leaf = app.workspace.getLeaf ? app.workspace.getLeaf(false) : app.workspace.activeLeaf;
+					const leaf = app.workspace.getLeaf(false);
 					if (leaf) {
 						const l = targetLine !== undefined ? targetLine : initialLineNumber;
 						await leaf.openFile(file, { eState: { line: Math.max(0, l - 1) } });
 					}
 				} else {
-					new Notice(`Fichier introuvable : ${prop.targetPath}`);
+					new Notice(t('preview.fileMissing', { path: prop.targetPath }));
 				}
 			};
 
-			const titleSpan = itemHeader.createSpan({ cls: 'sbm-preview-task-title', text: initialTaskTitle });
-			titleSpan.title = `Ouvrir ${prop.targetPath}${initialLineNumber ? ` à la ligne ${initialLineNumber}` : ''}`;
-			titleSpan.addEventListener('click', async (e) => {
+			const titleSpan = itemHeader.createSpan({ cls: 'sbm-preview-task-title', text: plainLinks(initialTaskTitle) });
+			titleSpan.title = t('preview.openAt', { path: prop.targetPath, line: initialLineNumber ? t('preview.atLine', { line: initialLineNumber }) : '' });
+			titleSpan.addEventListener('click', asyncHandler(async (e) => {
 				e.stopPropagation();
 				await openTaskLocation();
-			});
+			}));
 
 			const fileBasename = prop.targetPath.replace(/\.md$/, '').split('/').pop() || prop.targetPath;
 			const filePill = itemHeader.createSpan({
 				cls: 'sbm-preview-file-pill',
 				text: `📁 [[${fileBasename}]]${initialLineNumber ? ` : L${initialLineNumber}` : ''}`
 			});
-			filePill.title = `Ouvrir ${prop.targetPath}${initialLineNumber ? ` à la ligne ${initialLineNumber}` : ''}`;
-			filePill.addEventListener('click', async (e) => {
+			filePill.title = t('preview.openAt', { path: prop.targetPath, line: initialLineNumber ? t('preview.atLine', { line: initialLineNumber }) : '' });
+			filePill.addEventListener('click', asyncHandler(async (e) => {
 				e.stopPropagation();
 				await openTaskLocation();
-			});
+			}));
 
 			// Bouton direct pour ouvrir la note source
 			const openFileIconBtn = itemHeader.createEl('button', { cls: 'sbm-preview-open-file-btn' });
 			setIcon(openFileIconBtn, 'external-link');
-			openFileIconBtn.title = 'Ouvrir le fichier dans l\'éditeur';
-			openFileIconBtn.addEventListener('click', async (e) => {
+			openFileIconBtn.title = t('preview.openInEditor');
+			openFileIconBtn.addEventListener('click', asyncHandler(async (e) => {
 				e.stopPropagation();
 				await openTaskLocation();
-			});
+			}));
 
 			// B. Ligne des Diffs & Métadonnées comparées
 			const diffsRow = itemContent.createDiv({ cls: 'sbm-preview-diffs-row' });
 			this.renderDiffsRow(diffsRow, prop);
 
 			// C. Raison / Explication de l'IA
-			const reasonText = (prop as UpdateTaskActionProposal).reason || (prop as UpdateTaskActionProposal).diff?.reason || (prop.description !== initialTaskTitle ? prop.description : '');
-			if (reasonText && !reasonText.startsWith('Action sur') && !reasonText.startsWith('Modifier la')) {
+			// Seule une vraie justification s'affiche : la description générée répète le titre et la cible.
+			const reasonText = (prop as UpdateTaskActionProposal).reason || (prop as UpdateTaskActionProposal).diff?.reason;
+			if (reasonText) {
 				const reasonEl = itemContent.createDiv({ cls: 'sbm-preview-reason-box' });
 				reasonEl.createSpan({ text: '💡 ' });
 				reasonEl.createSpan({ text: reasonText });
@@ -175,7 +182,7 @@ export class ActionPreviewWidget {
 				this.renderActionTypeBadges(badgesContainer, prop);
 				this.renderDiffsRow(diffsRow, prop);
 				const currentInfo = getTitleAndLine();
-				titleSpan.setText(currentInfo.title);
+				titleSpan.setText(plainLinks(currentInfo.title));
 			};
 
 			this.renderQuickButtons(
@@ -207,32 +214,32 @@ export class ActionPreviewWidget {
 
 		const applyBtn = actionsRow.createEl('button', {
 			cls: 'sbm-preview-apply-btn mod-cta',
-			text: '⚡ Appliquer les modifications sélectionnées'
+			text: t('preview.applySelected')
 		});
 
 		const cancelBtn = actionsRow.createEl('button', {
 			cls: 'sbm-preview-cancel-btn',
-			text: 'Fermer'
+			text: t('common.close')
 		});
 
-		applyBtn.addEventListener('click', async () => {
+		applyBtn.addEventListener('click', asyncHandler(async () => {
 			const selectedProposals = proposals.filter(p => p.selected);
 			if (selectedProposals.length === 0) {
-				new Notice('Aucune modification sélectionnée.');
+				new Notice(t('preview.noneSelected'));
 				return;
 			}
 
 			applyBtn.disabled = true;
-			applyBtn.setText('Application en cours...');
+			applyBtn.setText(t('preview.applying'));
 
 			const results = await executor.executeProposals(selectedProposals);
 			const successCount = results.filter(r => r.success).length;
 
-			new Notice(`Second Brain : ${successCount}/${selectedProposals.length} modification(s) appliquée(s) !`);
+			new Notice(t('preview.applied', { done: successCount, total: selectedProposals.length }));
 
 			// Rendu des résultats avec boutons directs pour ouvrir les notes créées/modifiées
 			this.renderExecutionResults(widgetEl, results, selectedProposals, app, onExecuted);
-		});
+		}));
 
 		cancelBtn.addEventListener('click', () => {
 			widgetEl.remove();
@@ -248,32 +255,32 @@ export class ActionPreviewWidget {
 		parentEl.empty();
 
 		if (prop.type === 'update_task') {
-			const up = prop as UpdateTaskActionProposal;
+			const up = prop;
 			let hasAny = false;
 
 			// Statut
 			if (up.newStatus === 'cancelled' || up.newStatus === '-') {
 				const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-cancel' });
-				badge.setText('❌ Annuler');
+				badge.setText(t('preview.badge.cancel'));
 				hasAny = true;
 			} else if (up.newStatus === 'done' || up.newStatus === 'completed' || up.newStatus === 'x') {
 				const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-promote' });
-				badge.setText('✅ Terminer');
+				badge.setText(t('preview.badge.complete'));
 				hasAny = true;
 			} else if (up.newStatus === 'in_progress' || up.newStatus === 'in-progress' || up.newStatus === '/') {
 				const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-postpone' });
-				badge.setText('⏳ En cours');
+				badge.setText(t('preview.badge.inProgress'));
 				hasAny = true;
 			} else if (up.newStatus === 'paused') {
 				const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-pause' });
-				badge.setText('⏸️ En pause');
+				badge.setText(t('preview.badge.paused'));
 				hasAny = true;
 			}
 
 			// Échéance
 			if (up.newDueDate === null) {
 				const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-remove-due' });
-				badge.setText('🧹 Retirer date');
+				badge.setText(t('preview.badge.removeDate'));
 				hasAny = true;
 			} else if (up.newDueDate) {
 				const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-postpone' });
@@ -284,11 +291,11 @@ export class ActionPreviewWidget {
 			// Quadrant
 			if (up.newMatrixQuadrant === 'q1') {
 				const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-promote' });
-				badge.setText('🔺 Prioriser (Q1)');
+				badge.setText(t('preview.badge.prioritize'));
 				hasAny = true;
 			} else if (up.newMatrixQuadrant === 'q2') {
 				const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-promote' });
-				badge.setText('🎯 Focus Fond (Q2)');
+				badge.setText(t('preview.badge.focus'));
 				hasAny = true;
 			} else if (up.newMatrixQuadrant === 'q3' || up.newMatrixQuadrant === 'q4') {
 				const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-demote' });
@@ -312,22 +319,22 @@ export class ActionPreviewWidget {
 
 			if (!hasAny) {
 				const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge' });
-				badge.setText('📝 Modifier tâche');
+				badge.setText(t('preview.badge.editTask'));
 			}
 		} else if (prop.type === 'create_task') {
-			const cr = prop as CreateTaskActionProposal;
+			const cr = prop;
 			const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-create' });
-			badge.setText('➕ Créer tâche');
+			badge.setText(t('preview.badge.createTask'));
 			if (cr.dueDate) {
 				const dateBadge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-postpone' });
 				dateBadge.setText(`📅 ${cr.dueDate}`);
 			} else {
 				const noDateBadge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-remove-due' });
-				noDateBadge.setText('🧹 Sans date');
+				noDateBadge.setText(t('preview.badge.noDate'));
 			}
 		} else if (prop.type === 'decompose_task') {
 			const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-decompose' });
-			badge.setText('🧩 Décomposer');
+			badge.setText(t('preview.badge.decompose'));
 		} else if (prop.type === 'move_note' || prop.type === 'rename_note') {
 			const move = prop as MoveNoteActionProposal;
 			const rename = prop as RenameNoteActionProposal;
@@ -335,13 +342,13 @@ export class ActionPreviewWidget {
 
 			if (move.destinationFolder) {
 				const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-move' });
-				badge.setText(`📁 Ranger dans ${move.destinationFolder}`);
+				badge.setText(t('preview.badge.moveTo', { folder: move.destinationFolder }));
 				hasAny = true;
 			}
 			if (move.newFileName || rename.newFileName) {
 				const name = move.newFileName || rename.newFileName;
 				const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-rename' });
-				badge.setText(`✏️ Renommer : ${name.replace(/\.md$/, '')}`);
+				badge.setText(t('preview.badge.rename', { name: name.replace(/\.md$/, '') }));
 				hasAny = true;
 			}
 			if (move.targetNoteName) {
@@ -352,39 +359,39 @@ export class ActionPreviewWidget {
 			}
 			if (move.appendContent) {
 				const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-append' });
-				badge.setText('📌 Ajouter texte');
+				badge.setText(t('preview.badge.addText'));
 				hasAny = true;
 			}
 
 			if (!hasAny) {
 				const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-move' });
-				badge.setText('📁 Note');
+				badge.setText(t('preview.badge.note'));
 			}
 		} else if (prop.type === 'link_notes') {
-			const link = prop as LinkNotesActionProposal;
+			const link = prop;
 			const dirIcon = link.linkDirection === 'backward' ? '⬅️' : link.linkDirection === 'both' ? '⇄' : '➔';
 			const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-link' });
 			badge.setText(`🔗 ${dirIcon} [[${link.targetNoteName}]]`);
 		} else if (prop.type === 'create_note') {
 			const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-create-note' });
-			badge.setText('📝 Créer note');
+			badge.setText(t('preview.badge.createNote'));
 		} else if (prop.type === 'append_to_note') {
 			const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-append' });
-			badge.setText('📌 Ajouter à note');
+			badge.setText(t('preview.badge.appendNote'));
 		} else if (prop.type === 'edit_note') {
 			const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-append' });
-			badge.setText('✏️ Modifier note');
+			badge.setText(t('preview.badge.editNote'));
 		} else if (prop.type === 'create_calendar_event') {
-			const calProp = prop as any;
+			const calProp = prop;
 			const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-create' });
-			badge.setText(`📅 Agenda : ${calProp.startDate || ''}${calProp.startTime ? ` à ${calProp.startTime}` : ''}`);
+			badge.setText(t('preview.badge.calendar', { date: calProp.startDate || '', time: calProp.startTime ? t('preview.atTime', { time: calProp.startTime }) : '' }));
 		} else if (prop.type === 'update_calendar_event') {
-			const calProp = prop as any;
+			const calProp = prop;
 			const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-postpone' });
-			badge.setText(`📅 Modifier agenda : ${calProp.title || calProp.eventId}`);
+			badge.setText(t('preview.badge.editCalendar', { title: calProp.title || calProp.eventId }));
 		} else {
 			const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge' });
-			badge.setText('📄 Action note');
+			badge.setText(t('preview.badge.noteAction'));
 		}
 	}
 
@@ -392,18 +399,21 @@ export class ActionPreviewWidget {
 	 * Rendu des diffs comparés pour toutes les actions actives.
 	 */
 	private static renderDiffsRow(diffsRow: HTMLElement, prop: ActionProposal): void {
+		const energyPrefix = this.energyPrefix;
 		diffsRow.empty();
 
 		const fileBasename = prop.targetPath.replace(/\.md$/, '').split('/').pop() || prop.targetPath;
 
 		if (prop.type === 'update_task') {
-			const upProp = prop as UpdateTaskActionProposal;
+			const upProp = prop;
 			const diff = upProp.diff;
 
 			// 1. Échéance
 			if (upProp.newDueDate !== undefined || diff?.newDueDate !== undefined) {
-				const oldDue = diff?.oldDueDate || 'Non définie';
+				const oldDue = diff?.oldDueDate || t('preview.notSet');
 				const newDue = upProp.newDueDate !== undefined ? upProp.newDueDate : diff?.newDueDate;
+				// Une valeur identique à l'ancienne n'est pas un changement : rien à montrer
+				if (newDue && newDue === diff?.oldDueDate) { /* inchangée */ } else {
 				const dueDiffPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
 				dueDiffPill.createSpan({ text: '📅 ' });
 				if (newDue) {
@@ -411,41 +421,44 @@ export class ActionPreviewWidget {
 					dueDiffPill.createSpan({ text: `${newDue}`, cls: 'sbm-diff-new' });
 				} else {
 					dueDiffPill.createSpan({ text: `${oldDue} ➔ `, cls: 'sbm-diff-old' });
-					dueDiffPill.createSpan({ text: 'Supprimée', cls: 'sbm-diff-removed' });
+					dueDiffPill.createSpan({ text: t('preview.removed'), cls: 'sbm-diff-removed' });
+				}
 				}
 			}
 
 			// 2. Quadrant / Matrice
 			if (MatrixFeature.isEnabled() && (upProp.newMatrixQuadrant !== undefined || diff?.newQuadrant !== undefined)) {
-				const oldQ = diff?.oldQuadrant ? diff.oldQuadrant.toUpperCase() : 'Non classé';
-				const newQ = (upProp.newMatrixQuadrant || diff?.newQuadrant || '').toUpperCase();
-				if (newQ) {
+				const oldQ = diff?.oldQuadrant ? diff.oldQuadrant.toUpperCase() : t('preview.unclassified');
+				const newQ = (upProp.newMatrixQuadrant || diff?.newQuadrant || '').replace(/^#/, '').toUpperCase();
+				if (newQ && newQ !== oldQ.replace(/^#/, '')) {
 					const quadPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
 					quadPill.createSpan({ text: '🎯 ' });
 					quadPill.createSpan({ text: `${oldQ} ➔ `, cls: 'sbm-diff-old' });
-					quadPill.createSpan({ text: `#${newQ}`, cls: 'sbm-diff-new' });
+					quadPill.createSpan({ text: newQ, cls: 'sbm-diff-new' });
 				}
 			}
 
 			// 3. Priorité
 			if (upProp.newPriority !== undefined || diff?.newPriority !== undefined) {
-				const oldP = diff?.oldPriority || 'Normale';
-				const newP = upProp.newPriority || diff?.newPriority || 'Normale';
+				const oldP = diff?.oldPriority || t('preview.normal');
+				const newP = upProp.newPriority || diff?.newPriority || t('preview.normal');
+				if (newP !== oldP) {
 				const prioPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
 				prioPill.createSpan({ text: '🔺 ' });
 				prioPill.createSpan({ text: `${oldP} ➔ `, cls: 'sbm-diff-old' });
 				prioPill.createSpan({ text: `${newP}`, cls: 'sbm-diff-new' });
+				}
 			}
 
 			// 4. Énergie
 			if (upProp.newEnergy !== undefined || diff?.newEnergy !== undefined) {
-				const oldE = diff?.oldEnergy ? `#energie/${diff.oldEnergy}` : 'Non définie';
+				const oldE = diff?.oldEnergy ? `#${energyPrefix}/${diff.oldEnergy}` : t('preview.notSet');
 				const newE = upProp.newEnergy !== undefined ? upProp.newEnergy : diff?.newEnergy;
-				if (newE !== undefined) {
+				if (newE !== undefined && String(newE) !== String(diff?.oldEnergy ?? '')) {
 					const energyPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
 					energyPill.createSpan({ text: '⚡ ' });
 					energyPill.createSpan({ text: `${oldE} ➔ `, cls: 'sbm-diff-old' });
-					energyPill.createSpan({ text: `#energie/${newE}`, cls: 'sbm-diff-new' });
+					energyPill.createSpan({ text: `#${energyPrefix}/${newE}`, cls: 'sbm-diff-new' });
 				}
 			}
 
@@ -454,16 +467,16 @@ export class ActionPreviewWidget {
 				const newS = upProp.newStatus || diff?.newStatus;
 				if (newS === 'cancelled' || newS === '-') {
 					const statusPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill is-cancelled-diff' });
-					statusPill.createSpan({ text: '❌ Statut : Annulée [-]' });
+					statusPill.createSpan({ text: t('preview.status.cancelled') });
 				} else if (newS === 'done' || newS === 'completed' || newS === 'x') {
 					const statusPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill is-done-diff' });
-					statusPill.createSpan({ text: '✅ Statut : Terminée [x]' });
+					statusPill.createSpan({ text: t('preview.status.done') });
 				} else if (newS === 'in-progress' || newS === 'in_progress' || newS === '/') {
 					const statusPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill is-progress-diff' });
-					statusPill.createSpan({ text: '⏳ Statut : En cours [/]' });
+					statusPill.createSpan({ text: t('preview.status.inProgress') });
 				} else if (newS === 'paused') {
 					const statusPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill is-paused-diff' });
-					statusPill.createSpan({ text: '⏸️ Statut : En pause' });
+					statusPill.createSpan({ text: t('preview.status.paused') });
 				}
 			}
 		} else if (prop.type === 'move_note' || prop.type === 'rename_note') {
@@ -472,37 +485,37 @@ export class ActionPreviewWidget {
 
 			if (moveProp.destinationFolder) {
 				const movePill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
-				movePill.createSpan({ text: '📁 Dossier : ' });
+				movePill.createSpan({ text: t('preview.folder') });
 				movePill.createSpan({ text: moveProp.destinationFolder, cls: 'sbm-diff-new' });
 			}
 
 			const newName = moveProp.newFileName || renameProp.newFileName;
 			if (newName) {
 				const renamePill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
-				renamePill.createSpan({ text: '✏️ Nom : ' });
+				renamePill.createSpan({ text: t('preview.name') });
 				renamePill.createSpan({ text: `${fileBasename} ➔ `, cls: 'sbm-diff-old' });
 				renamePill.createSpan({ text: newName.replace(/\.md$/, ''), cls: 'sbm-diff-new' });
 			}
 
 			if (moveProp.targetNoteName) {
-				const dirLabel = moveProp.linkDirection === 'backward' ? '⬅️ Dans cible' : moveProp.linkDirection === 'both' ? '⇄ Bidirectionnel' : '➔ Dans cette note';
+				const dirLabel = moveProp.linkDirection === 'backward' ? t('preview.link.backward') : moveProp.linkDirection === 'both' ? t('preview.link.both') : t('preview.link.forward');
 				const linkPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
-				linkPill.createSpan({ text: `🔗 Lien (${dirLabel}) : ` });
+				linkPill.createSpan({ text: t('preview.link', { direction: dirLabel }) });
 				linkPill.createSpan({ text: `[[${moveProp.targetNoteName}]]`, cls: 'sbm-diff-new' });
 			}
 
 			if (moveProp.appendContent) {
 				const appendPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
-				appendPill.createSpan({ text: '📌 Texte inséré', cls: 'sbm-diff-new' });
+				appendPill.createSpan({ text: t('preview.textInserted'), cls: 'sbm-diff-new' });
 			}
 		} else if (prop.type === 'create_task') {
-			const crProp = prop as CreateTaskActionProposal;
+			const crProp = prop;
 			const dueDiffPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
 			dueDiffPill.createSpan({ text: '📅 ' });
 			if (crProp.dueDate) {
-				dueDiffPill.createSpan({ text: `Échéance : ${crProp.dueDate}`, cls: 'sbm-diff-new' });
+				dueDiffPill.createSpan({ text: t('preview.due', { date: crProp.dueDate }), cls: 'sbm-diff-new' });
 			} else {
-				dueDiffPill.createSpan({ text: 'Sans date', cls: 'sbm-diff-removed' });
+				dueDiffPill.createSpan({ text: t('cal.undated'), cls: 'sbm-diff-removed' });
 			}
 			if (crProp.matrixQuadrant && MatrixFeature.isEnabled()) {
 				const quadPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
@@ -512,7 +525,7 @@ export class ActionPreviewWidget {
 			if (crProp.energy !== undefined) {
 				const energyPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
 				energyPill.createSpan({ text: '⚡ ' });
-				energyPill.createSpan({ text: `#energie/${crProp.energy}`, cls: 'sbm-diff-new' });
+				energyPill.createSpan({ text: `#${energyPrefix}/${crProp.energy}`, cls: 'sbm-diff-new' });
 			}
 			if (crProp.priority) {
 				const prioPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
@@ -520,31 +533,42 @@ export class ActionPreviewWidget {
 				prioPill.createSpan({ text: crProp.priority, cls: 'sbm-diff-new' });
 			}
 		} else if (prop.type === 'link_notes') {
-			const linkProp = prop as LinkNotesActionProposal;
+			const linkProp = prop;
 			const linkPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
-			linkPill.createSpan({ text: '🔗 Lier avec : ' });
+			linkPill.createSpan({ text: t('preview.linkWith') });
 			linkPill.createSpan({ text: `[[${linkProp.targetNoteName}]]`, cls: 'sbm-diff-new' });
 		} else if (prop.type === 'edit_note') {
 			this.renderEditNoteDiff(diffsRow, prop);
 		} else if (prop.type === 'create_note') {
-			const createProp = prop as CreateNoteActionProposal;
+			const createProp = prop;
 			const notePill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
-			notePill.createSpan({ text: '📝 Création : ' });
+			notePill.createSpan({ text: t('preview.creation') });
 			notePill.createSpan({ text: `${createProp.folder || 'Inbox'}/${createProp.fileName || 'Note.md'}`, cls: 'sbm-diff-new' });
 		} else if (prop.type === 'create_calendar_event') {
-			const calProp = prop as any;
+			const calProp = prop;
 			const calPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
-			calPill.createSpan({ text: '📅 Événement : ' });
-			calPill.createSpan({ text: `${calProp.startDate}${calProp.startTime ? ` à ${calProp.startTime}` : ' (toute la journée)'}`, cls: 'sbm-diff-new' });
+			calPill.createSpan({ text: t('preview.event') });
+			calPill.createSpan({ text: t('preview.eventTime', { date: calProp.startDate, time: calProp.startTime ? t('preview.atTime', { time: calProp.startTime }) : t('preview.allDay') }), cls: 'sbm-diff-new' });
 			if (calProp.location) {
 				const locPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
 				locPill.createSpan({ text: '📍 ' });
 				locPill.createSpan({ text: calProp.location, cls: 'sbm-diff-new' });
 			}
+		} else if (prop.type === 'decompose_task') {
+			const list = diffsRow.createEl('ul', { cls: 'sbm-preview-subtasks' });
+			for (const st of prop.subtasks) {
+				const item = list.createEl('li');
+				// Intitulé en clair, métadonnées (dates, tags) en retrait
+				const title = plainLinks(st.title);
+				const cut = title.search(/\s(?:[📅⏳🛫✅⏫🔼🔽⏬🔺]|#[^\s#])/u);
+				item.createSpan({ text: cut > 0 ? title.slice(0, cut) : title });
+				if (cut > 0) item.createSpan({ cls: 'sbm-preview-subtask-meta', text: title.slice(cut) });
+				if (st.energy !== undefined) item.createSpan({ cls: 'sbm-preview-subtask-meta', text: ` #${energyPrefix}/${st.energy}` });
+			}
 		} else if (prop.type === 'update_calendar_event') {
-			const calProp = prop as any;
+			const calProp = prop;
 			const calPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
-			calPill.createSpan({ text: '📅 Modification agenda : ' });
+			calPill.createSpan({ text: t('preview.editEvent') });
 			calPill.createSpan({ text: calProp.title || calProp.eventId, cls: 'sbm-diff-new' });
 		}
 	}
@@ -561,11 +585,11 @@ export class ActionPreviewWidget {
 		const before = excerpt(prop.previousText ?? '');
 		const after = excerpt(prop.replacement);
 		const oldEl = box.createDiv({ cls: 'sbm-edit-note-diff-side is-old' });
-		oldEl.createDiv({ cls: 'sbm-edit-note-diff-label', text: `Avant · ${before.lines} ligne${before.lines > 1 ? 's' : ''}` });
-		oldEl.createEl('pre', { cls: 'sbm-edit-note-diff-text', text: before.head || '(vide)' });
+		oldEl.createDiv({ cls: 'sbm-edit-note-diff-label', text: t('preview.before', { count: before.lines }) });
+		oldEl.createEl('pre', { cls: 'sbm-edit-note-diff-text', text: before.head || t('preview.empty') });
 		const newEl = box.createDiv({ cls: 'sbm-edit-note-diff-side is-new' });
-		newEl.createDiv({ cls: 'sbm-edit-note-diff-label', text: `Après · ${after.lines} ligne${after.lines > 1 ? 's' : ''}` });
-		newEl.createEl('pre', { cls: 'sbm-edit-note-diff-text', text: after.head || '(vide)' });
+		newEl.createDiv({ cls: 'sbm-edit-note-diff-label', text: t('preview.after', { count: after.lines }) });
+		newEl.createEl('pre', { cls: 'sbm-edit-note-diff-text', text: after.head || t('preview.empty') });
 	}
 
 	/**
@@ -584,10 +608,10 @@ export class ActionPreviewWidget {
 	): void {
 		quickBar.empty();
 
-		const todayStr = new Date().toISOString().split('T')[0];
+		const todayStr = localYmd();
 		const tomorrow = new Date();
 		tomorrow.setDate(tomorrow.getDate() + 1);
-		const tomorrowStr = tomorrow.toISOString().split('T')[0];
+		const tomorrowStr = localYmd(tomorrow);
 
 		const isTask = prop.type === 'update_task' || prop.type === 'create_task' || prop.type === 'decompose_task';
 
@@ -595,21 +619,21 @@ export class ActionPreviewWidget {
 		if (executor && itemRow) {
 			const applySingleBtn = quickBar.createEl('button', {
 				cls: 'sbm-preview-quick-btn btn-apply-single mod-cta',
-				text: '⚡ Appliquer'
+				text: t('preview.apply')
 			});
-			applySingleBtn.title = 'Appliquer immédiatement et séparément cette action seule';
-			applySingleBtn.addEventListener('click', async (e) => {
+			applySingleBtn.title = t('preview.applyOneTooltip');
+			applySingleBtn.addEventListener('click', asyncHandler(async (e) => {
 				e.preventDefault();
 				e.stopPropagation();
 				applySingleBtn.disabled = true;
-				applySingleBtn.setText('Application...');
+				applySingleBtn.setText(t('preview.applyingShort'));
 
 				try {
 					const results = await executor.executeProposals([prop]);
 					const result = results[0];
 
 					if (result && result.success) {
-						new Notice(`Action appliquée : ${result.message}`);
+						new Notice(t('preview.actionApplied', { message: result.message }));
 						itemRow.empty();
 						itemRow.className = 'sbm-preview-item is-applied';
 						const appliedBox = itemRow.createDiv({ cls: 'sbm-preview-applied-box' });
@@ -618,12 +642,12 @@ export class ActionPreviewWidget {
 						if (result.createdOrModifiedPath && app) {
 							const openBtn = appliedBox.createEl('button', {
 								cls: 'sbm-preview-open-applied-btn',
-								text: '📄 Ouvrir'
+								text: t('preview.open')
 							});
-							openBtn.title = `Ouvrir ${result.createdOrModifiedPath}`;
-							openBtn.addEventListener('click', async () => {
+							openBtn.title = t('preview.openPath', { path: result.createdOrModifiedPath ?? '' });
+							openBtn.addEventListener('click', asyncHandler(async () => {
 								await ActionPreviewWidget.openNote(app, result.createdOrModifiedPath!);
-							});
+							}));
 						}
 
 						if (proposals) {
@@ -633,40 +657,40 @@ export class ActionPreviewWidget {
 							}
 							if (titleHeaderEl) {
 								if (proposals.length === 0) {
-									titleHeaderEl.setText('📋 Toutes les modifications ont été appliquées !');
+									titleHeaderEl.setText(t('preview.allApplied'));
 								} else {
-									titleHeaderEl.setText(`📋 Plan d'Allègement & Tri Proposé (${proposals.length} restant${proposals.length > 1 ? 's' : ''})`);
+									titleHeaderEl.setText(t('preview.remaining', { count: proposals.length }));
 								}
 							}
 						}
 					} else {
-						const errMsg = result?.message || 'Erreur lors de l\'exécution';
-						new Notice(`Échec de l'action : ${errMsg}`);
+						const errMsg = result?.message || t('preview.execError');
+						new Notice(t('preview.actionFailed', { message: errMsg }));
 						applySingleBtn.disabled = false;
-						applySingleBtn.setText('⚡ Appliquer');
+						applySingleBtn.setText(t('preview.apply'));
 					}
 				} catch (err: unknown) {
 					const errMsg = err instanceof Error ? err.message : String(err);
-					new Notice(`Erreur : ${errMsg}`);
+					new Notice(t('preview.error', { message: errMsg }));
 					applySingleBtn.disabled = false;
-					applySingleBtn.setText('⚡ Appliquer');
+					applySingleBtn.setText(t('preview.apply'));
 				}
-			});
+			}));
 		}
 
 		if (isTask) {
 			// Bouton Reporter à Demain (conserve les autres actions configurées)
 			const deferBtn = quickBar.createEl('button', {
 				cls: 'sbm-preview-quick-btn',
-				text: '⏩ Demain'
+				text: t('preview.tomorrow')
 			});
-			deferBtn.title = `Reporter l'échéance à demain (${tomorrowStr})`;
+			deferBtn.title = t('preview.tomorrowTooltip', { date: tomorrowStr });
 			deferBtn.addEventListener('click', (e) => {
 				e.preventDefault();
 				if (prop.type === 'create_task') {
-					(prop as CreateTaskActionProposal).dueDate = tomorrowStr;
+					(prop).dueDate = tomorrowStr;
 				} else if (prop.type === 'update_task') {
-					const up = prop as UpdateTaskActionProposal;
+					const up = prop;
 					up.newDueDate = tomorrowStr;
 					if (up.newStatus === 'cancelled') up.newStatus = undefined;
 				}
@@ -676,15 +700,15 @@ export class ActionPreviewWidget {
 			// Bouton Reporter à Aujourd'hui
 			const todayBtn = quickBar.createEl('button', {
 				cls: 'sbm-preview-quick-btn',
-				text: '📅 Aujourd\'hui'
+				text: t('preview.today')
 			});
-			todayBtn.title = `Replanifier à aujourd'hui (${todayStr})`;
+			todayBtn.title = t('preview.todayTooltip', { date: todayStr });
 			todayBtn.addEventListener('click', (e) => {
 				e.preventDefault();
 				if (prop.type === 'create_task') {
-					(prop as CreateTaskActionProposal).dueDate = todayStr;
+					(prop).dueDate = todayStr;
 				} else if (prop.type === 'update_task') {
-					const up = prop as UpdateTaskActionProposal;
+					const up = prop;
 					up.newDueDate = todayStr;
 					if (up.newStatus === 'cancelled') up.newStatus = undefined;
 				}
@@ -694,20 +718,20 @@ export class ActionPreviewWidget {
 			// Bouton Retirer échéance (Sans date)
 			const removeDueBtn = quickBar.createEl('button', {
 				cls: 'sbm-preview-quick-btn',
-				text: '🧹 Sans date'
+				text: t('preview.badge.noDate')
 			});
-			removeDueBtn.title = 'Supprimer l\'échéance pour alléger la pression mentale';
+			removeDueBtn.title = t('preview.noDateTooltip');
 			removeDueBtn.addEventListener('click', (e) => {
 				e.preventDefault();
 				if (prop.type === 'create_task') {
-					const cr = prop as CreateTaskActionProposal;
+					const cr = prop;
 					cr.dueDate = undefined;
-					(cr as any).scheduledDate = null;
+					cr.scheduledDate = null;
 					cr.startDate = undefined;
 				} else if (prop.type === 'update_task') {
-					const up = prop as UpdateTaskActionProposal;
+					const up = prop;
 					up.newDueDate = null;
-					(up as any).newScheduledDate = null;
+					up.newScheduledDate = null;
 					up.newStartDate = null;
 				}
 				updateUI();
@@ -715,12 +739,12 @@ export class ActionPreviewWidget {
 
 			// Bouton Annuler / Obsolète (uniquement pertinent pour tâche existante)
 			if (prop.type === 'update_task') {
-				const up = prop as UpdateTaskActionProposal;
+				const up = prop;
 				const cancelTaskBtn = quickBar.createEl('button', {
 					cls: 'sbm-preview-quick-btn btn-danger',
-					text: '❌ Annuler'
+					text: t('preview.badge.cancel')
 				});
-				cancelTaskBtn.title = 'Marquer la tâche comme annulée / obsolète (- [-])';
+				cancelTaskBtn.title = t('preview.cancelTooltip');
 				cancelTaskBtn.addEventListener('click', (e) => {
 					e.preventDefault();
 					up.newStatus = up.newStatus === 'cancelled' ? undefined : 'cancelled';
@@ -730,21 +754,21 @@ export class ActionPreviewWidget {
 				if (app && itemRow && up.targetPath && up.lineNumber) {
 					const deleteTaskBtn = quickBar.createEl('button', {
 						cls: 'sbm-preview-quick-btn btn-danger',
-						text: '🗑️ Supprimer'
+						text: t('preview.delete')
 					});
-					deleteTaskBtn.title = 'Supprimer définitivement la tâche de la note';
+					deleteTaskBtn.title = t('preview.deleteTooltip');
 					let armTimer: number | null = null;
 					const disarm = () => {
 						deleteTaskBtn.removeClass('is-armed');
-						deleteTaskBtn.setText('🗑️ Supprimer');
+						deleteTaskBtn.setText(t('preview.delete'));
 						armTimer = null;
 					};
-					deleteTaskBtn.addEventListener('click', async (e) => {
+					deleteTaskBtn.addEventListener('click', asyncHandler(async (e) => {
 						e.preventDefault();
 						e.stopPropagation();
 						if (armTimer === null) {
 							deleteTaskBtn.addClass('is-armed');
-							deleteTaskBtn.setText('Confirmer ?');
+							deleteTaskBtn.setText(t('preview.confirm'));
 							armTimer = window.setTimeout(disarm, 4000);
 							return;
 						}
@@ -757,34 +781,34 @@ export class ActionPreviewWidget {
 							title
 						});
 						if (!removed) {
-							new Notice('Impossible de retrouver la tâche à supprimer.');
+							new Notice(t('preview.deleteMissing'));
 							disarm();
 							return;
 						}
-						new Notice(`🗑️ Tâche supprimée${title ? ` : ${title}` : ''}`);
+						new Notice(t('preview.deletedIcon', { title: title ? `: ${title}` : '' }));
 						itemRow.empty();
 						itemRow.className = 'sbm-preview-item is-applied';
 						const box = itemRow.createDiv({ cls: 'sbm-preview-applied-box' });
 						box.createSpan({ cls: 'sbm-preview-applied-icon', text: '🗑️' });
-						box.createSpan({ cls: 'sbm-preview-applied-text', text: `Tâche supprimée${title ? ` : ${title}` : ''}` });
+						box.createSpan({ cls: 'sbm-preview-applied-text', text: t('preview.deleted', { title: title ? `: ${title}` : '' }) });
 						if (proposals) {
 							const idx = proposals.indexOf(prop);
 							if (idx !== -1) proposals.splice(idx, 1);
 							if (titleHeaderEl) {
 								titleHeaderEl.setText(proposals.length === 0
-									? '📋 Toutes les modifications ont été appliquées !'
-									: `📋 Plan d'Allègement & Tri Proposé (${proposals.length} restant${proposals.length > 1 ? 's' : ''})`);
+									? t('preview.allApplied')
+									: t('preview.remaining', { count: proposals.length }));
 							}
 						}
-					});
+					}));
 				}
 
 				const isPausedProposal = up.newStatus === 'paused';
 				const pauseTaskBtn = quickBar.createEl('button', {
 					cls: `sbm-preview-quick-btn ${isPausedProposal ? 'is-active' : ''}`,
-					text: isPausedProposal ? '⏸️ En pause' : '⏸️ Mettre en pause'
+					text: isPausedProposal ? t('preview.badge.paused') : t('preview.pause')
 				});
-				pauseTaskBtn.title = isPausedProposal ? 'Annuler la mise en pause' : 'Mettre cette tâche en pause (On Hold)';
+				pauseTaskBtn.title = isPausedProposal ? t('preview.unpauseTooltip') : t('preview.pauseTooltip');
 				pauseTaskBtn.addEventListener('click', (e) => {
 					e.preventDefault();
 					up.newStatus = up.newStatus === 'paused' ? undefined : 'paused';
@@ -797,15 +821,15 @@ export class ActionPreviewWidget {
 				cls: 'sbm-preview-quick-btn',
 				text: '🔺 Q1'
 			});
-			q1Btn.title = 'Classer en Q1 (Urgent & Important)';
+			q1Btn.title = t('preview.q1Tooltip');
 			if (!MatrixFeature.isEnabled()) q1Btn.hide();
 			q1Btn.addEventListener('click', (e) => {
 				e.preventDefault();
 				if (prop.type === 'create_task') {
-					const cr = prop as CreateTaskActionProposal;
+					const cr = prop;
 					cr.matrixQuadrant = cr.matrixQuadrant === 'q1' ? undefined : 'q1';
 				} else if (prop.type === 'update_task') {
-					const up = prop as UpdateTaskActionProposal;
+					const up = prop;
 					up.newMatrixQuadrant = up.newMatrixQuadrant === 'q1' ? undefined : 'q1';
 				}
 				updateUI();
@@ -815,9 +839,9 @@ export class ActionPreviewWidget {
 		// Bouton "⚙️ Modifier l'action" (Point unique et complet de configuration)
 		const customizeBtn = quickBar.createEl('button', {
 			cls: 'sbm-preview-quick-btn btn-customize',
-			text: '⚙️ Modifier'
+			text: t('preview.edit')
 		});
-		customizeBtn.title = 'Modifier et configurer les paramètres de l\'action (date, quadrant, énergie, dossier, renommage, liaisons...)';
+		customizeBtn.title = t('preview.editTooltip');
 		customizeBtn.addEventListener('click', (e) => {
 			e.preventDefault();
 			const isCollapsed = editDrawer.classList.contains('is-collapsed');
@@ -844,12 +868,12 @@ export class ActionPreviewWidget {
 
 		const drawerHeader = drawerEl.createDiv({ cls: 'sbm-edit-drawer-header' });
 		const titleWrap = drawerHeader.createDiv({ cls: 'sbm-edit-drawer-title-wrap' });
-		titleWrap.createSpan({ cls: 'sbm-edit-drawer-title', text: '⚙️ Modifier l\'action' });
-		titleWrap.createEl('small', { cls: 'sbm-edit-drawer-subtitle', text: 'Vous pouvez modifier et combiner plusieurs paramètres ci-dessous.' });
+		titleWrap.createSpan({ cls: 'sbm-edit-drawer-title', text: t('preview.editAction') });
+		titleWrap.createEl('small', { cls: 'sbm-edit-drawer-subtitle', text: t('preview.editActionDesc') });
 
 		const closeBtn = drawerHeader.createEl('button', { cls: 'sbm-edit-drawer-close' });
 		setIcon(closeBtn, 'x');
-		closeBtn.title = 'Fermer la modification';
+		closeBtn.title = t('preview.closeEdit');
 		closeBtn.addEventListener('click', () => {
 			this.toggleDrawer(drawerEl, false);
 		});
@@ -857,13 +881,13 @@ export class ActionPreviewWidget {
 		const drawerBody = drawerEl.createDiv({ cls: 'sbm-edit-drawer-body' });
 
 		if (prop.type === 'create_task') {
-			const crProp = prop as CreateTaskActionProposal;
+			const crProp = prop;
 			const grid = drawerBody.createDiv({ cls: 'sbm-multi-action-grid' });
 
 			// 1. Action Échéance
 			const dateCard = grid.createDiv({ cls: 'sbm-action-facet-card' });
 			const dateHeader = dateCard.createDiv({ cls: 'sbm-facet-header' });
-			dateHeader.createSpan({ cls: 'sbm-facet-title', text: '📅 Échéance' });
+			dateHeader.createSpan({ cls: 'sbm-facet-title', text: t('preview.dueLabel') });
 
 			const dateInput = dateCard.createEl('input', {
 				type: 'date',
@@ -874,20 +898,20 @@ export class ActionPreviewWidget {
 				const val = dateInput.value.trim();
 				crProp.dueDate = val || undefined;
 				if (!val) {
-					(crProp as any).scheduledDate = null;
+					crProp.scheduledDate = null;
 					crProp.startDate = undefined;
 				}
 				updateUI();
 			});
 
 			const dateChips = dateCard.createDiv({ cls: 'sbm-edit-chips-row' });
-			const todayStr = new Date().toISOString().split('T')[0];
+			const todayStr = localYmd();
 			const tomorrow = new Date();
 			tomorrow.setDate(tomorrow.getDate() + 1);
-			const tomorrowStr = tomorrow.toISOString().split('T')[0];
+			const tomorrowStr = localYmd(tomorrow);
 			const nextWeek = new Date();
 			nextWeek.setDate(nextWeek.getDate() + 7);
-			const nextWeekStr = nextWeek.toISOString().split('T')[0];
+			const nextWeekStr = localYmd(nextWeek);
 
 			const addChip = (label: string, val: string | undefined) => {
 				const chip = dateChips.createEl('button', { cls: 'sbm-edit-chip-btn', text: label });
@@ -895,7 +919,7 @@ export class ActionPreviewWidget {
 					e.preventDefault();
 					crProp.dueDate = val;
 					if (!val) {
-						(crProp as any).scheduledDate = null;
+						crProp.scheduledDate = null;
 						crProp.startDate = undefined;
 					}
 					dateInput.value = val || '';
@@ -903,24 +927,24 @@ export class ActionPreviewWidget {
 				});
 			};
 
-			addChip('Aujourd\'hui', todayStr);
-			addChip('Demain', tomorrowStr);
-			addChip('+7 jours', nextWeekStr);
-			addChip('🧹 Sans date', undefined);
+			addChip(t('date.today'), todayStr);
+			addChip(t('date.tomorrow'), tomorrowStr);
+			addChip(t('preview.plus7'), nextWeekStr);
+			addChip(t('preview.badge.noDate'), undefined);
 
 			// 2. Action Quadrant Matrice Eisenhower
 			const quadCard = grid.createDiv({ cls: 'sbm-action-facet-card' });
 			const quadHeader = quadCard.createDiv({ cls: 'sbm-facet-header' });
-			quadHeader.createSpan({ cls: 'sbm-facet-title', text: '🎯 Quadrant Eisenhower' });
+			quadHeader.createSpan({ cls: 'sbm-facet-title', text: t('preview.quadrantLabel') });
 			if (!MatrixFeature.isEnabled()) quadCard.hide();
 
 			const quadChips = quadCard.createDiv({ cls: 'sbm-edit-chips-row' });
 			const quadrants: Array<{ val: MatrixQuadrant | undefined; label: string }> = [
-				{ val: 'q1', label: '🔺 Q1 (Urgent & Important)' },
-				{ val: 'q2', label: '🎯 Q2 (Fond / Stratégique)' },
-				{ val: 'q3', label: '⏩ Q3 (Délégué / Urgent)' },
-				{ val: 'q4', label: '⚪ Q4 (Secondaire)' },
-				{ val: undefined, label: 'Effacer' }
+				{ val: 'q1', label: t('preview.q1') },
+				{ val: 'q2', label: t('preview.q2') },
+				{ val: 'q3', label: t('preview.q3') },
+				{ val: 'q4', label: t('preview.q4') },
+				{ val: undefined, label: t('preview.clear') }
 			];
 
 			quadrants.forEach(q => {
@@ -941,9 +965,9 @@ export class ActionPreviewWidget {
 			const metaRow = grid.createDiv({ cls: 'sbm-action-facet-card sbm-two-col-facet' });
 
 			const energyCol = metaRow.createDiv({ cls: 'sbm-facet-col' });
-			energyCol.createEl('label', { cls: 'sbm-edit-label', text: '⚡ Niveau d\'Énergie' });
+			energyCol.createEl('label', { cls: 'sbm-edit-label', text: t('preview.energyLabel') });
 			const energySelect = energyCol.createEl('select', { cls: 'dropdown sbm-edit-select' });
-			const defaultEnergyOpt = energySelect.createEl('option', { value: '', text: 'Non définie' });
+			const defaultEnergyOpt = energySelect.createEl('option', { value: '', text: t('preview.notSet') });
 			if (crProp.energy === undefined) defaultEnergyOpt.selected = true;
 
 			for (let i = 1; i <= 10; i++) {
@@ -958,11 +982,11 @@ export class ActionPreviewWidget {
 			});
 
 			const prioCol = metaRow.createDiv({ cls: 'sbm-facet-col' });
-			prioCol.createEl('label', { cls: 'sbm-edit-label', text: '🔺 Priorité' });
+			prioCol.createEl('label', { cls: 'sbm-edit-label', text: t('preview.priorityLabel') });
 			const prioSelect = prioCol.createEl('select', { cls: 'dropdown sbm-edit-select' });
 
 			const priorities: Array<{ val: TaskPriority | ''; label: string }> = [
-				{ val: '', label: 'Normal / Non définie' },
+				{ val: '', label: t('preview.priorityNone') },
 				{ val: 'highest', label: '🔺 Highest' },
 				{ val: 'high', label: '⏫ High' },
 				{ val: 'medium', label: '🔼 Medium' },
@@ -976,47 +1000,47 @@ export class ActionPreviewWidget {
 			});
 
 			prioSelect.addEventListener('change', () => {
-				crProp.priority = (prioSelect.value || undefined) as any;
+				crProp.priority = (prioSelect.value || undefined) as TaskPriority | undefined;
 				updateUI();
 			});
 
 			// 4. Intitulé de la tâche
 			const titleCard = grid.createDiv({ cls: 'sbm-action-facet-card' });
 			const titleHeader = titleCard.createDiv({ cls: 'sbm-facet-header' });
-			titleHeader.createSpan({ cls: 'sbm-facet-title', text: '✏️ Intitulé de la tâche' });
+			titleHeader.createSpan({ cls: 'sbm-facet-title', text: t('preview.taskTitle') });
 
 			const titleInput = titleCard.createEl('input', {
 				type: 'text',
 				cls: 'sbm-edit-input',
-				placeholder: 'Titre de la tâche...'
+				placeholder: t('preview.taskTitlePlaceholder')
 			});
 			titleInput.value = crProp.taskTitle || '';
 			titleInput.addEventListener('input', () => {
 				crProp.taskTitle = titleInput.value.trim();
-				crProp.description = `⏰ Créer la tâche « ${crProp.taskTitle} » dans "${crProp.targetPath}"`;
+				crProp.description = t('preview.createIn', { title: crProp.taskTitle, path: crProp.targetPath });
 				updateUI();
 			});
 
 			// 5. Note cible
 			const targetCard = grid.createDiv({ cls: 'sbm-action-facet-card' });
 			const targetHeader = targetCard.createDiv({ cls: 'sbm-facet-header' });
-			targetHeader.createSpan({ cls: 'sbm-facet-title', text: '📁 Note cible' });
+			targetHeader.createSpan({ cls: 'sbm-facet-title', text: t('preview.targetNote') });
 
 			const targetInput = targetCard.createEl('input', {
 				type: 'text',
 				cls: 'sbm-edit-input',
-				placeholder: 'Chemin de la note (ex: 04 - Journal/2026-08-27.md, Projet X.md)...'
+				placeholder: t('preview.targetNotePlaceholder')
 			});
 			targetInput.value = crProp.targetPath || '';
 			if (app) new FileSuggest(app, targetInput);
 			targetInput.addEventListener('input', () => {
 				crProp.targetPath = targetInput.value.trim();
-				crProp.description = `⏰ Créer la tâche « ${crProp.taskTitle} » dans "${crProp.targetPath}"`;
+				crProp.description = t('preview.createIn', { title: crProp.taskTitle, path: crProp.targetPath });
 				updateUI();
 			});
 
 		} else if (prop.type === 'update_task') {
-			const upProp = prop as UpdateTaskActionProposal;
+			const upProp = prop;
 
 			// Grille des actions simultanées pour tâche
 			const grid = drawerBody.createDiv({ cls: 'sbm-multi-action-grid' });
@@ -1024,7 +1048,7 @@ export class ActionPreviewWidget {
 			// 1. Action Échéance
 			const dateCard = grid.createDiv({ cls: 'sbm-action-facet-card' });
 			const dateHeader = dateCard.createDiv({ cls: 'sbm-facet-header' });
-			dateHeader.createSpan({ cls: 'sbm-facet-title', text: '📅 Action 1 : Échéance' });
+			dateHeader.createSpan({ cls: 'sbm-facet-title', text: t('preview.action1Due') });
 			
 			const dateInput = dateCard.createEl('input', {
 				type: 'date',
@@ -1035,20 +1059,20 @@ export class ActionPreviewWidget {
 				const val = dateInput.value.trim();
 				upProp.newDueDate = val || null;
 				if (!val) {
-					(upProp as any).newScheduledDate = null;
+					upProp.newScheduledDate = null;
 					upProp.newStartDate = null;
 				}
 				updateUI();
 			});
 
 			const dateChips = dateCard.createDiv({ cls: 'sbm-edit-chips-row' });
-			const todayStr = new Date().toISOString().split('T')[0];
+			const todayStr = localYmd();
 			const tomorrow = new Date();
 			tomorrow.setDate(tomorrow.getDate() + 1);
-			const tomorrowStr = tomorrow.toISOString().split('T')[0];
+			const tomorrowStr = localYmd(tomorrow);
 			const nextWeek = new Date();
 			nextWeek.setDate(nextWeek.getDate() + 7);
-			const nextWeekStr = nextWeek.toISOString().split('T')[0];
+			const nextWeekStr = localYmd(nextWeek);
 
 			const addChip = (label: string, val: string | null) => {
 				const chip = dateChips.createEl('button', { cls: 'sbm-edit-chip-btn', text: label });
@@ -1056,7 +1080,7 @@ export class ActionPreviewWidget {
 					e.preventDefault();
 					upProp.newDueDate = val;
 					if (val === null) {
-						(upProp as any).newScheduledDate = null;
+						upProp.newScheduledDate = null;
 						upProp.newStartDate = null;
 					}
 					dateInput.value = val || '';
@@ -1064,24 +1088,24 @@ export class ActionPreviewWidget {
 				});
 			};
 
-			addChip('Aujourd\'hui', todayStr);
-			addChip('Demain', tomorrowStr);
-			addChip('+7 jours', nextWeekStr);
-			addChip('🧹 Sans date', null);
+			addChip(t('date.today'), todayStr);
+			addChip(t('date.tomorrow'), tomorrowStr);
+			addChip(t('preview.plus7'), nextWeekStr);
+			addChip(t('preview.badge.noDate'), null);
 
 			// 2. Action Quadrant Matrice Eisenhower
 			const quadCard = grid.createDiv({ cls: 'sbm-action-facet-card' });
 			const quadHeader = quadCard.createDiv({ cls: 'sbm-facet-header' });
-			quadHeader.createSpan({ cls: 'sbm-facet-title', text: '🎯 Action 2 : Quadrant Eisenhower' });
+			quadHeader.createSpan({ cls: 'sbm-facet-title', text: t('preview.action2Quadrant') });
 			if (!MatrixFeature.isEnabled()) quadCard.hide();
 
 			const quadChips = quadCard.createDiv({ cls: 'sbm-edit-chips-row' });
 			const quadrants: Array<{ val: MatrixQuadrant | undefined; label: string }> = [
-				{ val: 'q1', label: '🔺 Q1 (Urgent & Important)' },
-				{ val: 'q2', label: '🎯 Q2 (Fond / Stratégique)' },
-				{ val: 'q3', label: '⏩ Q3 (Délégué / Urgent)' },
-				{ val: 'q4', label: '⚪ Q4 (Secondaire)' },
-				{ val: undefined, label: 'Effacer' }
+				{ val: 'q1', label: t('preview.q1') },
+				{ val: 'q2', label: t('preview.q2') },
+				{ val: 'q3', label: t('preview.q3') },
+				{ val: 'q4', label: t('preview.q4') },
+				{ val: undefined, label: t('preview.clear') }
 			];
 
 			quadrants.forEach(q => {
@@ -1102,9 +1126,9 @@ export class ActionPreviewWidget {
 			const metaRow = grid.createDiv({ cls: 'sbm-action-facet-card sbm-two-col-facet' });
 
 			const energyCol = metaRow.createDiv({ cls: 'sbm-facet-col' });
-			energyCol.createEl('label', { cls: 'sbm-edit-label', text: '⚡ Action 3 : Niveau d\'Énergie' });
+			energyCol.createEl('label', { cls: 'sbm-edit-label', text: t('preview.action3Energy') });
 			const energySelect = energyCol.createEl('select', { cls: 'dropdown sbm-edit-select' });
-			const defaultEnergyOpt = energySelect.createEl('option', { value: '', text: 'Non définie' });
+			const defaultEnergyOpt = energySelect.createEl('option', { value: '', text: t('preview.notSet') });
 			if (upProp.newEnergy === undefined) defaultEnergyOpt.selected = true;
 
 			for (let i = 1; i <= 10; i++) {
@@ -1119,11 +1143,11 @@ export class ActionPreviewWidget {
 			});
 
 			const prioCol = metaRow.createDiv({ cls: 'sbm-facet-col' });
-			prioCol.createEl('label', { cls: 'sbm-edit-label', text: '🔺 Action 4 : Priorité' });
+			prioCol.createEl('label', { cls: 'sbm-edit-label', text: t('preview.action4Priority') });
 			const prioSelect = prioCol.createEl('select', { cls: 'dropdown sbm-edit-select' });
 
 			const priorities: Array<{ val: TaskPriority | ''; label: string }> = [
-				{ val: '', label: 'Normal / Non définie' },
+				{ val: '', label: t('preview.priorityNone') },
 				{ val: 'highest', label: '🔺 Highest' },
 				{ val: 'high', label: '⏫ High' },
 				{ val: 'medium', label: '🔼 Medium' },
@@ -1144,15 +1168,15 @@ export class ActionPreviewWidget {
 			// 4. Action Statut
 			const statusCard = grid.createDiv({ cls: 'sbm-action-facet-card' });
 			const statusHeader = statusCard.createDiv({ cls: 'sbm-facet-header' });
-			statusHeader.createSpan({ cls: 'sbm-facet-title', text: '🏷️ Action 5 : Statut de la tâche' });
+			statusHeader.createSpan({ cls: 'sbm-facet-title', text: t('preview.action5Status') });
 
 			const statusChips = statusCard.createDiv({ cls: 'sbm-edit-chips-row' });
 			const statuses = [
-				{ value: 'todo', label: 'À faire [ ]' },
-				{ value: 'in_progress', label: '⏳ En cours [/]' },
-				{ value: 'done', label: '✅ Terminée [x]' },
-				{ value: 'cancelled', label: '❌ Annulée [-]' },
-				{ value: '', label: 'Inchangé' }
+				{ value: 'todo', label: t('preview.statusTodo') },
+				{ value: 'in_progress', label: t('preview.statusInProgress') },
+				{ value: 'done', label: t('preview.statusDone') },
+				{ value: 'cancelled', label: t('preview.statusCancelled') },
+				{ value: '', label: t('preview.unchanged') }
 			];
 
 			statuses.forEach(s => {
@@ -1171,18 +1195,18 @@ export class ActionPreviewWidget {
 
 		} else if (prop.type === 'create_note') {
 			// Pour la création de note : personnalisation du dossier, nom de fichier et contenu
-			const createProp = prop as CreateNoteActionProposal;
+			const createProp = prop;
 			const grid = drawerBody.createDiv({ cls: 'sbm-multi-action-grid' });
 
 			// 1. Dossier cible
 			const folderCard = grid.createDiv({ cls: 'sbm-action-facet-card' });
 			const folderHeader = folderCard.createDiv({ cls: 'sbm-facet-header' });
-			folderHeader.createSpan({ cls: 'sbm-facet-title', text: '📁 Dossier cible' });
+			folderHeader.createSpan({ cls: 'sbm-facet-title', text: t('preview.targetFolder') });
 
 			const folderInput = folderCard.createEl('input', {
 				type: 'text',
 				cls: 'sbm-edit-input',
-				placeholder: 'Ex: 00 - Inbox, 01 - Projets, 03 - Contacts...'
+				placeholder: t('preview.targetFolderPlaceholder')
 			});
 			folderInput.value = createProp.folder || '';
 			if (app) new FolderSuggest(app, folderInput);
@@ -1208,12 +1232,12 @@ export class ActionPreviewWidget {
 			// 2. Nom de la note
 			const nameCard = grid.createDiv({ cls: 'sbm-action-facet-card' });
 			const nameHeader = nameCard.createDiv({ cls: 'sbm-facet-header' });
-			nameHeader.createSpan({ cls: 'sbm-facet-title', text: '📝 Nom de la nouvelle note' });
+			nameHeader.createSpan({ cls: 'sbm-facet-title', text: t('preview.newNoteName') });
 
 			const nameInput = nameCard.createEl('input', {
 				type: 'text',
 				cls: 'sbm-edit-input',
-				placeholder: 'Nom du fichier...'
+				placeholder: t('preview.fileNamePlaceholder')
 			});
 			nameInput.value = (createProp.fileName || createProp.targetPath.split('/').pop() || '').replace(/\.md$/, '');
 			nameInput.addEventListener('input', () => {
@@ -1226,11 +1250,11 @@ export class ActionPreviewWidget {
 			// 3. Contenu de la note
 			const contentCard = grid.createDiv({ cls: 'sbm-action-facet-card' });
 			const contentHeader = contentCard.createDiv({ cls: 'sbm-facet-header' });
-			contentHeader.createSpan({ cls: 'sbm-facet-title', text: '📄 Contenu initial Markdown' });
+			contentHeader.createSpan({ cls: 'sbm-facet-title', text: t('preview.initialContent') });
 
 			const contentTextarea = contentCard.createEl('textarea', {
 				cls: 'sbm-edit-textarea',
-				placeholder: 'Contenu Markdown de la note...'
+				placeholder: t('preview.contentPlaceholder')
 			});
 			contentTextarea.value = createProp.content || '';
 			contentTextarea.addEventListener('input', () => {
@@ -1241,7 +1265,7 @@ export class ActionPreviewWidget {
 			// Modification de note : le texte de remplacement reste ajustable avant d'appliquer
 			const card = drawerBody.createDiv({ cls: 'sbm-action-facet-card' });
 			const header = card.createDiv({ cls: 'sbm-facet-header' });
-			header.createSpan({ cls: 'sbm-facet-title', text: prop.section ? `✏️ Nouveau contenu de la section « ${prop.section} »` : '✏️ Nouveau texte' });
+			header.createSpan({ cls: 'sbm-facet-title', text: prop.section ? t('preview.newSectionContent', { section: prop.section ?? '' }) : t('preview.newText') });
 			const textarea = card.createEl('textarea', { cls: 'sbm-edit-textarea sbm-edit-note-textarea' });
 			textarea.value = prop.replacement;
 			textarea.addEventListener('input', () => {
@@ -1257,12 +1281,12 @@ export class ActionPreviewWidget {
 			// 1. Action Déplacer
 			const folderCard = grid.createDiv({ cls: 'sbm-action-facet-card' });
 			const folderHeader = folderCard.createDiv({ cls: 'sbm-facet-header' });
-			folderHeader.createSpan({ cls: 'sbm-facet-title', text: '📁 Action 1 : Déplacer vers un dossier' });
+			folderHeader.createSpan({ cls: 'sbm-facet-title', text: t('preview.action1Move') });
 
 			const folderInput = folderCard.createEl('input', {
 				type: 'text',
 				cls: 'sbm-edit-input',
-				placeholder: 'Ex: 01 - Projets, 02 - Domaines...'
+				placeholder: t('preview.movePlaceholder')
 			});
 			folderInput.value = moveProp.destinationFolder || '';
 			if (app) new FolderSuggest(app, folderInput);
@@ -1286,12 +1310,12 @@ export class ActionPreviewWidget {
 			// 2. Action Renommer
 			const renameCard = grid.createDiv({ cls: 'sbm-action-facet-card' });
 			const renameHeader = renameCard.createDiv({ cls: 'sbm-facet-header' });
-			renameHeader.createSpan({ cls: 'sbm-facet-title', text: '✏️ Action 2 : Renommer la note' });
+			renameHeader.createSpan({ cls: 'sbm-facet-title', text: t('preview.action2Rename') });
 
 			const nameInput = renameCard.createEl('input', {
 				type: 'text',
 				cls: 'sbm-edit-input',
-				placeholder: 'Nouveau nom de fichier...'
+				placeholder: t('preview.newFileName')
 			});
 			const curName = moveProp.newFileName || moveProp.targetPath.split('/').pop()?.replace(/\.md$/, '') || '';
 			nameInput.value = curName.replace(/\.md$/, '');
@@ -1304,12 +1328,12 @@ export class ActionPreviewWidget {
 			// 3. Action Lier avec une autre note
 			const linkCard = grid.createDiv({ cls: 'sbm-action-facet-card' });
 			const linkHeader = linkCard.createDiv({ cls: 'sbm-facet-header' });
-			linkHeader.createSpan({ cls: 'sbm-facet-title', text: '🔗 Action 3 : Lier à une autre note' });
+			linkHeader.createSpan({ cls: 'sbm-facet-title', text: t('preview.action3Link') });
 
 			const linkInput = linkCard.createEl('input', {
 				type: 'text',
 				cls: 'sbm-edit-input',
-				placeholder: 'Rechercher une note du coffre à lier [[...]]'
+				placeholder: t('preview.linkSearch')
 			});
 			linkInput.value = moveProp.targetNoteName || '';
 			if (app) new FileSuggest(app, linkInput);
@@ -1323,9 +1347,9 @@ export class ActionPreviewWidget {
 			const dirRow = linkCard.createDiv({ cls: 'sbm-edit-chips-row' });
 			const currentDir = moveProp.linkDirection || 'forward';
 			const directions: Array<{ val: 'forward' | 'backward' | 'both'; label: string; title: string }> = [
-				{ val: 'forward', label: '➔ Dans cette note', title: 'Insère [[Cible]] dans cette note' },
-				{ val: 'backward', label: '⬅️ Dans la note cible', title: 'Insère [[Cette note]] dans la note cible' },
-				{ val: 'both', label: '⇄ Bidirectionnel', title: 'Insère le lien dans les deux notes simultanément' }
+				{ val: 'forward', label: t('preview.link.forward'), title: t('preview.inThisNoteDesc') },
+				{ val: 'backward', label: t('preview.inTargetNote'), title: t('preview.inTargetNoteDesc') },
+				{ val: 'both', label: t('preview.link.both'), title: t('preview.bothDesc') }
 			];
 
 			directions.forEach(d => {
@@ -1346,7 +1370,7 @@ export class ActionPreviewWidget {
 			const explInput = linkCard.createEl('input', {
 				type: 'text',
 				cls: 'sbm-edit-input',
-				placeholder: 'Explication / contexte du lien (optionnel)...'
+				placeholder: t('preview.linkContext')
 			});
 			explInput.value = moveProp.contextExplanation || '';
 			explInput.addEventListener('input', () => {
@@ -1357,12 +1381,12 @@ export class ActionPreviewWidget {
 			// 4. Action Ajouter du contenu / Section
 			const appendCard = grid.createDiv({ cls: 'sbm-action-facet-card' });
 			const appendHeader = appendCard.createDiv({ cls: 'sbm-facet-header' });
-			appendHeader.createSpan({ cls: 'sbm-facet-title', text: '📌 Action 4 : Insérer du texte dans la note' });
+			appendHeader.createSpan({ cls: 'sbm-facet-title', text: t('preview.action4Insert') });
 
 			const sectionInput = appendCard.createEl('input', {
 				type: 'text',
 				cls: 'sbm-edit-input',
-				placeholder: 'Titre de la section cible (ex: Notes, Références)...'
+				placeholder: t('preview.sectionPlaceholder')
 			});
 			sectionInput.value = moveProp.section || '';
 			sectionInput.addEventListener('input', () => {
@@ -1372,7 +1396,7 @@ export class ActionPreviewWidget {
 
 			const appendTextarea = appendCard.createEl('textarea', {
 				cls: 'sbm-edit-textarea',
-				placeholder: 'Texte ou compte-rendu à insérer...'
+				placeholder: t('preview.textPlaceholder')
 			});
 			appendTextarea.value = moveProp.appendContent || '';
 			appendTextarea.addEventListener('input', () => {
@@ -1386,28 +1410,28 @@ export class ActionPreviewWidget {
 
 		const saveBtn = drawerFooter.createEl('button', {
 			cls: 'sbm-edit-apply-btn mod-cta',
-			text: '✓ Valider toutes les actions'
+			text: t('preview.validateAll')
 		});
 		saveBtn.addEventListener('click', (e) => {
 			e.preventDefault();
 			updateUI();
 			this.toggleDrawer(drawerEl, false);
-			new Notice('Actions combinées enregistrées avec succès !');
+			new Notice(t('preview.combinedSaved'));
 		});
 
 		const resetBtn = drawerFooter.createEl('button', {
 			cls: 'sbm-edit-reset-btn',
-			text: '↺ Réinitialiser'
+			text: t('preview.reset')
 		});
-		resetBtn.title = 'Rétablir la proposition initiale du LLM';
+		resetBtn.title = t('preview.resetTooltip');
 		resetBtn.addEventListener('click', (e) => {
 			e.preventDefault();
 			try {
-				const parsed = JSON.parse(initialJson);
+				const parsed = JSON.parse(initialJson) as Partial<ActionProposal>;
 				Object.assign(prop, parsed);
 				updateUI();
 				this.renderMultiActionEditDrawer(drawerEl, prop, initialJson, updateUI, app);
-				new Notice('Proposition réinitialisée à sa valeur initiale.');
+				new Notice(t('preview.resetDone'));
 			} catch {
 				// ignore
 			}
@@ -1448,16 +1472,16 @@ export class ActionPreviewWidget {
 
 		const resHeader = widgetEl.createDiv({ cls: 'sbm-results-header' });
 		resHeader.createEl('h4', {
-			text: `${successResults.length > 0 ? '🎉' : '⚠️'} ${successResults.length} modification${successResults.length > 1 ? 's' : ''} appliquée${successResults.length > 1 ? 's' : ''} avec succès !`,
+			text: t('preview.resultsTitle', { icon: successResults.length > 0 ? '🎉' : '⚠️', count: successResults.length }),
 			cls: 'sbm-results-title'
 		});
 
 		if (errorResults.length > 0) {
 			const errBox = widgetEl.createDiv({ cls: 'sbm-results-error-box' });
-			errBox.createSpan({ text: `⚠️ ${errorResults.length} action(s) n'ont pas pu aboutir :` });
+			errBox.createSpan({ text: t('preview.failures', { count: errorResults.length }) });
 			const errList = errBox.createDiv({ cls: 'sbm-results-error-list' });
 			errorResults.forEach(r => {
-				errList.createEl('div', { cls: 'sbm-result-error-msg', text: `• ${r.message}` });
+				errList.createDiv({ cls: 'sbm-result-error-msg', text: `• ${r.message}` });
 			});
 		}
 
@@ -1470,7 +1494,7 @@ export class ActionPreviewWidget {
 
 		if (successfulPaths.length > 0 && app) {
 			const notesSection = widgetEl.createDiv({ cls: 'sbm-results-notes-section' });
-			notesSection.createEl('span', { cls: 'sbm-results-notes-label', text: '📄 Notes créées ou modifiées :' });
+			notesSection.createSpan({ cls: 'sbm-results-notes-label', text: t('preview.notesTouched') });
 
 			const notesList = notesSection.createDiv({ cls: 'sbm-results-notes-list' });
 
@@ -1485,19 +1509,19 @@ export class ActionPreviewWidget {
 
 				const openBtn = noteCard.createEl('button', {
 					cls: 'sbm-result-note-btn mod-cta',
-					text: '📄 Ouvrir la note'
+					text: t('preview.openNote')
 				});
-				openBtn.title = `Ouvrir [[${basename}]] directement dans l'éditeur`;
-				openBtn.addEventListener('click', async () => {
+				openBtn.title = t('preview.openNoteTooltip', { name: basename });
+				openBtn.addEventListener('click', asyncHandler(async () => {
 					await this.openNote(app, finalPath);
-				});
+				}));
 			});
 		}
 
 		const closeRow = widgetEl.createDiv({ cls: 'sbm-results-close-row' });
 		const doneBtn = closeRow.createEl('button', {
 			cls: 'sbm-results-done-btn',
-			text: 'Fermer'
+			text: t('common.close')
 		});
 		doneBtn.addEventListener('click', () => {
 			widgetEl.remove();
@@ -1512,13 +1536,13 @@ export class ActionPreviewWidget {
 		const normalized = normalizePath(filePath);
 		const file = app.vault.getFileByPath(normalized) || app.vault.getAbstractFileByPath(normalized);
 		if (file instanceof TFile) {
-			const leaf = app.workspace.getLeaf ? app.workspace.getLeaf(false) : app.workspace.activeLeaf;
+			const leaf = app.workspace.getLeaf(false);
 			if (leaf) {
 				await leaf.openFile(file);
 			}
 		} else {
 			await app.workspace.openLinkText(normalized, '', false);
 		}
-		new Notice(`Note ouverte : [[${filePath.split('/').pop()?.replace('.md', '')}]]`);
+		new Notice(t('preview.noteOpened', { name: filePath.split('/').pop()?.replace('.md', '') ?? '' }));
 	}
 }

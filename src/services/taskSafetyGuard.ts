@@ -1,6 +1,8 @@
+import { t } from '../i18n';
 import { ObsidianTask } from '../models/task';
-import { ActionProposal, UpdateTaskActionProposal } from '../models/actions';
+import { ActionProposal } from '../models/actions';
 import { MatrixFeature } from '../adapters/matrixAdapter';
+import { localYmd } from '../utils/date';
 
 export class TaskSafetyGuard {
 	/**
@@ -38,8 +40,8 @@ export class TaskSafetyGuard {
 			return proposal;
 		}
 
-		const upProp = proposal as UpdateTaskActionProposal;
-		const today = todayStr || new Date().toISOString().split('T')[0];
+		const upProp = proposal;
+		const today = todayStr || localYmd();
 
 		const isCritical = task ? this.isExplicitlyCritical(task) : false;
 
@@ -50,13 +52,13 @@ export class TaskSafetyGuard {
 				upProp.newDueDate = today;
 				const matrixOn = MatrixFeature.isEnabled();
 				upProp.newMatrixQuadrant = matrixOn ? 'q1' : undefined;
-				upProp.description = `⚠️ Tâche prioritaire${matrixOn ? ' (Q1)' : ''} : report sécurisé à aujourd'hui (${today})`;
+				upProp.description = t('guard.desc', { q: matrixOn ? ' (Q1)' : '', date: today });
 				
 				if (upProp.diff) {
 					upProp.diff.newDueDate = today;
 					upProp.diff.newQuadrant = matrixOn ? 'q1' : upProp.diff.newQuadrant;
 					upProp.diff.newStatus = undefined;
-					upProp.diff.reason = `Tâche prioritaire${matrixOn ? ' Q1' : ''} : maintien de l'échéance avec report sécurisé à aujourd'hui.`;
+					upProp.diff.reason = t('guard.reason', { q: matrixOn ? ' Q1' : '' });
 				}
 				upProp.reason = upProp.diff?.reason;
 			}

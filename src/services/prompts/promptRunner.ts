@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { App, Editor, MarkdownView, Notice, TFile } from 'obsidian';
 import {
 	ConfiguredPrompt,
@@ -88,15 +89,15 @@ export function promptBlocker(prompt: ConfiguredPrompt, ctx: PromptContextInfo):
 	const when = prompt.when ?? {};
 	const target = prompt.target ?? [];
 	const selectionOnly = target.length > 0 && target.every(t => t === 'selection');
-	if ((when.selection || selectionOnly) && !ctx.hasSelection) return `Sélectionnez du texte pour lancer « ${prompt.name} ».`;
-	if (when.taskLine && !isTaskLine(ctx.line)) return `Placez le curseur sur une tâche (- [ ]) pour lancer « ${prompt.name} ».`;
+	if ((when.selection || selectionOnly) && !ctx.hasSelection) return t('pr.selectText', { name: prompt.name });
+	if (when.taskLine && !isTaskLine(ctx.line)) return t('pr.onTask', { name: prompt.name });
 	if (when.folder?.trim()) {
 		const folder = when.folder.trim().replace(/\/+$/, '');
-		if (!ctx.file || !(ctx.file.path === folder || ctx.file.path.startsWith(`${folder}/`))) return `« ${prompt.name} » n'est proposé que dans le dossier ${folder}.`;
+		if (!ctx.file || !(ctx.file.path === folder || ctx.file.path.startsWith(`${folder}/`))) return t('pr.onlyFolder', { name: prompt.name, folder });
 	}
 	if (when.tag?.trim()) {
 		const tag = when.tag.trim().replace(/^#/, '').toLowerCase();
-		if (!ctx.file || !fileTags(ctx.app, ctx.file).some(t => t === tag || t.startsWith(`${tag}/`))) return `« ${prompt.name} » n'est proposé que dans les notes #${tag}.`;
+		if (!ctx.file || !fileTags(ctx.app, ctx.file).some(t => t === tag || t.startsWith(`${tag}/`))) return t('pr.onlyTag', { name: prompt.name, tag });
 	}
 	return null;
 }
@@ -114,19 +115,19 @@ export function editorContextInfo(app: App, editor: Editor, file: TFile | null):
 const ALL_DESTINATIONS: OutputKind[] = ['replace', 'after', 'before', 'cursor', 'note-start', 'note-end', 'under-heading', 'property', 'rename', 'new-note', 'daily-note', 'clipboard', 'chat'];
 
 const TARGET_REPLACE_LABEL: Record<TargetKind, string> = {
-	selection: 'Remplacer la sélection',
-	line: 'Remplacer la ligne',
-	paragraph: 'Remplacer le paragraphe',
-	section: 'Remplacer la section',
-	body: 'Remplacer la note',
-	note: 'Remplacer la note',
-	none: 'Remplacer'
+	selection: t('pr.replaceSelection'),
+	line: t('pr.replaceLine'),
+	paragraph: t('pr.replaceParagraph'),
+	section: t('pr.replaceSection'),
+	body: t('pr.replaceNote'),
+	note: t('pr.replaceNote'),
+	none: t('out.replace')
 };
 
 /** Libellé d'une destination, adapté à la cible (« Remplacer la sélection »). */
 export function destinationLabel(spec: OutputSpec, target: TargetKind): string {
 	if (spec.kind === 'replace') return TARGET_REPLACE_LABEL[target];
-	if (spec.kind === 'after' && target === 'line') return 'Insérer sous la ligne';
+	if (spec.kind === 'after' && target === 'line') return t('pr.insertBelow');
 	return describeOutput(spec);
 }
 
@@ -169,7 +170,7 @@ export function availableDestinations(primary: OutputSpec, target: TargetKind, o
 		const options: OutputSpec[] = [primary, { kind: 'clipboard' }, { kind: 'chat' }];
 		return options.filter(s => destinationAllowed(s.kind, opts));
 	}
-	const generic = ALL_DESTINATIONS.filter(k => destinationAllowed(k, opts) && usefulForTarget(k, target)).map(kind => ({ kind } as OutputSpec));
+	const generic = ALL_DESTINATIONS.filter(k => destinationAllowed(k, opts) && usefulForTarget(k, target)).map(kind => ({ kind }));
 	const head = destinationAllowed(primary.kind, opts) ? [primary] : [];
 	return [...head, ...generic.filter(s => !sameSpec(s, primary))];
 }
@@ -213,7 +214,7 @@ export class PromptSession implements PromptSessionUI {
 		const targetEditor = editor ?? targetView?.editor;
 		const file = targetView?.file ?? null;
 		if (!targetEditor) {
-			new Notice('Ouvrez une note Markdown pour lancer une action IA.');
+			new Notice(t('pr.openNote'));
 			return null;
 		}
 		if (!PromptSession.checkPrompt(plugin, prompt, file)) return null;
@@ -232,8 +233,8 @@ export class PromptSession implements PromptSessionUI {
 		};
 		const target = resolveTarget(snapshot, prompt.target ?? ['selection', 'body']);
 		if (!target) {
-			const chain = (prompt.target ?? []).map(t => TARGET_LABELS[t].toLowerCase()).join(', sinon ');
-			new Notice(`Rien à traiter pour « ${prompt.name} » (${chain}).`);
+			const chain = (prompt.target ?? []).map(kind => TARGET_LABELS[kind].toLowerCase()).join(t('pr.orElse'));
+			new Notice(t('pr.nothingChain', { name: prompt.name, chain }));
 			return null;
 		}
 
@@ -251,7 +252,7 @@ export class PromptSession implements PromptSessionUI {
 		const prompt = normalizePrompt(JSON.parse(JSON.stringify(rawPrompt)) as ConfiguredPrompt);
 		if (!PromptSession.checkPrompt(plugin, prompt, file)) return null;
 		if (!text.trim()) {
-			new Notice(`Rien à traiter pour « ${prompt.name} ».`);
+			new Notice(t('pr.nothing', { name: prompt.name }));
 			return null;
 		}
 
@@ -274,11 +275,11 @@ export class PromptSession implements PromptSessionUI {
 	/** Consigne présente et note autorisée par les filtres de confidentialité. */
 	private static checkPrompt(plugin: SecondBrainPlugin, prompt: ConfiguredPrompt, file: TFile | null): boolean {
 		if (!prompt.systemInstruction.trim()) {
-			new Notice(`« ${prompt.name} » n'a pas encore de consigne : complétez-la dans les réglages.`);
+			new Notice(t('pr.noInstruction', { name: prompt.name }));
 			return false;
 		}
 		if (file && new VaultFilterService(plugin.app, plugin.settings).isFileExcluded(file)) {
-			new Notice('🔒 Cette note est protégée par vos filtres de confidentialité (exclusion IA).');
+			new Notice(t('pr.protected'));
 			return false;
 		}
 		return true;
@@ -317,9 +318,9 @@ export class PromptSession implements PromptSessionUI {
 	targetInfo(): { label: string; icon: string; detail: string } {
 		const len = this.target.text.length;
 		return {
-			label: this.detached ? 'Texte du chat' : TARGET_LABELS[this.target.kind],
+			label: this.detached ? t('pr.chatText') : TARGET_LABELS[this.target.kind],
 			icon: TARGET_ICONS[this.target.kind],
-			detail: this.target.kind === 'none' ? '' : `${len} car.`
+			detail: this.target.kind === 'none' ? '' : t('pr.chars', { count: len })
 		};
 	}
 
@@ -370,7 +371,7 @@ export class PromptSession implements PromptSessionUI {
 			return true;
 		}
 		if (kind === 'input') {
-			const answer = await askText(this.app, { title: 'Précision pour le modèle', placeholder: DEFAULT_INPUT_QUESTION, multiline: true });
+			const answer = await askText(this.app, { title: t('pr.precision'), placeholder: DEFAULT_INPUT_QUESTION, multiline: true });
 			if (!answer) return false;
 			this.env.inputs.set(DEFAULT_INPUT_QUESTION, answer);
 			this.references.push({ kind: 'input' });
@@ -462,17 +463,17 @@ export class PromptSession implements PromptSessionUI {
 		if (spec.kind === 'under-heading' && !spec.heading) {
 			const content = this.editor?.getValue() ?? (this.file ? await this.app.vault.cachedRead(this.file) : '');
 			const heading = await pickOrCreate(this.app, {
-				placeholder: 'Sous quel titre ? (tapez pour en créer un)',
+				placeholder: t('pr.whichHeading'),
 				items: headingsOf(content),
-				createLabel: q => `＋ Créer le titre « ${q} » en fin de note`
+				createLabel: q => t('pr.createHeading', { name: q })
 			});
 			return heading ? { ...spec, heading } : null;
 		}
 		if (spec.kind === 'property' && !spec.property) {
 			const property = await pickOrCreate(this.app, {
-				placeholder: 'Quelle propriété ? (tapez pour en créer une)',
+				placeholder: t('pr.whichProperty'),
 				items: propertyKeys(this.app, this.file),
-				createLabel: q => `＋ Nouvelle propriété « ${q} »`
+				createLabel: q => t('pr.newProperty', { name: q })
 			});
 			return property ? { ...spec, property } : null;
 		}
@@ -481,7 +482,7 @@ export class PromptSession implements PromptSessionUI {
 
 	async apply(rawSpec: OutputSpec, result: string): Promise<boolean> {
 		if (this.prompt.postProcess === 'tasks' && result.trim() === NO_TASK_FOUND) {
-			new Notice(NO_TASK_FOUND);
+			new Notice(t('pr.noTaskFound'));
 			return false;
 		}
 		const spec = await this.complete(rawSpec);

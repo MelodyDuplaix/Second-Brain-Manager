@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+import { toError } from '../utils/text';
 export interface AudioRecordingResult {
 	blob: Blob;
 	durationMs: number;
@@ -78,9 +80,9 @@ export class AudioRecorderService {
 			this.cleanup();
 			const msg = err instanceof Error ? err.message : String(err);
 			if (msg.includes('Permission denied') || msg.includes('NotAllowedError')) {
-				throw new Error('Accès au microphone refusé. Veuillez autoriser l\'accès au micro dans les réglages.');
+				throw new Error(t('audio.denied'));
 			}
-			throw new Error(`Impossible de démarrer l'enregistrement audio : ${msg}`);
+			throw new Error(t('audio.startFailed', { message: msg }));
 		}
 	}
 
@@ -117,7 +119,7 @@ export class AudioRecorderService {
 					});
 				} catch (err) {
 					this.cleanup();
-					reject(err);
+					reject(toError(err));
 				}
 			};
 
@@ -159,17 +161,17 @@ export class AudioRecorderService {
 				this.volumeCallback(normalizedVolume);
 			}
 
-			this.animFrameId = requestAnimationFrame(monitor);
+			this.animFrameId = window.requestAnimationFrame(monitor);
 		};
 
-		this.animFrameId = requestAnimationFrame(monitor);
+		this.animFrameId = window.requestAnimationFrame(monitor);
 	}
 
 	private cleanup(): void {
 		this.isRecordingActive = false;
 
 		if (this.animFrameId !== null) {
-			cancelAnimationFrame(this.animFrameId);
+			window.cancelAnimationFrame(this.animFrameId);
 			this.animFrameId = null;
 		}
 
@@ -180,7 +182,7 @@ export class AudioRecorderService {
 
 		if (this.audioContext && this.audioContext.state !== 'closed') {
 			try {
-				this.audioContext.close();
+				void this.audioContext.close();
 			} catch {
 				// Ignorer
 			}

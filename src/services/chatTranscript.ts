@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { ChatMessage } from '../models/llm';
 import { frontmatterEnd, sanitizeFileName } from './prompts/promptText';
 
@@ -6,7 +7,7 @@ export const CONVERSATION_TYPE = 'conversation-ia';
 
 /** Repère de message : commentaire Obsidian, masqué en lecture comme en aperçu en direct. */
 const MARKER = /^%%\s*sbm-chat (user|assistant)(?: (\S+))?\s*%%[ \t]*$/;
-const LABELS: Record<'user' | 'assistant', string> = { user: '🧑 Vous', assistant: '🤖 Assistant' };
+const LABELS: Record<'user' | 'assistant', string> = { user: t('transcript.you'), assistant: t('transcript.assistant') };
 
 /** Messages à enregistrer : sans messages système ni accueil avant la première question. */
 export function savableMessages(messages: ChatMessage[]): ChatMessage[] {

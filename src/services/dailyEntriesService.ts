@@ -595,7 +595,7 @@ function frontmatterEnd(lines: string[]): number {
 
 /** true pour les lignes situées dans un bloc de code (délimiteurs compris). */
 function fenceMask(lines: string[]): boolean[] {
-	const mask: boolean[] = new Array(lines.length).fill(false);
+	const mask: boolean[] = new Array<boolean>(lines.length).fill(false);
 	let open: string | null = null;
 	lines.forEach((line, i) => {
 		const m = /^\s*(`{3,}|~{3,})/.exec(line);

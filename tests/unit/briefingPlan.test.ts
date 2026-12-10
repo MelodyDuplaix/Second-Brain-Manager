@@ -98,7 +98,7 @@ describe('Plan du jour calculé', () => {
 	});
 
 	it('dit les échéances en mots', () => {
-		expect(humanTiming(grandPapa, TODAY)).toBe('en retard de 3 j');
+		expect(humanTiming(grandPapa, TODAY)).toBe('en retard de 3 jours');
 		expect(humanTiming(devis, TODAY)).toBe('aujourd’hui');
 		expect(humanTiming(task('x', { dueDate: '2026-12-05' }), TODAY)).toBe('demain');
 		expect(humanTiming(dentiste, TODAY)).toBe('lundi');
@@ -110,7 +110,7 @@ describe('Plan du jour calculé', () => {
 		const md = planToMarkdown(plan, 'Une journée calme.', TODAY, [{ time: '14:00', title: 'Dentiste' }]);
 		expect(md).toContain('Une journée calme.');
 		expect(md).toContain('- 14:00 : Dentiste');
-		expect(md).toContain('- **Tâche principale** : Appeler Grand Papa (en retard de 3 j)');
+		expect(md).toContain('- **Tâche principale** : Appeler Grand Papa (en retard de 3 jours)');
 	});
 });
 

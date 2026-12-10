@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { Setting, Notice } from 'obsidian';
 import type SecondBrainPlugin from '../../main';
 import { BaseSettingsPage } from '../baseSettingsPage';
@@ -5,12 +6,12 @@ import { SettingGroup } from '../settingGroup';
 
 /** Catalogue et formulaire d'ajout des récompenses (page dédiée ou section Gamification). */
 export function renderRewardsGroups(containerEl: HTMLElement, plugin: SecondBrainPlugin, rerender: () => void): void {
-	const catalogGroup = new SettingGroup(containerEl).setHeading('Catalogue des récompenses', 'gift', 'Récompenses achetables avec les pièces gagnées : coût, activation, suppression.');
+	const catalogGroup = new SettingGroup(containerEl).setHeading(t('rewards.heading'), 'gift', t('rewards.headingDesc'));
 
 	if (plugin.pluginData.rewards.length === 0) {
 		catalogGroup.addSetting((setting: Setting) => {
-			setting.setName('Aucune récompense configurée.')
-				.setDesc('Créez votre première récompense ci-dessous.');
+			setting.setName(t('rewards.none'))
+				.setDesc(t('rewards.noneDesc'));
 		});
 	} else {
 		plugin.pluginData.rewards.forEach((reward, index) => {
@@ -41,8 +42,8 @@ export function renderRewardsGroups(containerEl: HTMLElement, plugin: SecondBrai
 					.addButton((deleteBtn) => {
 						deleteBtn
 							.setIcon('trash')
-							.setWarning()
-							.setTooltip('Supprimer cette récompense')
+							.setClass('mod-warning')
+							.setTooltip(t('rewards.delete'))
 							.onClick(async () => {
 								plugin.pluginData.rewards.splice(index, 1);
 								await plugin.savePluginData();
@@ -54,7 +55,7 @@ export function renderRewardsGroups(containerEl: HTMLElement, plugin: SecondBrai
 	}
 
 	// Formulaire d'ajout
-	const addGroup = new SettingGroup(containerEl).setHeading('Ajouter une récompense', 'plus-circle');
+	const addGroup = new SettingGroup(containerEl).setHeading(t('rewards.add'), 'plus-circle');
 
 	let newName = '';
 	let newDesc = '';
@@ -62,10 +63,10 @@ export function renderRewardsGroups(containerEl: HTMLElement, plugin: SecondBrai
 
 	addGroup.addSetting((setting: Setting) => {
 		setting
-			.setName('Nom de la récompense')
-			.setDesc('Intitulé de la pause ou du privilège débloqué')
+			.setName(t('rewards.name'))
+			.setDesc(t('rewards.nameDesc'))
 			.addText((text) => {
-				text.setPlaceholder('Ex: Épisode de série').onChange((val) => {
+				text.setPlaceholder(t('rewards.namePlaceholder')).onChange((val) => {
 					newName = val.trim();
 				});
 			});
@@ -73,10 +74,10 @@ export function renderRewardsGroups(containerEl: HTMLElement, plugin: SecondBrai
 
 	addGroup.addSetting((setting: Setting) => {
 		setting
-			.setName('Description')
-			.setDesc('Contexte de la récompense')
+			.setName(t('common.description'))
+			.setDesc(t('rewards.descDesc'))
 			.addText((text) => {
-				text.setPlaceholder('Ex: 45 min sans culpabilité').onChange((val) => {
+				text.setPlaceholder(t('rewards.descPlaceholder')).onChange((val) => {
 					newDesc = val.trim();
 				});
 			});
@@ -84,8 +85,8 @@ export function renderRewardsGroups(containerEl: HTMLElement, plugin: SecondBrai
 
 	addGroup.addSetting((setting: Setting) => {
 		setting
-			.setName('Coût en pièces')
-			.setDesc('Nombre de pièces d\'or requises pour acheter')
+			.setName(t('rewards.cost'))
+			.setDesc(t('rewards.costDesc'))
 			.addText((text) => {
 				text.inputEl.type = 'number';
 				text.setValue('10');
@@ -96,11 +97,11 @@ export function renderRewardsGroups(containerEl: HTMLElement, plugin: SecondBrai
 			})
 			.addButton((btn) => {
 				btn
-					.setButtonText('Créer la récompense')
+					.setButtonText(t('rewards.create'))
 					.setCta()
 					.onClick(async () => {
 						if (!newName) {
-							new Notice('Veuillez renseigner un nom de récompense.');
+							new Notice(t('rewards.nameRequired'));
 							return;
 						}
 
@@ -114,7 +115,7 @@ export function renderRewardsGroups(containerEl: HTMLElement, plugin: SecondBrai
 						});
 
 						await plugin.savePluginData();
-						new Notice(`Récompense "${newName}" ajoutée avec succès !`);
+						new Notice(t('rewards.added', { name: newName }));
 						rerender();
 					});
 			});

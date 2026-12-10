@@ -1,5 +1,5 @@
 import { TaskSyntaxConfig, DEFAULT_SYNTAX_CONFIG } from '../models/syntaxConfig';
-import { TaskPriority } from '../models/task';
+import { ObsidianTask, TaskPriority } from '../models/task';
 import { DynamicRegexBuilder } from '../parsers/regexBuilder';
 import { MatrixFeature } from '../adapters/matrixAdapter';
 
@@ -91,7 +91,7 @@ export class TaskMutator {
 		}
 	}
 
-	public static setStatus(rawLine: string, status: 'in_progress' | 'done' | 'todo' | 'cancelled' | 'paused' | string, config: TaskSyntaxConfig = DEFAULT_SYNTAX_CONFIG): string {
+	public static setStatus(rawLine: string, status: string, config: TaskSyntaxConfig = DEFAULT_SYNTAX_CONFIG): string {
 		if (status === 'paused') {
 			return this.setPaused(rawLine, true, config);
 		}

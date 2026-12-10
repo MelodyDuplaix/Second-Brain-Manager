@@ -1,5 +1,19 @@
+import momentLib from 'moment';
+import 'moment/locale/fr';
+/** Obsidian expose moment : le mock fournit la vraie bibliothèque, en français comme le coffre de test. */
+momentLib.locale('fr');
+export const moment = momentLib;
 if (typeof window === 'undefined') {
 	(globalThis as unknown as { window: typeof globalThis }).window = globalThis;
+}
+// Fenêtre active d'Obsidian (popouts) : la fenêtre globale en test
+if (typeof (globalThis as { activeWindow?: unknown }).activeWindow === 'undefined') {
+	(globalThis as unknown as { activeWindow: typeof globalThis }).activeWindow = globalThis;
+}
+
+/** Langue d'Obsidian : le coffre de test est en français. */
+export function getLanguage(): string {
+	return 'fr';
 }
 
 export function normalizePath(path: string): string {
@@ -25,6 +39,7 @@ export class TFolder extends TAbstractFile {
 /** Par defaut les tests simulent le bureau ; un test peut basculer isMobile a true. */
 export const Platform = {
 	isDesktop: true,
+	isDesktopApp: true,
 	isMobile: false,
 	isPhone: false,
 	isTablet: false

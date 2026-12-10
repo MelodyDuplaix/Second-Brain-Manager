@@ -1,3 +1,4 @@
+import { toText } from '../../utils/text';
 import type { FormatSpec, OutputSpec, TargetKind } from '../../models/prompt';
 
 /**
@@ -407,7 +408,7 @@ export function parsePropertyValue(raw: string | string[], key: string, previous
 	const wantsList = append || Array.isArray(raw) || Array.isArray(previous) || LIST_PROPERTIES.has(key.toLowerCase()) || cleaned.length > 1;
 	if (!wantsList) return toScalar(cleaned[0] ?? '');
 	if (!append) return cleaned;
-	const before = Array.isArray(previous) ? previous.map(String) : (previous === undefined || previous === null || previous === '' ? [] : [String(previous)]);
+	const before = Array.isArray(previous) ? previous.map(toText) : (previous === undefined || previous === null || previous === '' ? [] : [toText(previous)]);
 	return [...before, ...cleaned.filter(v => !before.includes(v))];
 }
 

@@ -7,7 +7,7 @@ import { fakeEditor, fakeEnvironment } from '../helpers/promptFakes';
 const builtin = (id: string) => JSON.parse(JSON.stringify(DEFAULT_CONFIGURED_PROMPTS.find(p => p.id === id))) as ConfiguredPrompt;
 
 function mockLLM(content: string) {
-	return vi.spyOn(LLMService, 'generateResponse').mockResolvedValue({ content } as never);
+	return vi.spyOn(LLMService, 'generateResponse').mockResolvedValue({ content });
 }
 
 function custom(patch: Partial<ConfiguredPrompt>): ConfiguredPrompt {
@@ -241,7 +241,7 @@ Corps de la note.
 		expect(s!.targetInfo().label).toBe('Texte du chat');
 		expect(s!.targetOptions()).toEqual([]);
 		await s!.generate();
-		const user = spy.mock.calls[0][0][1].content as string;
+		const user = spy.mock.calls[0][0][1].content;
 		expect(user).toContain(`<texte>
 bonjour a tous
 </texte>`);
@@ -311,7 +311,7 @@ describe('Conversion des anciens réglages', () => {
 	});
 
 	it('une action intégrée enregistrée avant reçoit son pipeline', () => {
-		const old = { ...builtin('summarize') } as ConfiguredPrompt;
+		const old = { ...builtin('summarize') };
 		delete old.target; delete old.output; delete old.format;
 		normalizePrompt(old);
 		expect(old.output).toEqual({ kind: 'before' });
