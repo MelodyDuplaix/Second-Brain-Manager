@@ -62,13 +62,13 @@ Checking off a task earns coins: an amount you set on the task, or an automatic 
 
 Everything works on mobile too, with layouts designed for small screens and touch: tap an item for its menu, long-press to move it.
 
-| Calendar | Briefing | Chat |
+| Calendar | Month picker | Briefing |
 | --- | --- | --- |
-| <img src="docs/images/mobile-calendar.png" width="230" alt="Calendar on mobile"> | <img src="docs/images/mobile-briefing.png" width="230" alt="Morning briefing on mobile"> | <img src="docs/images/mobile-chat.png" width="230" alt="Chat on mobile"> |
+| <img src="docs/images/mobile-calendar.png" width="230" alt="Calendar agenda on mobile"> | <img src="docs/images/mobile-calendar-month.png" width="230" alt="Calendar with the month picker open on mobile"> | <img src="docs/images/mobile-briefing.png" width="230" alt="Morning briefing on mobile"> |
 
-| Dashboard | Rewards | Trophies |
+| Chat | Dashboard | Rewards |
 | --- | --- | --- |
-| <img src="docs/images/mobile-dashboard.png" width="230" alt="Dashboard on mobile"> | <img src="docs/images/mobile-rewards.png" width="230" alt="Rewards history on mobile"> | <img src="docs/images/mobile-trophies.png" width="230" alt="Trophies on mobile"> |
+| <img src="docs/images/mobile-chat.png" width="230" alt="Chat on mobile"> | <img src="docs/images/mobile-dashboard.png" width="230" alt="Dashboard on mobile"> | <img src="docs/images/mobile-rewards.png" width="230" alt="Rewards history on mobile"> |
 
 ## Your tasks stay plain Markdown
 
