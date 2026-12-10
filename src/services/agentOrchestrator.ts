@@ -9,7 +9,7 @@ import { TaskMutator } from '../mutators/taskMutator';
 import { MatrixFeature } from '../adapters/matrixAdapter';
 import { SecondBrainSettings } from '../main';
 import { JsonUtils } from '../utils/jsonUtils';
-import { allocateBudget, noteCharBudget, truncateText } from './llmLimits';
+import { allocateBudget, compactForModel, noteCharBudget, truncateText } from './llmLimits';
 
 /** Part du budget de contexte réservée aux notes jointes ; le reste sert aux lectures d'outils. */
 const ATTACHED_NOTES_SHARE = 0.6;
@@ -101,9 +101,10 @@ export class AgentOrchestrator {
 		if (allowedAttached.length > 0) {
 			attachedContextText = '\n\nDOCUMENTS JOINTS EN CONTEXTE PAR L\'UTILISATEUR :\n';
 			// Les notes jointes se partagent le budget de contexte : les courtes restent entières
-			const budgets = allocateBudget(allowedAttached.map(n => n.content.length), noteCharBudget(this.settings, ATTACHED_NOTES_SHARE));
+			const contents = allowedAttached.map(n => compactForModel(n.content));
+			const budgets = allocateBudget(contents.map(c => c.length), noteCharBudget(this.settings, ATTACHED_NOTES_SHARE));
 			allowedAttached.forEach((note, i) => {
-				const noteContent = truncateText(note.content, budgets[i], cut => `... [Suite de la note non incluse faute de place : lis-la avec read_note (chemin "${note.path}", offset ${cut})]`);
+				const noteContent = truncateText(contents[i], budgets[i], cut => `... [Suite de la note non incluse faute de place : lis-la avec read_note (chemin "${note.path}", offset ${cut})]`);
 				attachedContextText += `--- Début de la note "${note.title}" (${note.path}) ---\n${noteContent}\n--- Fin de la note ---\n\n`;
 			});
 		}
@@ -175,9 +176,15 @@ COMPORTEMENT & FLUX D'EXÉCUTION (ReAct Loop) :
       -> Présente les tâches en respectant scrupuleusement le format configuré :
 ${taskSyntaxDocs}
      -> NE PROPOSE PAS de modifications/créations d'actions (\`propose_create_task\`, \`propose_update_task\`) SAUF si l'utilisateur a explicitement demandé de modifier, replanifier ou créer.
-   - Ne génère des propositions d'actions d'écriture (\`propose_create_note\`, \`propose_create_task\`, \`propose_update_task\`, \`propose_decompose_task\`, \`propose_link_notes\`) QUE si :
+   - Ne génère des propositions d'actions d'écriture (\`propose_create_note\`, \`propose_edit_note\`, \`propose_create_task\`, \`propose_update_task\`, \`propose_decompose_task\`, \`propose_link_notes\`) QUE si :
      a) L'utilisateur le demande expressément (ex: "Reporte ces tâches", "Crée la tâche X", "Rajoute à faire...", "Décompose la tâche Y").
      b) L'utilisateur relate une réunion / prise de note avec des actions et personnes concrètes à enregistrer.
+
+   - TRANSFORMER UNE NOTE EXISTANTE (convertir un tableau en liste, reformater, réécrire, corriger, traduire, trier, résumer à la place du texte) :
+     -> Appelle \`propose_edit_note\` : \`section\` pour remplacer tout le contenu sous un titre (le titre est conservé), \`find\` pour un passage précis, ou ni l'un ni l'autre pour tout le corps. Mets le texte complet transformé dans \`replacement\`, sans rien omettre ni résumer.
+     -> N'utilise JAMAIS \`propose_append_to_note\` pour une transformation : il ajoute sans rien remplacer, et dupliquerait le contenu.
+     -> Si la note jointe est signalée incomplète, lis d'abord la suite avec \`read_note\` (offset indiqué) avant de proposer la modification.
+     -> Dans ton texte, résume en une ou deux phrases ce que fait la modification : le contenu complet est déjà dans l'aperçu, ne le répète pas.
 
 3. RÈGLE CRITIQUE SUR LE PLACEMENT DES TÂCHES (NOTE DÉDIÉE VS NOTE QUOTIDIENNE) :
    - PRIORITÉ ABSOLUE À LA NOTE CONCERNÉE / THÉMATIQUE :
@@ -253,7 +260,7 @@ ${taskSyntaxDocs}
      -> Utilise la liste des modèles disponibles ci-dessus ou appelle \`read_template\` pour analyser son format, ses titres et ses placeholders.
      -> Appelle \`propose_create_note\` en spécifiant le \`templateName\` (ex: "personne", "projet"), le nom de fichier, le dossier cible et le contenu structuré correspondant.
 
-FORMAT DES APPELS D'OUTILS (Ne place AUCUN texte superflu avant le bloc JSON si tu n'as pas encore cherché les infos) :
+FORMAT DES APPELS D'OUTILS (Ne place AUCUN texte superflu avant le bloc JSON si tu n'as pas encore cherché les infos ; chaque appel porte TOUJOURS "tool" et "arguments", jamais les arguments seuls) :
 \`\`\`json
 [
   {
@@ -289,6 +296,16 @@ ${toolDocs}`;
 		];
 
 		const collectedProposals: ActionProposal[] = [];
+		const rejectedProposals: string[] = [];
+		// Fin anormale d'un tour (réponse coupée par la limite de longueur, ou bloquée) : signalée sous la réponse
+		let stopReason: 'length' | 'blocked' | undefined;
+		const turnConfig: LLMConfig = {
+			...config,
+			onStop: reason => {
+				stopReason = reason;
+				config.onStop?.(reason);
+			}
+		};
 		const collectedTasks: ObsidianTask[] = [];
 		const executedTools: string[] = [];
 		// Une note longue peut demander plusieurs pages de read_note avant la réponse
@@ -302,9 +319,10 @@ ${toolDocs}`;
 
 			onStatusUpdate({ type: 'thinking', message: currentTurn === 1 ? 'Analyse de votre demande...' : 'Synthèse des informations...' });
 
+			stopReason = undefined;
 			await LLMService.generateStreamingResponse(
 				messages,
-				config,
+				turnConfig,
 				(chunk, full) => {
 					currentTurnOutput = full;
 					// Filtrage en direct : on ne stream que le texte naturel, JAMAIS les blocs JSON de tool calls
@@ -322,11 +340,13 @@ ${toolDocs}`;
 			const readCalls = toolCalls.filter(c => !c.name.startsWith('propose_'));
 			const writeCalls = toolCalls.filter(c => c.name.startsWith('propose_'));
 
-			// Traitement des propositions d'écriture
+			// Traitement des propositions d'écriture ; une proposition refusée (note introuvable, section absente…) est signalée
 			for (const call of writeCalls) {
 				const res = await this.toolRegistry.executeTool(call);
-				if (res.actionProposals) {
+				if (res.actionProposals?.length) {
 					collectedProposals.push(...res.actionProposals);
+				} else if (res.output) {
+					rejectedProposals.push(res.output.replace(/^Erreur\s*:\s*/i, ''));
 				}
 			}
 
@@ -377,6 +397,18 @@ ${toolDocs}`;
 
 		onStatusUpdate({ type: 'done' });
 
+		if (stopReason) {
+			const note = stopReason === 'length'
+				? '> [!warning] Réponse incomplète\n> Le modèle a atteint sa longueur maximale de réponse. Augmentez « Longueur maximale des réponses » dans les réglages IA, ou demandez la suite.'
+				: '> [!warning] Réponse interrompue\n> Le fournisseur a arrêté la réponse (filtre de contenu). Reformulez la demande ou essayez un autre modèle.';
+			finalAnswerText = finalAnswerText ? `${finalAnswerText}\n\n${note}` : note;
+		}
+
+		if (rejectedProposals.length > 0) {
+			const notes = rejectedProposals.map(r => `> [!warning] Action non proposée\n> ${r.replace(/\n/g, ' ')}`).join('\n\n');
+			finalAnswerText = finalAnswerText ? `${finalAnswerText}\n\n${notes}` : notes;
+		}
+
 		return {
 			text: finalAnswerText,
 			actionProposals: collectedProposals,
@@ -406,7 +438,7 @@ ${toolDocs}`;
 	}
 
 	private extractToolCallsFromOutput(text: string): { toolCalls: ToolCallRequest[]; cleanText: string } {
-		const res = JsonUtils.extractToolCallsFromText(text);
+		const res = JsonUtils.extractToolCallsFromText(text, args => ToolRegistry.inferToolName(args));
 		const toolCalls: ToolCallRequest[] = res.toolCalls.map(tc => ({
 			name: tc.name,
 			arguments: tc.arguments

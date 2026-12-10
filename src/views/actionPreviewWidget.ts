@@ -7,7 +7,8 @@ import {
 	MoveNoteActionProposal,
 	RenameNoteActionProposal,
 	LinkNotesActionProposal,
-	CreateNoteActionProposal
+	CreateNoteActionProposal,
+	EditNoteActionProposal
 } from '../models/actions';
 import { ActionExecutor } from '../services/actionExecutor';
 import { TaskCardWidget } from './taskCardWidget';
@@ -370,6 +371,9 @@ export class ActionPreviewWidget {
 		} else if (prop.type === 'append_to_note') {
 			const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-append' });
 			badge.setText('📌 Ajouter à note');
+		} else if (prop.type === 'edit_note') {
+			const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-append' });
+			badge.setText('✏️ Modifier note');
 		} else if (prop.type === 'create_calendar_event') {
 			const calProp = prop as any;
 			const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-create' });
@@ -520,6 +524,8 @@ export class ActionPreviewWidget {
 			const linkPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
 			linkPill.createSpan({ text: '🔗 Lier avec : ' });
 			linkPill.createSpan({ text: `[[${linkProp.targetNoteName}]]`, cls: 'sbm-diff-new' });
+		} else if (prop.type === 'edit_note') {
+			this.renderEditNoteDiff(diffsRow, prop);
 		} else if (prop.type === 'create_note') {
 			const createProp = prop;
 			const notePill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
@@ -541,6 +547,25 @@ export class ActionPreviewWidget {
 			calPill.createSpan({ text: '📅 Modification agenda : ' });
 			calPill.createSpan({ text: calProp.title || calProp.eventId, cls: 'sbm-diff-new' });
 		}
+	}
+
+	/** Avant / après d'une modification de note : début des deux textes et nombre de lignes. */
+	private static renderEditNoteDiff(diffsRow: HTMLElement, prop: EditNoteActionProposal): void {
+		const excerpt = (text: string) => {
+			const clean = text.trim();
+			const lines = clean ? clean.split('\n').length : 0;
+			const head = clean.length > 600 ? `${clean.slice(0, 600).replace(/\s+\S*$/, '')}…` : clean;
+			return { head, lines };
+		};
+		const box = diffsRow.createDiv({ cls: 'sbm-edit-note-diff' });
+		const before = excerpt(prop.previousText ?? '');
+		const after = excerpt(prop.replacement);
+		const oldEl = box.createDiv({ cls: 'sbm-edit-note-diff-side is-old' });
+		oldEl.createDiv({ cls: 'sbm-edit-note-diff-label', text: `Avant · ${before.lines} ligne${before.lines > 1 ? 's' : ''}` });
+		oldEl.createEl('pre', { cls: 'sbm-edit-note-diff-text', text: before.head || '(vide)' });
+		const newEl = box.createDiv({ cls: 'sbm-edit-note-diff-side is-new' });
+		newEl.createDiv({ cls: 'sbm-edit-note-diff-label', text: `Après · ${after.lines} ligne${after.lines > 1 ? 's' : ''}` });
+		newEl.createEl('pre', { cls: 'sbm-edit-note-diff-text', text: after.head || '(vide)' });
 	}
 
 	/**
@@ -1210,6 +1235,17 @@ export class ActionPreviewWidget {
 			contentTextarea.value = createProp.content || '';
 			contentTextarea.addEventListener('input', () => {
 				createProp.content = contentTextarea.value;
+				updateUI();
+			});
+		} else if (prop.type === 'edit_note') {
+			// Modification de note : le texte de remplacement reste ajustable avant d'appliquer
+			const card = drawerBody.createDiv({ cls: 'sbm-action-facet-card' });
+			const header = card.createDiv({ cls: 'sbm-facet-header' });
+			header.createSpan({ cls: 'sbm-facet-title', text: prop.section ? `✏️ Nouveau contenu de la section « ${prop.section} »` : '✏️ Nouveau texte' });
+			const textarea = card.createEl('textarea', { cls: 'sbm-edit-textarea sbm-edit-note-textarea' });
+			textarea.value = prop.replacement;
+			textarea.addEventListener('input', () => {
+				prop.replacement = textarea.value;
 				updateUI();
 			});
 		} else if (prop.type === 'move_note' || prop.type === 'rename_note' || prop.type === 'link_notes' || prop.type === 'append_to_note') {

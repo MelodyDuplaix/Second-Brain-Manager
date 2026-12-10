@@ -5,7 +5,7 @@ import { VaultFilterService } from '../vaultFilterService';
 import { VaultContextService } from '../vaultContextService';
 import type { SecondBrainSettings } from '../../main';
 import { EditorSnapshot, ResolvedTarget, fillVariables, frontmatterEnd, variableNames } from './promptText';
-import { allocateBudget, noteCharBudget, truncateText } from '../llmLimits';
+import { allocateBudget, compactForModel, noteCharBudget, truncateText } from '../llmLimits';
 
 /** Nombre maximal de notes par source. */
 const MAX_NOTES = 8;
@@ -116,7 +116,7 @@ class ReferenceReader {
 	private async readNotes(files: Array<TFile | null | undefined>): Promise<string> {
 		const unique = Array.from(new Map(files.filter(f => this.allowed(f)).map(f => [f.path, f])).values()).slice(0, MAX_NOTES);
 		const texts: string[] = [];
-		for (const f of unique) texts.push(await this.env.app.vault.cachedRead(f));
+		for (const f of unique) texts.push(compactForModel(await this.env.app.vault.cachedRead(f)));
 		// Les notes d'une même source se partagent son budget : les courtes restent entières
 		const budgets = allocateBudget(texts.map(t => t.length), this.budget(NOTES_GROUP_SHARE));
 		return unique.map((f, i) => `#### [[${f.basename}]]\n${truncateText(texts[i], budgets[i])}`).join('\n\n');
@@ -155,7 +155,7 @@ class ReferenceReader {
 			}
 			case 'note': {
 				const body = content.slice(frontmatterEnd(content)).trim();
-				return body ? { label, content: truncateText(body, this.budget(NOTE_SHARE)) } : null;
+				return body ? { label, content: truncateText(compactForModel(body), this.budget(NOTE_SHARE)) } : null;
 			}
 			case 'open-notes': {
 				const files = env.app.workspace.getLeavesOfType('markdown').map(l => (l.view as MarkdownView).file);
@@ -181,7 +181,7 @@ class ReferenceReader {
 				const daily = await new VaultContextService(env.app, env.settings).getDailyNote();
 				const file = daily.exists ? this.fileByPath(daily.path) : null;
 				if (!file || file.path === env.file?.path || this.filter.isFileExcluded(file)) return null;
-				return { label: `${label} [[${file.basename}]]`, content: truncateText(daily.content ?? await env.app.vault.cachedRead(file), this.budget(SMALL_SOURCE_SHARE)) };
+				return { label: `${label} [[${file.basename}]]`, content: truncateText(compactForModel(daily.content ?? await env.app.vault.cachedRead(file)), this.budget(SMALL_SOURCE_SHARE)) };
 			}
 			case 'clipboard':
 				return env.clipboard ? { label, content: truncateText(env.clipboard, this.budget(SMALL_SOURCE_SHARE)) } : null;

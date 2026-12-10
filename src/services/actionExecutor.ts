@@ -15,6 +15,7 @@ import { GoogleCalendarService } from './googleCalendarService';
 import { VaultContextService, normalizeCanonicalKey, isTFile } from './vaultContextService';
 import { TemplateService } from './templateService';
 import { SecondBrainSettings } from '../main';
+import { appendToSection, applyEdit } from './noteEdit';
 
 export class ActionExecutor {
 	private app: App;
@@ -678,17 +679,8 @@ export class ActionExecutor {
 					};
 				}
 
-				await this.updateFileAndOpenEditors(file, (content) => {
-					if (proposal.section) {
-						const sectionHeader = `## ${proposal.section}`;
-						if (content.includes(sectionHeader)) {
-							return content.replace(sectionHeader, `${sectionHeader}\n\n${proposal.entryText}`);
-						} else {
-							return `${content.trim()}\n\n${sectionHeader}\n${proposal.entryText}\n`;
-						}
-					}
-					return `${content.trim()}\n\n${proposal.entryText}\n`;
-				});
+				// Section reconnue quel que soit son niveau de titre (# Données comme ## Données)
+				await this.updateFileAndOpenEditors(file, (content) => appendToSection(content, proposal.entryText, proposal.section));
 
 				return {
 					proposalId: proposal.id,
@@ -696,6 +688,34 @@ export class ActionExecutor {
 					message: `Contenu ajouté dans "[[${file.basename}]]".`,
 					createdOrModifiedPath: resolved.path
 				};
+			}
+
+			case 'edit_note': {
+				const resolved = await this.resolveTargetFile(proposal.targetPath, { createIfMissing: false });
+				const file = resolved.file;
+				if (!file || !isTFile(file)) {
+					return {
+						proposalId: proposal.id,
+						success: false,
+						message: `Fichier introuvable : "${proposal.targetPath}".`,
+						createdOrModifiedPath: resolved.path
+					};
+				}
+
+				let failure = '';
+				await this.updateFileAndOpenEditors(file, (content) => {
+					const next = applyEdit(content, { section: proposal.section, find: proposal.find }, proposal.replacement);
+					if (typeof next !== 'string') {
+						// La note a changé depuis la proposition : rien n'est écrit
+						failure = next.error;
+						return content;
+					}
+					return next;
+				});
+
+				return failure
+					? { proposalId: proposal.id, success: false, message: `Modification de "[[${file.basename}]]" impossible : ${failure}.`, createdOrModifiedPath: resolved.path }
+					: { proposalId: proposal.id, success: true, message: `Note "[[${file.basename}]]" modifiée.`, createdOrModifiedPath: resolved.path };
 			}
 
 			case 'create_task': {

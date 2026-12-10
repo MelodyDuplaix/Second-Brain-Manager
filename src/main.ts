@@ -44,7 +44,7 @@ import {
 } from './models/features';
 import type { CalendarFilterPreset } from './services/calendarFilters';
 import { DelegationFeature, DelegationSettings, DEFAULT_DELEGATION_SETTINGS } from './models/delegation';
-import { DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_OUTPUT_TOKENS } from './services/llmLimits';
+import { AUTO_LIMIT } from './services/llmLimits';
 
 /** Clé globale de l'instance active (voir `retirePreviousInstance`). */
 const LIVE_INSTANCE_KEY = '__secondBrainManagerInstance';
@@ -150,9 +150,9 @@ export interface SecondBrainSettings extends TaskSyntaxConfig, GoogleCalendarSet
 	llmProvider: 'gemini' | 'openai' | 'openrouter' | 'infomaniak' | 'ollama' | 'lm-studio' | 'lmstudio';
 	llmEndpoint: string;
 	llmModel: string;
-	/** Fenêtre de contexte du modèle (tokens) : fixe aussi la part des notes envoyées. */
+	/** Fenêtre de contexte du modèle (tokens), 0 = selon le fournisseur : fixe aussi la part des notes envoyées. */
 	llmContextWindow: number;
-	/** Longueur maximale d'une réponse du modèle (tokens). */
+	/** Longueur maximale d'une réponse du modèle (tokens), 0 = selon le fournisseur. */
 	llmMaxOutputTokens: number;
 
 	geminiSecretId?: string;
@@ -256,8 +256,8 @@ export const DEFAULT_SETTINGS: SecondBrainSettings = {
 	llmProvider: 'gemini',
 	llmEndpoint: 'https://generativelanguage.googleapis.com',
 	llmModel: 'gemini-1.5-flash',
-	llmContextWindow: DEFAULT_CONTEXT_WINDOW,
-	llmMaxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS,
+	llmContextWindow: AUTO_LIMIT,
+	llmMaxOutputTokens: AUTO_LIMIT,
 
 	geminiSecretId: undefined,
 	openaiSecretId: undefined,
@@ -1461,6 +1461,11 @@ export default class SecondBrainPlugin extends Plugin {
 			this.settings.startupSidebarViews = [...merged];
 		}
 		this.settings.briefingPrefs = normalizeBriefingPreferences(this.settings.briefingPrefs);
+		// Les premières valeurs fixes (32 768 / 8 192, version de développement) deviennent « auto » selon le fournisseur
+		if (this.settings.llmContextWindow === 32768 && this.settings.llmMaxOutputTokens === 8192) {
+			this.settings.llmContextWindow = AUTO_LIMIT;
+			this.settings.llmMaxOutputTokens = AUTO_LIMIT;
+		}
 		if (this.settings.autoOpenDailyNoteOnBriefing === undefined) {
 			this.settings.autoOpenDailyNoteOnBriefing = true;
 		}
