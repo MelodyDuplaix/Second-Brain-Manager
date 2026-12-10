@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { ItemView, WorkspaceLeaf, Notice, MarkdownRenderer, setIcon } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import { TaskParser } from '../parsers/taskParser';
@@ -39,7 +40,7 @@ export class RecoveryView extends ItemView {
 	}
 
 	getDisplayText(): string {
-		return 'Reprise après pause';
+		return t('view.recovery');
 	}
 
 	getIcon(): string {
@@ -93,7 +94,7 @@ export class RecoveryView extends ItemView {
 		setIcon(titleIcon, 'coffee');
 
 		const titleTextGroup = titleLeft.createDiv({ cls: 'sbm-briefing-title-group' });
-		titleTextGroup.createEl('h2', { text: 'Reprise en douceur', cls: 'sbm-briefing-main-title' });
+		titleTextGroup.createEl('h2', { text: t('rec.title'), cls: 'sbm-briefing-main-title' });
 		titleTextGroup.createSpan({ text: `📅 ${capDate}`, cls: 'sbm-briefing-date-sub' });
 
 		// Actions & Badges en haut à droite
@@ -104,8 +105,8 @@ export class RecoveryView extends ItemView {
 
 		this.regenBtnEl = headerActions.createEl('button', { cls: 'sbm-briefing-regen-btn' });
 		setIcon(this.regenBtnEl, 'rotate-cw');
-		this.regenBtnEl.createSpan({ text: 'Actualiser' });
-		this.regenBtnEl.title = 'Relancer l\'analyse de reprise';
+		this.regenBtnEl.createSpan({ text: t('brief.refresh') });
+		this.regenBtnEl.title = t('rec.refreshTooltip');
 		this.regenBtnEl.addEventListener('click', asyncHandler(async () => {
 			await this.triggerRecoveryGeneration();
 		}));
@@ -156,13 +157,13 @@ export class RecoveryView extends ItemView {
 		if (!this.badgesContainerEl) return;
 		this.badgesContainerEl.empty();
 
-		const text = this.recoveryVaultData?.inactivityText || 'Reprise de session';
+		const text = this.recoveryVaultData?.inactivityText || t('rec.session');
 		const badge = this.badgesContainerEl.createDiv({ cls: 'sbm-evening-stat-pill sbm-evening-stat-coins' });
 		badge.createSpan({ text: `☕ ${text}` });
 
 		if (this.recoveryVaultData && this.recoveryVaultData.overdueTasks.length > 0) {
 			const overdueBadge = this.badgesContainerEl.createDiv({ cls: 'sbm-evening-stat-pill sbm-evening-stat-remaining' });
-			overdueBadge.createSpan({ text: `⏳ ${this.recoveryVaultData.overdueTasks.length} en retard` });
+			overdueBadge.createSpan({ text: t('rec.overdue', { count: this.recoveryVaultData.overdueTasks.length }) });
 		}
 	}
 
@@ -172,9 +173,9 @@ export class RecoveryView extends ItemView {
 
 		const label = this.energyContainerEl.createSpan({
 			cls: 'sbm-briefing-energy-label',
-			text: `Énergie actuelle : ${this.plugin.settings.energyLevel}/10`
+			text: t('rec.energy', { level: this.plugin.settings.energyLevel })
 		});
-		label.title = 'Ajustez votre niveau d\'énergie pour recalculer le plan de reprise';
+		label.title = t('rec.energyHelp');
 
 		const slider = this.energyContainerEl.createEl('input', {
 			type: 'range',
@@ -188,8 +189,8 @@ export class RecoveryView extends ItemView {
 			const val = parseInt(slider.value, 10);
 			this.plugin.settings.energyLevel = val;
 			await this.plugin.saveSettings();
-			label.setText(`Énergie actuelle : ${val}/10`);
-			new Notice(`Niveau d'énergie mis à jour : ${val}/10`);
+			label.setText(t('rec.energyVal', { level: val }));
+			new Notice(t('rec.energyUpdated', { level: val }));
 			await this.triggerRecoveryGeneration();
 		}));
 	}
@@ -214,23 +215,23 @@ export class RecoveryView extends ItemView {
 
 		const copyBtn = actionsRow.createEl('button', {
 			cls: 'sbm-doc-action-btn',
-			text: '📋 Copier la réponse'
+			text: t('rec.copy')
 		});
-		copyBtn.title = 'Copier l\'intégralité du texte de la reprise dans le presse-papier';
+		copyBtn.title = t('rec.copyTooltip');
 		copyBtn.addEventListener('click', asyncHandler(async () => {
 			try {
 				await navigator.clipboard.writeText(this.generatedRecoveryText);
-				new Notice('Plan de reprise copié dans le presse-papier !');
+				new Notice(t('rec.copied'));
 			} catch {
-				new Notice('Impossible de copier dans le presse-papier.');
+				new Notice(t('rec.copyFailed'));
 			}
 		}));
 
 		const saveDailyBtn = actionsRow.createEl('button', {
 			cls: 'sbm-doc-action-btn',
-			text: '📝 Enregistrer dans ma Daily Note'
+			text: t('brief.saveDaily')
 		});
-		saveDailyBtn.title = 'Consigner ce plan de reprise dans la note quotidienne du jour';
+		saveDailyBtn.title = t('rec.saveTooltip');
 		saveDailyBtn.addEventListener('click', asyncHandler(async () => {
 			try {
 				const path = await RecoveryService.saveRecoveryToDailyNote(
@@ -239,15 +240,15 @@ export class RecoveryView extends ItemView {
 					this.generatedRecoveryText,
 					this.recoveryVaultData?.dateStr
 				);
-				new Notice(`Plan de reprise enregistré dans [[${path}]] !`);
-				saveDailyBtn.setText('📄 Ouvrir la Daily Note');
+				new Notice(t('rec.saved', { path }));
+				saveDailyBtn.setText(t('brief.openDaily'));
 				saveDailyBtn.addClass('is-saved');
 				saveDailyBtn.onclick = async () => {
 					await this.app.workspace.openLinkText(path, '', false);
 				};
 			} catch (err: unknown) {
 				const message = err instanceof Error ? err.message : String(err);
-				new Notice(`Erreur lors de l'enregistrement : ${message}`);
+				new Notice(t('rec.saveError', { message }));
 			}
 		}));
 
@@ -255,16 +256,16 @@ export class RecoveryView extends ItemView {
 		if (this.proposals.length > 0) {
 			const applyAllBtn = actionsRow.createEl('button', {
 				cls: 'sbm-doc-action-btn mod-cta',
-				text: `⚡ Appliquer tout le plan d'allègement (${this.proposals.length})`
+				text: t('rec.applyAll', { count: this.proposals.length })
 			});
-			applyAllBtn.title = 'Exécuter toutes les modifications d\'allègement (reports, annulations, suppressions d\'échéances)';
+			applyAllBtn.title = t('rec.applyAllTooltip');
 			applyAllBtn.addEventListener('click', asyncHandler(async () => {
 				applyAllBtn.disabled = true;
-				applyAllBtn.setText('Application du plan...');
+				applyAllBtn.setText(t('rec.applying'));
 				const executor = new ActionExecutor(this.app, this.plugin.settings);
 				const results = await executor.executeProposals(this.proposals);
 				const successes = results.filter(r => r.success).length;
-				new Notice(`Second Brain : ${successes}/${results.length} action(s) appliquée(s) avec succès !`);
+				new Notice(t('rec.applied', { ok: successes, total: results.length }));
 				await this.triggerRecoveryGeneration();
 			}));
 		}
@@ -301,10 +302,10 @@ export class RecoveryView extends ItemView {
 		const chipsRow = footerCard.createDiv({ cls: 'sbm-briefing-chips-row' });
 
 		const suggestions = [
-			{ label: '🚀 Démarrer le Quick Win', prompt: 'Je vais commencer tout de suite par le Quick Win. Donne-moi des instructions très concrètes pour le boucler en 5 minutes chrono.' },
-			{ label: '🎯 Se concentrer sur The One Thing', prompt: 'Je choisis de consacrer toute mon énergie disponible à ma tâche majeure aujourd\'hui. Aide-moi à la découper.' },
-			{ label: '⏩ Reporter tout le reste à demain', prompt: 'Peux-tu reporter à demain toutes les tâches en retard sans culpabilité ?' },
-			{ label: '📥 Classer mon Inbox', prompt: 'Aide-moi à trier et classer les notes prises en vrac dans ma boîte de réception.' }
+			{ label: t('rec.chip.quickWin'), prompt: t('rec.chip.quickWinPrompt') },
+			{ label: t('rec.chip.oneThing'), prompt: t('rec.chip.oneThingPrompt') },
+			{ label: t('rec.chip.postpone'), prompt: t('rec.chip.postponePrompt') },
+			{ label: t('rec.chip.inbox'), prompt: t('rec.chip.inboxPrompt') }
 		];
 
 		suggestions.forEach(s => {
@@ -318,14 +319,14 @@ export class RecoveryView extends ItemView {
 		const inputCard = footerCard.createDiv({ cls: 'sbm-briefing-input-card' });
 		const textarea = inputCard.createEl('textarea', {
 			cls: 'sbm-briefing-textarea',
-			placeholder: 'Répondre au plan de reprise, poser une question ou ajuster vos priorités...'
+			placeholder: t('rec.reply')
 		});
 
 		const submitBtn = inputCard.createEl('button', {
 			cls: 'sbm-briefing-send-btn mod-cta'
 		});
 		setIcon(submitBtn, 'arrow-up');
-		submitBtn.title = 'Poursuivre la discussion dans le Chat (Entrée)';
+		submitBtn.title = t('brief.continueChat');
 
 		const handleSubmit = async () => {
 			const userText = textarea.value.trim();
@@ -364,7 +365,7 @@ export class RecoveryView extends ItemView {
 		thinkingSpinner.createSpan();
 		thinkingSpinner.createSpan();
 		const thinkingText = thinkingBox.createSpan({ cls: 'sbm-briefing-thinking-text' });
-		thinkingText.setText('Analyse du coffre et préparation du plan de reprise et d\'allègement...');
+		thinkingText.setText(t('rec.generating'));
 
 		// Conteneur de streaming
 		const textDisplayEl = this.contentElWrapper.createDiv({ cls: 'sbm-briefing-streaming-text sbm-msg-streaming' });
@@ -410,7 +411,7 @@ export class RecoveryView extends ItemView {
 			const isAborted = err instanceof DOMException && err.name === 'AbortError';
 
 			if (isAborted) {
-				this.contentElWrapper.createEl('p', { cls: 'sbm-empty-text', text: 'Génération interrompue.' });
+				this.contentElWrapper.createEl('p', { cls: 'sbm-empty-text', text: t('chat.stopped') });
 				return;
 			}
 
@@ -420,19 +421,19 @@ export class RecoveryView extends ItemView {
 			const titleLeft = errorHeader.createDiv({ cls: 'sbm-error-title-left' });
 			const warnIcon = titleLeft.createSpan({ cls: 'sbm-error-warn-icon' });
 			setIcon(warnIcon, 'alert-triangle');
-			titleLeft.createSpan({ text: `Erreur IA (${this.plugin.settings.llmProvider.toUpperCase()})` });
+			titleLeft.createSpan({ text: t('eve.aiError', { provider: this.plugin.settings.llmProvider.toUpperCase() }) });
 
 			const errorBody = errorCard.createDiv({ cls: 'sbm-error-message-box' });
 			errorBody.setText(errorMsg);
 
 			const actionsBar = errorCard.createDiv({ cls: 'sbm-error-actions-bar' });
 
-			const retryBtn = actionsBar.createEl('button', { cls: 'sbm-error-action-btn mod-cta', text: '🔄 Réessayer' });
+			const retryBtn = actionsBar.createEl('button', { cls: 'sbm-error-action-btn mod-cta', text: t('chat.retryButton') });
 			retryBtn.addEventListener('click', asyncHandler(async () => {
 				await this.triggerRecoveryGeneration();
 			}));
 
-			const secretsBtn = actionsBar.createEl('button', { cls: 'sbm-error-action-btn', text: '🔑 Gérer les clés d\'API' });
+			const secretsBtn = actionsBar.createEl('button', { cls: 'sbm-error-action-btn', text: t('eve.manageKeys') });
 			secretsBtn.addEventListener('click', () => {
 				new SecretsManagementModal(this.app, this.plugin).open();
 			});
@@ -617,7 +618,7 @@ export class RecoveryView extends ItemView {
 		} else {
 			conversation.push({
 				role: 'assistant',
-				content: 'Bon retour ! Je suis à votre écoute pour vous accompagner dans votre reprise en douceur.',
+				content: t('rec.welcome'),
 				timestamp: new Date().toISOString()
 			});
 		}
@@ -629,6 +630,6 @@ export class RecoveryView extends ItemView {
 		});
 
 		await this.plugin.openChatWithConversation(conversation, true);
-		new Notice('Transition vers l\'Assistant IA...');
+		new Notice(t('brief.toChat'));
 	}
 }

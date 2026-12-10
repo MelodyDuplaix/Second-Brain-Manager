@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { ItemView, WorkspaceLeaf, Notice, setIcon, Modal, App } from 'obsidian';
 import { GamificationService } from '../services/gamificationService';
 import { DomUtils } from '../utils/domUtils';
@@ -25,7 +26,7 @@ export class GamificationHistoryView extends ItemView {
 	}
 
 	getDisplayText(): string {
-		return 'Gamification, séries et trophées';
+		return t('view.gamification');
 	}
 
 	getIcon(): string {
@@ -51,13 +52,13 @@ export class GamificationHistoryView extends ItemView {
 
 		const headerEl = container.createDiv({ cls: 'sbm-history-header' });
 		const titleWrap = headerEl.createDiv({ cls: 'sbm-history-title-wrap' });
-		titleWrap.createEl('h2', { text: '🪙 Gamification & Trophées' });
+		titleWrap.createEl('h2', { text: t('gam.title') });
 
 		const resetBtn = headerEl.createEl('button', {
 			cls: 'sbm-history-reset-btn',
-			text: '🔄 Réinitialiser'
+			text: t('gam.reset')
 		});
-		resetBtn.title = 'Archiver le score actuel dans une note et remettre les compteurs à 0';
+		resetBtn.title = t('gam.resetTooltip');
 		resetBtn.addEventListener('click', () => {
 			this.openResetConfirmationModal();
 		});
@@ -67,7 +68,7 @@ export class GamificationHistoryView extends ItemView {
 
 		const historyTabBtn = tabNav.createEl('button', {
 			cls: `sbm-tab-btn ${this.currentTab === 'history' ? 'active' : ''}`,
-			text: '📜 Historique'
+			text: t('gam.tabHistory')
 		});
 		historyTabBtn.addEventListener('click', () => {
 			this.currentTab = 'history';
@@ -76,7 +77,7 @@ export class GamificationHistoryView extends ItemView {
 
 		const badgesTabBtn = tabNav.createEl('button', {
 			cls: `sbm-tab-btn ${this.currentTab === 'badges' ? 'active' : ''}`,
-			text: '🏆 Trophées'
+			text: t('gam.tabBadges')
 		});
 		badgesTabBtn.addEventListener('click', () => {
 			this.currentTab = 'badges';
@@ -85,7 +86,7 @@ export class GamificationHistoryView extends ItemView {
 
 		const shopTabBtn = tabNav.createEl('button', {
 			cls: `sbm-tab-btn ${this.currentTab === 'shop' ? 'active' : ''}`,
-			text: '🛍️ Boutique'
+			text: t('gam.tabShop')
 		});
 		shopTabBtn.addEventListener('click', () => {
 			this.currentTab = 'shop';
@@ -94,7 +95,7 @@ export class GamificationHistoryView extends ItemView {
 
 		const statsTabBtn = tabNav.createEl('button', {
 			cls: `sbm-tab-btn ${this.currentTab === 'stats' ? 'active' : ''}`,
-			text: '📊 Statistiques'
+			text: t('gam.tabStats')
 		});
 		statsTabBtn.addEventListener('click', () => {
 			this.currentTab = 'stats';
@@ -105,22 +106,22 @@ export class GamificationHistoryView extends ItemView {
 		const summaryRow = container.createDiv({ cls: 'sbm-history-summary' });
 
 		const balanceStat = summaryRow.createDiv({ cls: 'sbm-summary-card' });
-		balanceStat.createDiv({ cls: 'sbm-summary-label', text: 'Solde actuel' });
+		balanceStat.createDiv({ cls: 'sbm-summary-label', text: t('gam.balance') });
 		balanceStat.createDiv({ cls: 'sbm-summary-val gold', text: `${this.plugin.pluginData.wallet.balance} 🪙` });
 
 		const streakStat = summaryRow.createDiv({ cls: 'sbm-summary-card' });
-		streakStat.createDiv({ cls: 'sbm-summary-label', text: 'Série (Streak)' });
-		streakStat.createDiv({ cls: 'sbm-summary-val streak-val', text: `🔥 ${this.plugin.pluginData.streak.currentStreak} j` });
+		streakStat.createDiv({ cls: 'sbm-summary-label', text: t('gam.streak') });
+		streakStat.createDiv({ cls: 'sbm-summary-val streak-val', text: t('gam.streakDays', { count: this.plugin.pluginData.streak.currentStreak }) });
 
 		const lifetimeStat = summaryRow.createDiv({ cls: 'sbm-summary-card' });
-		lifetimeStat.createDiv({ cls: 'sbm-summary-label', text: 'Total à vie' });
+		lifetimeStat.createDiv({ cls: 'sbm-summary-label', text: t('gam.lifetime') });
 		lifetimeStat.createDiv({ cls: 'sbm-summary-val green', text: `${this.plugin.pluginData.wallet.lifetimeEarned} 🪙` });
 
 		const events = Object.values(this.plugin.pluginData.completionEvents)
 			.sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || ''));
 
 		const countStat = summaryRow.createDiv({ cls: 'sbm-summary-card' });
-		countStat.createDiv({ cls: 'sbm-summary-label', text: 'Tâches faites' });
+		countStat.createDiv({ cls: 'sbm-summary-label', text: t('gam.tasksDone') });
 		countStat.createDiv({ cls: 'sbm-summary-val', text: `${events.length}` });
 
 		const mainContent = container.createDiv({ cls: 'sbm-tab-content' });
@@ -147,9 +148,9 @@ export class GamificationHistoryView extends ItemView {
 		setIcon(streakIconWrap, 'flame');
 
 		const streakInfo = streakHero.createDiv({ cls: 'sbm-streak-hero-info' });
-		streakInfo.createEl('h3', { text: `🔥 Série : ${currentStreak} jour${currentStreak > 1 ? 's' : ''}` });
+		streakInfo.createEl('h3', { text: t('gam.streakTitle', { count: currentStreak }) });
 		streakInfo.createEl('p', {
-			text: `Record : ${longestStreak} j — Complétez 1 tâche par jour pour maintenir votre flamme.`,
+			text: t('gam.streakDesc', { count: longestStreak }),
 			cls: 'sbm-streak-hero-desc'
 		});
 
@@ -158,7 +159,7 @@ export class GamificationHistoryView extends ItemView {
 		const badges = this.plugin.pluginData.badges;
 		const unlockedCount = defs.filter(d => badges[d.id]?.unlockedAt).length;
 		const titleRow = container.createDiv({ cls: 'sbm-badges-title-row' });
-		titleRow.createEl('h3', { text: '🏆 Galerie des Trophées', cls: 'sbm-badges-section-title' });
+		titleRow.createEl('h3', { text: t('gam.gallery'), cls: 'sbm-badges-section-title' });
 		titleRow.createSpan({ cls: 'sbm-badges-counter', text: `${unlockedCount} / ${defs.length}` });
 
 		BADGE_CATEGORY_LABELS.forEach(({ id, label }) => {
@@ -198,11 +199,11 @@ export class GamificationHistoryView extends ItemView {
 
 		const footerEl = card.createDiv({ cls: 'sbm-badge-footer' });
 		if (isUnlocked) {
-			const dateStr = userBadge.unlockedAt ? new Date(userBadge.unlockedAt).toLocaleDateString('fr-FR') : 'Obtenu';
-			footerEl.createSpan({ text: `✨ Débloqué le ${dateStr}`, cls: 'sbm-badge-unlocked-tag' });
+			const dateStr = userBadge.unlockedAt ? new Date(userBadge.unlockedAt).toLocaleDateString('fr-FR') : t('gam.obtained');
+			footerEl.createSpan({ text: t('gam.unlockedOn', { date: dateStr }), cls: 'sbm-badge-unlocked-tag' });
 		} else {
 			const progressWrap = footerEl.createDiv({ cls: 'sbm-badge-progress-wrap' });
-			progressWrap.createDiv({ cls: 'sbm-badge-progress-text', text: `Progression : ${progress} / ${badgeDef.maxProgress}` });
+			progressWrap.createDiv({ cls: 'sbm-badge-progress-text', text: t('gam.progress', { done: progress, total: badgeDef.maxProgress }) });
 			const progressBar = progressWrap.createDiv({ cls: 'sbm-badge-progress-bar' });
 			const percent = Math.min(100, Math.round((progress / badgeDef.maxProgress) * 100));
 			progressBar.createDiv({ cls: 'sbm-badge-progress-fill' }).style.width = `${percent}%`;
@@ -222,22 +223,22 @@ export class GamificationHistoryView extends ItemView {
 		const heroIcon = hero.createDiv({ cls: 'sbm-shop-hero-icon' });
 		setIcon(heroIcon, 'shopping-bag');
 		const heroInfo = hero.createDiv({ cls: 'sbm-shop-hero-info' });
-		heroInfo.createEl('h3', { text: `${balance} 🪙 à dépenser` });
+		heroInfo.createEl('h3', { text: t('gam.toSpend', { count: balance }) });
 		const affordable = rewards.filter(r => r.cost <= balance).length;
 		heroInfo.createEl('p', {
 			cls: 'sbm-shop-hero-desc',
 			text: rewards.length === 0
-				? 'Aucune récompense dans la boutique pour le moment.'
+				? t('gam.shopEmpty')
 				: affordable > 0
-					? `${affordable} récompense${affordable > 1 ? 's' : ''} à votre portée. Faites-vous plaisir, c'est mérité.`
-					: 'Encore un peu d’efforts : chaque tâche vous rapproche de votre prochaine récompense.'
+					? t('gam.affordable', { count: affordable })
+					: t('gam.keepGoing')
 		});
-		const manageBtn = hero.createEl('button', { cls: 'sbm-shop-manage-btn', text: 'Gérer le catalogue' });
-		manageBtn.title = 'Ajouter ou modifier des récompenses dans les réglages';
+		const manageBtn = hero.createEl('button', { cls: 'sbm-shop-manage-btn', text: t('gam.manage') });
+		manageBtn.title = t('gam.manageTooltip');
 		manageBtn.addEventListener('click', () => this.openRewardSettings());
 
 		if (rewards.length === 0) {
-			container.createDiv({ cls: 'sbm-shop-empty', text: 'Ajoutez vos premières récompenses (une pause jeu, un bon repas, un film…) dans les réglages du plugin.' });
+			container.createDiv({ cls: 'sbm-shop-empty', text: t('gam.addFirst') });
 		} else {
 			const grid = container.createDiv({ cls: 'sbm-shop-grid' });
 			rewards.forEach(reward => {
@@ -253,13 +254,13 @@ export class GamificationHistoryView extends ItemView {
 					const wrap = card.createDiv({ cls: 'sbm-shop-card-progress' });
 					const bar = wrap.createDiv({ cls: 'sbm-badge-progress-bar' });
 					bar.createDiv({ cls: 'sbm-badge-progress-fill' }).style.width = `${Math.max(0, Math.min(100, Math.round((balance / reward.cost) * 100)))}%`;
-					wrap.createDiv({ cls: 'sbm-shop-card-missing', text: `Encore ${missing} pièce${missing > 1 ? 's' : ''}` });
+					wrap.createDiv({ cls: 'sbm-shop-card-missing', text: t('gam.missing', { count: missing }) });
 				}
 
 				const pending = this.pendingPurchaseId === reward.id;
 				const buyBtn = card.createEl('button', {
 					cls: `sbm-shop-buy-btn ${pending ? 'is-armed' : ''} ${canBuy ? 'mod-cta' : ''}`,
-					text: pending ? `Confirmer (−${reward.cost} 🪙)` : canBuy ? 'Échanger' : 'Pas encore'
+					text: pending ? t('gam.confirmBuy', { cost: reward.cost }) : canBuy ? t('gam.buy') : t('gam.notYet')
 				});
 				buyBtn.disabled = !canBuy;
 				buyBtn.addEventListener('click', asyncHandler(() => this.onBuyClick(reward.id)));
@@ -269,10 +270,10 @@ export class GamificationHistoryView extends ItemView {
 		// Historique des échanges
 		const purchases = [...((data.rewardPurchases || []))].reverse();
 		const historyHead = container.createDiv({ cls: 'sbm-shop-history-head' });
-		historyHead.createEl('h3', { text: '🧾 Mes récompenses' });
-		historyHead.createSpan({ cls: 'sbm-shop-history-total', text: `${data.wallet.lifetimeSpent || 0} 🪙 dépensées au total` });
+		historyHead.createEl('h3', { text: t('gam.myRewards') });
+		historyHead.createSpan({ cls: 'sbm-shop-history-total', text: t('gam.spentTotal', { count: data.wallet.lifetimeSpent || 0 }) });
 		if (purchases.length === 0) {
-			container.createDiv({ cls: 'sbm-shop-empty', text: 'Aucune récompense échangée pour l’instant.' });
+			container.createDiv({ cls: 'sbm-shop-empty', text: t('gam.noPurchases') });
 			return;
 		}
 		const list = container.createDiv({ cls: 'sbm-shop-history' });
@@ -286,11 +287,11 @@ export class GamificationHistoryView extends ItemView {
 			row.createSpan({ cls: 'sbm-shop-history-cost', text: `−${p.cost} 🪙` });
 			const undo = row.createEl('button', { cls: 'sbm-shop-undo-btn clickable-icon' });
 			setIcon(undo, 'undo-2');
-			undo.title = 'Annuler cet échange (les pièces sont rendues)';
+			undo.title = t('gam.undoPurchase');
 			undo.addEventListener('click', asyncHandler(async () => {
 				if (GamificationService.refundPurchase(this.plugin.pluginData, p.id)) {
 					await this.plugin.savePluginData();
-					new Notice(`↩️ Échange annulé : +${p.cost} 🪙 rendues`);
+					new Notice(t('gam.purchaseUndone', { cost: p.cost }));
 					await this.render();
 				}
 			}));
@@ -314,7 +315,7 @@ export class GamificationHistoryView extends ItemView {
 		const res = GamificationService.purchaseReward(this.plugin.pluginData, rewardId);
 		new Notice(res.message, res.ok ? 5000 : 4000);
 		if (res.ok) {
-			res.newlyUnlockedBadges.forEach(b => new Notice(`🏆 NOUVEAU TROPHÉE : ${b.name} !\n${b.description}`, 7000));
+			res.newlyUnlockedBadges.forEach(b => new Notice(t('gam.newTrophy', { name: b.name, description: b.description }), 7000));
 			await this.plugin.savePluginData();
 		}
 		await this.render();
@@ -331,7 +332,7 @@ export class GamificationHistoryView extends ItemView {
 		const searchContainer = container.createDiv({ cls: 'sbm-history-search' });
 		const searchInput = searchContainer.createEl('input', {
 			type: 'text',
-			placeholder: '🔍 Rechercher une tâche ou une récompense (titre, tag)...'
+			placeholder: t('gam.search')
 		});
 		searchInput.value = this.searchQuery;
 		searchInput.addEventListener('input', () => {
@@ -356,7 +357,7 @@ export class GamificationHistoryView extends ItemView {
 
 		// Échanges de la boutique, mêlés aux tâches dans l'ordre chronologique
 		const purchases = ((this.plugin.pluginData.rewardPurchases || []))
-			.filter(p => !q || (p.rewardName || '').toLowerCase().includes(q) || 'récompense'.includes(q));
+			.filter(p => !q || (p.rewardName || '').toLowerCase().includes(q) || t('gam.rewardWord').includes(q));
 
 		type Entry = { kind: 'task'; at: string; item: typeof events[number] } | { kind: 'purchase'; at: string; purchase: RewardPurchase };
 		const entries: Entry[] = [
@@ -366,7 +367,7 @@ export class GamificationHistoryView extends ItemView {
 
 		if (entries.length === 0) {
 			const emptyState = container.createDiv({ cls: 'sbm-empty-history' });
-			emptyState.setText(q ? 'Aucune entrée ne correspond à votre recherche.' : 'Aucune tâche récompensée pour le moment.');
+			emptyState.setText(q ? t('gam.noMatch') : t('gam.noHistory'));
 			return;
 		}
 
@@ -400,15 +401,15 @@ export class GamificationHistoryView extends ItemView {
 
 			const refundBtn = rightWrap.createEl('button', {
 				cls: 'sbm-revoke-btn',
-				text: 'Annuler'
+				text: t('common.cancel')
 			});
-			refundBtn.title = 'Annuler cette complétion et rembourser les pièces';
+			refundBtn.title = t('gam.undoCompletion');
 			refundBtn.addEventListener('click', asyncHandler(async () => {
 				const res = GamificationService.removeCompletion(item.taskId, this.plugin.pluginData);
 				if (res.success) {
 					await this.plugin.savePluginData();
 					// Solde relu après l'enregistrement (il tient compte d'une éventuelle fusion)
-					new Notice(`Complétion annulée. Solde mis à jour : ${this.plugin.pluginData.wallet.balance} 🪙`);
+					new Notice(t('gam.completionUndone', { balance: this.plugin.pluginData.wallet.balance }));
 					await this.render();
 				}
 			}));
@@ -426,16 +427,16 @@ export class GamificationHistoryView extends ItemView {
 			cls: 'sbm-history-date',
 			text: new Date(p.purchasedAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
 		});
-		metaInfo.createSpan({ cls: 'sbm-tag-pill sbm-history-purchase-pill', text: 'Récompense' });
+		metaInfo.createSpan({ cls: 'sbm-tag-pill sbm-history-purchase-pill', text: t('gam.reward') });
 
 		const rightWrap = row.createDiv({ cls: 'sbm-history-right' });
 		rightWrap.createSpan({ cls: 'sbm-history-coins is-spent', text: `−${p.cost} 🪙` });
-		const undoBtn = rightWrap.createEl('button', { cls: 'sbm-revoke-btn', text: 'Annuler' });
-		undoBtn.title = 'Annuler cet échange et récupérer les pièces';
+		const undoBtn = rightWrap.createEl('button', { cls: 'sbm-revoke-btn', text: t('common.cancel') });
+		undoBtn.title = t('gam.undoPurchase2');
 		undoBtn.addEventListener('click', asyncHandler(async () => {
 			if (GamificationService.refundPurchase(this.plugin.pluginData, p.id)) {
 				await this.plugin.savePluginData();
-				new Notice(`↩️ Échange annulé : +${p.cost} 🪙 rendues`);
+				new Notice(t('gam.purchaseUndone', { cost: p.cost }));
 				await this.render();
 			}
 		}));
@@ -446,19 +447,19 @@ export class GamificationHistoryView extends ItemView {
 
 		// 1. Courbe d'évolution sur 14 jours
 		const sparkCard = grid.createDiv({ cls: 'sbm-stat-card full-width' });
-		sparkCard.createEl('h3', { text: '📈 Gains (14 derniers jours)' });
+		sparkCard.createEl('h3', { text: t('gam.gains') });
 		const trendData = this.calculate14DayTrend(events);
 		this.renderSparkline(sparkCard, trendData);
 
 		// 2. Répartition par catégorie / Tag (Camembert SVG)
 		const catCard = grid.createDiv({ cls: 'sbm-stat-card' });
-		catCard.createEl('h3', { text: '🍩 Répartition catégories' });
+		catCard.createEl('h3', { text: t('gam.categories') });
 		const catData = this.calculateCategoryDistribution(events);
 		this.renderCategoryDonut(catCard, catData);
 
 		// 3. Tâches validées par jour (Barres SVG)
 		const barCard = grid.createDiv({ cls: 'sbm-stat-card' });
-		barCard.createEl('h3', { text: '📊 Activité récente (7 jours)' });
+		barCard.createEl('h3', { text: t('gam.recent') });
 		this.renderDailyBarChart(barCard, trendData.slice(-7));
 	}
 
@@ -488,7 +489,7 @@ export class GamificationHistoryView extends ItemView {
 					dist[tag] = (dist[tag] || 0) + e.coins;
 				});
 			} else {
-				dist['Non classé'] = (dist['Non classé'] || 0) + e.coins;
+				dist[t('gam.uncategorized')] = (dist[t('gam.uncategorized')] || 0) + e.coins;
 			}
 		});
 		return dist;
@@ -558,7 +559,7 @@ export class GamificationHistoryView extends ItemView {
 
 		const total = Object.values(dist).reduce((a, b) => a + b, 0);
 		if (total === 0) {
-			chartWrap.createEl('p', { text: 'Aucune donnée de catégorie disponible.', cls: 'sbm-empty-text' });
+			chartWrap.createEl('p', { text: t('gam.noCategory'), cls: 'sbm-empty-text' });
 			return;
 		}
 
@@ -676,7 +677,7 @@ export class GamificationHistoryView extends ItemView {
 			const res = await GamificationService.archiveAndResetGamification(this.app, this.plugin.pluginData);
 			if (res.success) {
 				await this.plugin.savePluginData();
-				new Notice(`Score archivé dans "${res.archivePath}". Les compteurs sont remis à 0 !`, 6000);
+				new Notice(t('gam.archived', { path: res.archivePath }), 6000);
 				try {
 					await this.app.workspace.openLinkText(res.archivePath, '', false);
 				} catch {
@@ -703,7 +704,7 @@ export class ResetGamificationModal extends Modal {
 		contentEl.empty();
 		contentEl.addClass('sbm-reset-score-modal');
 
-		contentEl.createEl('h2', { text: '🪙 Repartir à zéro & Archiver le score' });
+		contentEl.createEl('h2', { text: t('gam.resetTitle') });
 
 		const currentBalance = this.plugin.pluginData?.wallet?.balance || 0;
 		const currentStreak = this.plugin.pluginData?.streak?.currentStreak || 0;
@@ -711,25 +712,25 @@ export class ResetGamificationModal extends Modal {
 
 		contentEl.createEl('p', {
 			cls: 'sbm-reset-desc',
-			text: `Voulez-vous archiver votre progression actuelle (${currentBalance} 🪙, série de ${currentStreak} j, ${eventsCount} tâches validées) et repartir sur de nouvelles bases ?`
+			text: t('gam.resetConfirm', { balance: currentBalance, streak: currentStreak, count: eventsCount })
 		});
 
 		const noteInfo = contentEl.createDiv({ cls: 'sbm-reset-info-box' });
 		noteInfo.createEl('p', {
-			text: '📁 Une note d\'archive détaillée ("00 - Archives/Bilan Score & Pièces...") contenant l\'ensemble de vos gains, trophées et historique de tâches sera automatiquement créée dans votre coffre.'
+			text: t('gam.resetNote')
 		});
 
 		const actions = contentEl.createDiv({ cls: 'sbm-modal-actions-row' });
-		const cancelBtn = actions.createEl('button', { text: 'Annuler' });
+		const cancelBtn = actions.createEl('button', { text: t('common.cancel') });
 		cancelBtn.addEventListener('click', () => this.close());
 
 		const confirmBtn = actions.createEl('button', {
 			cls: 'mod-warning',
-			text: '💾 Confirmer l\'archivage et repartir à 0'
+			text: t('gam.confirmReset')
 		});
 		confirmBtn.addEventListener('click', asyncHandler(async () => {
 			confirmBtn.disabled = true;
-			confirmBtn.setText('Archivage en cours...');
+			confirmBtn.setText(t('gam.archiving'));
 			this.close();
 			await this.onConfirmed();
 		}));

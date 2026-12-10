@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { App, TFile, Notice, normalizePath, setIcon } from 'obsidian';
 import { ObsidianTask, TaskPriority } from '../models/task';
 import { TaskMutator } from '../mutators/taskMutator';
@@ -30,7 +31,7 @@ export class TaskCardWidget {
 		const titleEl = titleContainer.createSpan({ cls: 'sbm-chat-task-title', text: task.title });
 
 		// Clic sur le titre pour ouvrir la note à la ligne exacte
-		titleEl.title = `Ouvrir ${task.filePath} à la ligne ${task.lineNumber}`;
+		titleEl.title = t('card.openAt', { path: task.filePath, line: task.lineNumber });
 		titleEl.addEventListener('click', asyncHandler(async () => {
 			await TaskCardWidget.openTaskLocation(plugin.app, task);
 		}));
@@ -39,7 +40,7 @@ export class TaskCardWidget {
 			cls: 'sbm-chat-task-file-pill',
 			text: `📄 ${task.filePath.split('/').pop()}:${task.lineNumber}`
 		});
-		filePill.title = `Ouvrir ${task.filePath}`;
+		filePill.title = t('card.open', { path: task.filePath });
 		filePill.addEventListener('click', asyncHandler(async () => {
 			await TaskCardWidget.openTaskLocation(plugin.app, task);
 		}));
@@ -50,16 +51,16 @@ export class TaskCardWidget {
 		// Échéance modifiable
 		const today = new Date().toISOString().split('T')[0];
 		const isOverdue = task.dueDate && task.dueDate < today && !task.completed;
-		const dueText = task.dueDate ? `📅 ${task.dueDate}${isOverdue ? ' (En retard)' : ''}` : '+ 📅 Date';
+		const dueText = task.dueDate ? `📅 ${task.dueDate}${isOverdue ? t('card.overdue') : ''}` : t('dash.addDate');
 		const dueBadge = badgesRow.createSpan({
 			cls: `sbm-meta-tag due sbm-editable-tag ${isOverdue ? 'is-overdue' : ''}`,
 			text: dueText
 		});
-		dueBadge.title = 'Cliquer pour modifier la date d\'échéance';
+		dueBadge.title = t('card.editDue');
 		dueBadge.addEventListener('click', (e) => {
 			const current = task.dueDate || '';
 			TaskCardWidget.popover.open(e.currentTarget as HTMLElement, {
-				title: 'Échéance',
+				title: t('dash.due'),
 				type: 'date',
 				initialValue: current,
 				onSubmit: async (val) => {
@@ -75,25 +76,25 @@ export class TaskCardWidget {
 						task.scheduledDate = undefined;
 						task.startDate = undefined;
 					}
-					dueBadge.setText(newDate ? `📅 ${newDate}` : '+ 📅 Date');
+					dueBadge.setText(newDate ? `📅 ${newDate}` : t('dash.addDate'));
 					dueBadge.toggleClass('is-overdue', Boolean(newDate && newDate < today && !task.completed));
-					newNotice(newDate ? `Échéance mise à jour : ${task.title}` : `Échéance supprimée : ${task.title}`);
+					newNotice(newDate ? t('card.dueUpdated', { title: task.title }) : t('card.dueRemoved', { title: task.title }));
 					if (onTaskUpdated) onTaskUpdated();
 				}
 			});
 		});
 
 		// Énergie modifiable
-		const energyText = task.energy ? `⚡ ${task.energy}/10` : '+ ⚡ Énergie';
+		const energyText = task.energy ? `⚡ ${task.energy}/10` : t('dash.addEnergy');
 		const energyBadge = badgesRow.createSpan({
 			cls: 'sbm-meta-tag energy sbm-editable-tag',
 			text: energyText
 		});
-		energyBadge.title = 'Cliquer pour modifier le niveau d\'énergie requis (1-10)';
+		energyBadge.title = t('card.editEnergy');
 		energyBadge.addEventListener('click', (e) => {
 			const current = (task.energy || 5).toString();
 			TaskCardWidget.popover.open(e.currentTarget as HTMLElement, {
-				title: 'Niveau d\'énergie (1-10)',
+				title: t('dash.energyLevel'),
 				type: 'number',
 				initialValue: current,
 				min: 1,
@@ -106,7 +107,7 @@ export class TaskCardWidget {
 					);
 					task.energy = parsed;
 					energyBadge.setText(`⚡ ${parsed}/10`);
-					newNotice(`Énergie mise à jour : ${parsed}/10`);
+					newNotice(t('card.energyUpdated', { level: parsed }));
 					if (onTaskUpdated) onTaskUpdated();
 				}
 			});
@@ -120,7 +121,7 @@ export class TaskCardWidget {
 			cls: 'sbm-meta-tag matrix sbm-editable-tag',
 			text: task.matrixTag || matrixLabel
 		});
-		matrixBadge.title = 'Cliquer pour changer le quadrant de matrice Eisenhower';
+		matrixBadge.title = t('card.editQuadrant');
 		if (!MatrixFeature.isEnabled()) matrixBadge.hide();
 		matrixBadge.addEventListener('click', asyncHandler(async () => {
 			const order: MatrixQuadrant[] = ['q1', 'q2', 'q3', 'q4'];
@@ -132,23 +133,23 @@ export class TaskCardWidget {
 			);
 			task.matrixTag = nextTag;
 			matrixBadge.setText(nextTag);
-			newNotice(`Quadrant mis à jour : ${nextTag}`);
+			newNotice(t('card.quadrantUpdated', { tag: nextTag }));
 			if (onTaskUpdated) onTaskUpdated();
 		}));
 
 		// Pièces modifiables
-		const piecesText = task.pieces ? `🪙 ${task.pieces}` : '+ 🪙 Pièces';
+		const piecesText = task.pieces ? `🪙 ${task.pieces}` : t('dash.addCoins');
 		const piecesBadge = badgesRow.createSpan({
 			cls: 'sbm-meta-tag pieces sbm-editable-tag',
 			text: piecesText
 		});
-		piecesBadge.title = 'Cliquer pour modifier la récompense en pièces';
+		piecesBadge.title = t('card.editCoins');
 		// Gamification désactivée : la récompense n'a plus de sens sur la carte
 		if (plugin.isFeatureEnabled?.('gamification') === false) piecesBadge.hide();
 		piecesBadge.addEventListener('click', (e) => {
 			const current = (task.pieces || 1).toString();
 			TaskCardWidget.popover.open(e.currentTarget as HTMLElement, {
-				title: 'Montant en pièces',
+				title: t('dash.coinAmount'),
 				type: 'number',
 				initialValue: current,
 				min: 1,
@@ -161,7 +162,7 @@ export class TaskCardWidget {
 					);
 					task.pieces = parsed;
 					piecesBadge.setText(`🪙 ${parsed}`);
-					newNotice(`Récompense mise à jour : 🪙 ${parsed}`);
+					newNotice(t('card.coinsUpdated', { count: parsed }));
 					if (onTaskUpdated) onTaskUpdated();
 				}
 			});
@@ -176,15 +177,15 @@ export class TaskCardWidget {
 			low: '🔽 Low',
 			lowest: '⏬ Lowest',
 		};
-		const priorityText = task.prioritySignifier || task.priorityTag || (task.priority ? priorityLabelMap[task.priority] : '+ Priorité');
+		const priorityText = task.prioritySignifier || task.priorityTag || (task.priority ? priorityLabelMap[task.priority] : t('dash.addPriority'));
 		const priorityBadge = badgesRow.createSpan({
 			cls: 'sbm-meta-tag priority sbm-editable-tag',
 			text: priorityText
 		});
-		priorityBadge.title = 'Cliquer pour modifier la priorité';
+		priorityBadge.title = t('card.editPriority');
 		priorityBadge.addEventListener('click', (e) => {
 			TaskCardWidget.popover.open(e.currentTarget as HTMLElement, {
-				title: 'Priorité',
+				title: t('cal.priority'),
 				type: 'priority-select',
 				initialValue: task.priority || 'normal',
 				onSubmit: async (val) => {
@@ -193,7 +194,7 @@ export class TaskCardWidget {
 					);
 					task.priority = val as TaskPriority;
 					priorityBadge.setText(priorityLabelMap[val] || val);
-					newNotice(`Priorité mise à jour : ${val}`);
+					newNotice(t('card.priorityUpdated', { value: val }));
 					if (onTaskUpdated) onTaskUpdated();
 				}
 			});
@@ -206,12 +207,12 @@ export class TaskCardWidget {
 		const isPaused = Boolean(task.isPaused || task.status === 'paused');
 		const pauseBtn = actionsRow.createEl('button', {
 			cls: `sbm-chat-task-btn pause ${isPaused ? 'active' : ''}`,
-			text: isPaused ? '▶️ Reprendre' : '⏸️ Mettre en pause'
+			text: isPaused ? t('dash.resume') : t('preview.pause')
 		});
 		if (isPaused) {
 			cardEl.addClass('is-paused');
 		}
-		pauseBtn.title = 'Mettre cette tâche en pause ou la reprendre';
+		pauseBtn.title = t('card.pauseTooltip');
 		pauseBtn.addEventListener('click', asyncHandler(async () => {
 			const currentlyPaused = Boolean(task.isPaused || task.status === 'paused');
 			const newPaused = !currentlyPaused;
@@ -225,22 +226,22 @@ export class TaskCardWidget {
 			if (newPaused) {
 				cardEl.addClass('is-paused');
 				cardEl.removeClass('is-in-progress');
-				pauseBtn.setText('▶️ Reprendre');
+				pauseBtn.setText(t('dash.resume'));
 				pauseBtn.addClass('active');
 				checkbox.indeterminate = false;
-				newNotice(`⏸️ Tâche mise en pause : ${task.title}`);
+				newNotice(t('dash.pausedNotice', { title: task.title }));
 			} else {
 				cardEl.removeClass('is-paused');
-				pauseBtn.setText('⏸️ Mettre en pause');
+				pauseBtn.setText(t('preview.pause'));
 				pauseBtn.removeClass('active');
-				newNotice(`▶️ Tâche reprise : ${task.title}`);
+				newNotice(t('dash.resumedNotice', { title: task.title }));
 			}
 			if (onTaskUpdated) onTaskUpdated();
 		}));
 
 		// Bouton Terminer & Réclamer
-		const completeBtn = actionsRow.createEl('button', { cls: 'sbm-chat-task-btn complete', text: '✅ Terminer' });
-		completeBtn.title = 'Terminer la tâche et réclamer les pièces';
+		const completeBtn = actionsRow.createEl('button', { cls: 'sbm-chat-task-btn complete', text: t('preview.badge.complete') });
+		completeBtn.title = t('dash.completeTooltip');
 		completeBtn.addEventListener('click', asyncHandler(async () => {
 			await TaskCardWidget.setTaskCompleted(plugin, task, true);
 			checkbox.checked = true;
@@ -251,8 +252,8 @@ export class TaskCardWidget {
 		}));
 
 		// Bouton Reporter à demain (+1 jour)
-		const deferBtn = actionsRow.createEl('button', { cls: 'sbm-chat-task-btn defer', text: '⏩ Reporter' });
-		deferBtn.title = 'Reporter l\'échéance à demain';
+		const deferBtn = actionsRow.createEl('button', { cls: 'sbm-chat-task-btn defer', text: t('dash.postpone') });
+		deferBtn.title = t('dash.postponeTooltip');
 		deferBtn.addEventListener('click', asyncHandler(async () => {
 			const tomorrow = new Date();
 			tomorrow.setDate(tomorrow.getDate() + 1);
@@ -264,14 +265,14 @@ export class TaskCardWidget {
 			task.dueDate = tomorrowStr;
 			dueBadge.setText(`📅 ${tomorrowStr}`);
 			dueBadge.removeClass('is-overdue');
-			newNotice(`Tâche reportée au ${tomorrowStr} : ${task.title}`);
+			newNotice(t('card.postponed', { date: tomorrowStr, title: task.title }));
 			if (onTaskUpdated) onTaskUpdated();
 		}));
 
 		// Bouton Ouvrir
 		const openBtn = actionsRow.createEl('button', { cls: 'sbm-chat-task-btn open' });
 		setIcon(openBtn, 'external-link');
-		openBtn.title = 'Aller à la tâche dans la note';
+		openBtn.title = t('card.goTo');
 		openBtn.addEventListener('click', asyncHandler(async () => {
 			await TaskCardWidget.openTaskLocation(plugin.app, task);
 		}));
@@ -279,20 +280,20 @@ export class TaskCardWidget {
 		// Bouton Supprimer (confirmation en deux clics)
 		const deleteBtn = actionsRow.createEl('button', { cls: 'sbm-chat-task-btn delete' });
 		setIcon(deleteBtn, 'trash-2');
-		deleteBtn.title = 'Supprimer cette tâche de la note';
+		deleteBtn.title = t('dash.deleteTooltip');
 		let deleteArmTimer: number | null = null;
 		const disarmDelete = () => {
 			deleteBtn.removeClass('is-armed');
 			deleteBtn.empty();
 			setIcon(deleteBtn, 'trash-2');
-			deleteBtn.title = 'Supprimer cette tâche de la note';
+			deleteBtn.title = t('dash.deleteTooltip');
 			deleteArmTimer = null;
 		};
 		deleteBtn.addEventListener('click', asyncHandler(async () => {
 			if (deleteArmTimer === null) {
 				deleteBtn.addClass('is-armed');
-				deleteBtn.setText('Confirmer ?');
-				deleteBtn.title = 'Cliquer à nouveau pour supprimer définitivement';
+				deleteBtn.setText(t('preview.confirm'));
+				deleteBtn.title = t('dash.confirmDelete');
 				deleteArmTimer = window.setTimeout(disarmDelete, 4000);
 				return;
 			}
@@ -300,11 +301,11 @@ export class TaskCardWidget {
 			deleteArmTimer = null;
 			const removed = await TaskCardWidget.deleteTask(plugin, task);
 			if (removed) {
-				newNotice(`🗑️ Tâche supprimée : ${task.title}`);
+				newNotice(t('cal.taskDeleted', { title: task.title }));
 				cardEl.remove();
 				if (onTaskUpdated) onTaskUpdated();
 			} else {
-				newNotice(`Impossible de retrouver la tâche : ${task.title}`);
+				newNotice(t('cal.taskGone', { title: task.title }));
 				disarmDelete();
 			}
 		}));
@@ -422,7 +423,7 @@ export class TaskCardWidget {
 			task.completed = completed;
 			task.status = completed ? 'done' : 'todo';
 
-			if (!completed) new Notice(`Tâche réouverte : ${task.title}`);
+			if (!completed) new Notice(t('card.reopened', { title: task.title }));
 		}
 	}
 }

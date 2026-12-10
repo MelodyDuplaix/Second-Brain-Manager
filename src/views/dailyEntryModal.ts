@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { App, Modal, Notice } from 'obsidian';
 import { formatClock, parseClock } from '../services/dailyEntriesService';
 import { LinkTagSuggest } from '../suggesters/linkTagSuggest';
@@ -41,27 +42,27 @@ export class DailyEntryModal extends Modal {
 		const form = contentEl.createEl('form', { cls: 'sbm-entry-form' });
 
 		const textRow = form.createDiv({ cls: 'sbm-entry-field is-wide' });
-		textRow.createEl('label', { text: 'Texte' });
+		textRow.createEl('label', { text: t('entry.text') });
 		const text = textRow.createEl('input', { type: 'text', value: opts.draft.text });
-		text.placeholder = 'Ex. Rendez-vous dentiste, [[Projet]] #tag…';
+		text.placeholder = t('entry.placeholder');
 		// Autocomplétion : [[ propose les notes, # propose les tags du coffre
 		const suggest = new LinkTagSuggest(this.app, text, opts.sourcePath || '');
 		this.suggest = suggest;
 
 		const row = form.createDiv({ cls: 'sbm-entry-row' });
 		const dateField = row.createDiv({ cls: 'sbm-entry-field' });
-		dateField.createEl('label', { text: 'Jour' });
+		dateField.createEl('label', { text: t('gcal.day') });
 		const date = dateField.createEl('input', { type: 'date', value: opts.draft.date });
 
 		const startField = row.createDiv({ cls: 'sbm-entry-field' });
-		startField.createEl('label', { text: 'Début' });
+		startField.createEl('label', { text: t('entry.start') });
 		const start = startField.createEl('input', { type: 'time', value: formatClock(opts.draft.start) });
 
 		const endField = row.createDiv({ cls: 'sbm-entry-field' });
 		const endLabel = endField.createEl('label');
 		const hasEnd = endLabel.createEl('input', { type: 'checkbox' });
 		hasEnd.checked = opts.draft.end !== null;
-		endLabel.appendText(' Fin');
+		endLabel.appendText(t('entry.end'));
 		const end = endField.createEl('input', { type: 'time', value: formatClock(opts.draft.end ?? Math.min(1440, opts.draft.start + 60)) });
 		end.disabled = !hasEnd.checked;
 		hasEnd.addEventListener('change', () => {
@@ -71,7 +72,7 @@ export class DailyEntryModal extends Modal {
 
 		const actions = form.createDiv({ cls: 'modal-button-container' });
 		if (opts.onOpenNote) {
-			const openBtn = actions.createEl('button', { type: 'button', text: 'Ouvrir la note' });
+			const openBtn = actions.createEl('button', { type: 'button', text: t('entry.openNote') });
 			openBtn.addClass('sbm-entry-open');
 			openBtn.addEventListener('click', () => {
 				this.close();
@@ -79,29 +80,29 @@ export class DailyEntryModal extends Modal {
 			});
 		}
 		if (opts.onDelete) {
-			const del = actions.createEl('button', { type: 'button', text: 'Supprimer', cls: 'mod-warning' });
+			const del = actions.createEl('button', { type: 'button', text: t('common.delete'), cls: 'mod-warning' });
 			del.addEventListener('click', () => {
 				this.close();
 				void opts.onDelete?.();
 			});
 		}
-		const cancel = actions.createEl('button', { type: 'button', text: 'Annuler' });
+		const cancel = actions.createEl('button', { type: 'button', text: t('common.cancel') });
 		cancel.addEventListener('click', () => this.close());
-		const saveBtn = actions.createEl('button', { type: 'submit', text: 'Enregistrer', cls: 'mod-cta' });
-		saveBtn.title = 'Enregistrer (Entrée)';
+		const saveBtn = actions.createEl('button', { type: 'submit', text: t('common.save'), cls: 'mod-cta' });
+		saveBtn.title = t('entry.saveKey');
 
 		let saved = false;
 		const save = () => {
 			if (saved) return;
 			const value = text.value.trim();
 			if (!value) {
-				new Notice('Le texte de l’entrée est vide.');
+				new Notice(t('entry.empty'));
 				text.focus();
 				return;
 			}
 			const s = parseClock(start.value);
 			if (s === null || !/^\d{4}-\d{2}-\d{2}$/.test(date.value)) {
-				new Notice('Jour ou heure de début invalide.');
+				new Notice(t('entry.badTime'));
 				return;
 			}
 			const en = hasEnd.checked ? parseClock(end.value) : null;

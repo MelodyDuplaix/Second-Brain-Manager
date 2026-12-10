@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { asyncHandler } from '../utils/asyncHandler';
 
 export interface PopoverFieldConfig {
@@ -77,8 +78,8 @@ export class InlineMetaPopover {
 					});
 				};
 
-				addQuickBtn('Aujourd\'hui', todayStr);
-				addQuickBtn('Demain', tomorrowStr);
+				addQuickBtn(t('date.today'), todayStr);
+				addQuickBtn(t('date.tomorrow'), tomorrowStr);
 			}
 
 			const input = form.createEl('input', { 
@@ -105,9 +106,9 @@ export class InlineMetaPopover {
 				const clearBtn = buttonsRow.createEl('button', {
 					type: 'button',
 					cls: 'sbm-popover-clear-btn',
-					text: '🧹 Sans date'
+					text: t('inline.noDate')
 				});
-				clearBtn.title = 'Supprimer l\'échéance';
+				clearBtn.title = t('inline.removeDue');
 				clearBtn.addEventListener('click', (e) => {
 					e.preventDefault();
 					this.close();
