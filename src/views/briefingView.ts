@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { ItemView, WorkspaceLeaf, Notice, MarkdownRenderer, setIcon } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import { MatrixFeature } from '../adapters/matrixAdapter';
@@ -52,7 +53,7 @@ export class BriefingView extends ItemView {
 	}
 
 	getDisplayText(): string {
-		return 'Briefing du matin';
+		return t('view.morningBriefing');
 	}
 
 	getIcon(): string {
@@ -111,7 +112,7 @@ export class BriefingView extends ItemView {
 		setIcon(titleIcon, 'sun');
 		
 		const titleTextGroup = titleLeft.createDiv({ cls: 'sbm-briefing-title-group' });
-		titleTextGroup.createEl('h2', { text: 'Briefing du matin', cls: 'sbm-briefing-main-title' });
+		titleTextGroup.createEl('h2', { text: t('view.morningBriefing'), cls: 'sbm-briefing-main-title' });
 		titleTextGroup.createSpan({ text: `📅 ${capDate}`, cls: 'sbm-briefing-date-sub' });
 
 		// Actions en haut à droite : Focus Projet + Énergie compacte + Bouton actualiser
@@ -123,7 +124,7 @@ export class BriefingView extends ItemView {
 		setIcon(projectIconSpan, 'target');
 
 		this.projectSelectEl = projectGroup.createEl('select', { cls: 'dropdown sbm-project-dropdown' });
-		const allOpt = this.projectSelectEl.createEl('option', { value: 'all', text: '🎯 Tous les projets' });
+		const allOpt = this.projectSelectEl.createEl('option', { value: 'all', text: t('brief.allProjects') });
 		if (this.selectedProject === 'all') allOpt.selected = true;
 
 		const vaultContext = new VaultContextService(this.app, this.plugin.settings);
@@ -136,8 +137,8 @@ export class BriefingView extends ItemView {
 		this.projectSelectEl.addEventListener('change', asyncHandler(async () => {
 			this.selectedProject = this.projectSelectEl?.value || 'all';
 			new Notice(this.selectedProject === 'all'
-				? 'Focus global activé.'
-				: `Focus projet activé : [[${this.selectedProject}]]`
+				? t('brief.focusGlobal')
+				: t('brief.focusProject', { project: this.selectedProject })
 			);
 			if (this.generatedBriefingText) {
 				await this.triggerBriefingGeneration();
@@ -158,10 +159,10 @@ export class BriefingView extends ItemView {
 		this.modeBadgeEl = energyGroup.createDiv({
 			cls: `sbm-mode-badge ${currentEnergy <= 3 ? 'economy' : currentEnergy <= 7 ? 'balanced' : 'full'}`,
 			text: currentEnergy <= 3
-				? 'Économie'
+				? t('brief.mode.economy')
 				: currentEnergy <= 7
-					? 'Équilibré'
-					: 'Plein Potentiel'
+					? t('brief.mode.balanced')
+					: t('brief.mode.full')
 		});
 
 		this.energySelectEl.addEventListener('change', asyncHandler(async () => {
@@ -173,20 +174,20 @@ export class BriefingView extends ItemView {
 			if (this.modeBadgeEl) {
 				this.modeBadgeEl.className = `sbm-mode-badge ${val <= 3 ? 'economy' : val <= 7 ? 'balanced' : 'full'}`;
 				this.modeBadgeEl.setText(
-					val <= 3 ? 'Économie' : val <= 7 ? 'Équilibré' : 'Plein Potentiel'
+					val <= 3 ? t('brief.mode.economy') : val <= 7 ? t('brief.mode.balanced') : t('brief.mode.full')
 				);
 			}
 
 			if (this.generatedBriefingText) {
-				new Notice(`Énergie : ${val}/10. Actualisation du briefing...`);
+				new Notice(t('brief.energyRefresh', { level: val }));
 				await this.triggerBriefingGeneration();
 			}
 		}));
 
 		this.regenBtnEl = headerActions.createEl('button', { cls: 'sbm-briefing-regen-btn' });
 		setIcon(this.regenBtnEl, 'rotate-cw');
-		this.regenBtnEl.createSpan({ text: 'Actualiser' });
-		this.regenBtnEl.title = 'Relancer la génération du briefing';
+		this.regenBtnEl.createSpan({ text: t('brief.refresh') });
+		this.regenBtnEl.title = t('brief.refreshTooltip');
 		this.regenBtnEl.addEventListener('click', asyncHandler(async () => {
 			await this.triggerBriefingGeneration();
 		}));
@@ -235,7 +236,7 @@ export class BriefingView extends ItemView {
 		const heroTitleRow = heroSection.createDiv({ cls: 'sbm-preflight-hero-title-row' });
 		const heroIcon = heroTitleRow.createSpan({ cls: 'sbm-preflight-hero-icon' });
 		setIcon(heroIcon, 'sun');
-		heroTitleRow.createSpan({ text: 'Préparation du Briefing', cls: 'sbm-preflight-hero-title' });
+		heroTitleRow.createSpan({ text: t('brief.preparing'), cls: 'sbm-preflight-hero-title' });
 
 		// 2. Section Niveau d'Énergie Compact
 		const energySection = preflightCard.createDiv({ cls: 'sbm-preflight-section' });
@@ -244,11 +245,11 @@ export class BriefingView extends ItemView {
 		const energyLeft = energyHeader.createDiv({ cls: 'sbm-preflight-section-header-left' });
 		const energyIcon = energyLeft.createSpan({ cls: 'sbm-preflight-icon' });
 		setIcon(energyIcon, 'zap');
-		energyLeft.createSpan({ text: 'Énergie', cls: 'sbm-preflight-section-title' });
+		energyLeft.createSpan({ text: t('settings.section.energy'), cls: 'sbm-preflight-section-title' });
 
 		const modeBadgeSpan = energyHeader.createSpan({
 			cls: `sbm-mode-badge ${this.selectedEnergy <= 3 ? 'economy' : this.selectedEnergy <= 7 ? 'balanced' : 'full'}`,
-			text: this.selectedEnergy <= 3 ? 'Économie' : this.selectedEnergy <= 7 ? 'Équilibré' : 'Plein Potentiel'
+			text: this.selectedEnergy <= 3 ? t('brief.mode.economy') : this.selectedEnergy <= 7 ? t('brief.mode.balanced') : t('brief.mode.full')
 		});
 
 		const buttonsRow = energySection.createDiv({ cls: 'sbm-preflight-energy-buttons' });
@@ -262,11 +263,11 @@ export class BriefingView extends ItemView {
 			if (this.energySelectEl) this.energySelectEl.value = val.toString();
 			if (this.modeBadgeEl) {
 				this.modeBadgeEl.className = `sbm-mode-badge ${val <= 3 ? 'economy' : val <= 7 ? 'balanced' : 'full'}`;
-				this.modeBadgeEl.setText(val <= 3 ? 'Économie' : val <= 7 ? 'Équilibré' : 'Plein Potentiel');
+				this.modeBadgeEl.setText(val <= 3 ? t('brief.mode.economy') : val <= 7 ? t('brief.mode.balanced') : t('brief.mode.full'));
 			}
 
 			modeBadgeSpan.className = `sbm-mode-badge ${val <= 3 ? 'economy' : val <= 7 ? 'balanced' : 'full'}`;
-			modeBadgeSpan.setText(val <= 3 ? 'Économie' : val <= 7 ? 'Équilibré' : 'Plein Potentiel');
+			modeBadgeSpan.setText(val <= 3 ? t('brief.mode.economy') : val <= 7 ? t('brief.mode.balanced') : t('brief.mode.full'));
 
 			energyButtons.forEach((b, idx) => {
 				if (idx + 1 === val) b.addClass('is-selected');
@@ -292,11 +293,11 @@ export class BriefingView extends ItemView {
 		const priorityLeft = priorityHeader.createDiv({ cls: 'sbm-preflight-section-header-left' });
 		const priorityIcon = priorityLeft.createSpan({ cls: 'sbm-preflight-icon' });
 		setIcon(priorityIcon, 'target');
-		priorityLeft.createSpan({ text: 'Focus & Priorités (Dossiers, Fichiers, Tags)', cls: 'sbm-preflight-section-title' });
+		priorityLeft.createSpan({ text: t('brief.focusTitle'), cls: 'sbm-preflight-section-title' });
 
 		const addContextBtn = priorityHeader.createEl('button', {
 			cls: 'sbm-preflight-add-btn',
-			text: '+ Ajouter...'
+			text: t('brief.add')
 		});
 		addContextBtn.addEventListener('click', () => {
 			new ContextPickerModal(this.app, (item: ContextItem) => {
@@ -327,7 +328,7 @@ export class BriefingView extends ItemView {
 				this.selectedPriorityTags.length === 0;
 
 			if (hasNoContext) {
-				chipsContainer.createSpan({ cls: 'sbm-preflight-empty-chips', text: 'Aucun focus spécifique sélectionné (analyse globale du coffre).' });
+				chipsContainer.createSpan({ cls: 'sbm-preflight-empty-chips', text: t('brief.noFocus') });
 			} else {
 				this.selectedPriorityFolders.forEach((folderPath) => {
 					const chip = chipsContainer.createDiv({ cls: 'sbm-preflight-chip is-folder' });
@@ -335,7 +336,7 @@ export class BriefingView extends ItemView {
 					setIcon(iconSpan, 'folder');
 					chip.createSpan({ cls: 'sbm-chip-text', text: folderPath });
 					const delBtn = chip.createSpan({ cls: 'sbm-chip-remove', text: '×' });
-					delBtn.title = 'Retirer ce dossier';
+					delBtn.title = t('brief.removeFolder');
 					delBtn.addEventListener('click', () => {
 						this.selectedPriorityFolders = this.selectedPriorityFolders.filter(f => f !== folderPath);
 						renderChips();
@@ -348,7 +349,7 @@ export class BriefingView extends ItemView {
 					setIcon(iconSpan, 'file-text');
 					chip.createSpan({ cls: 'sbm-chip-text', text: filePath.split('/').pop() || filePath });
 					const delBtn = chip.createSpan({ cls: 'sbm-chip-remove', text: '×' });
-					delBtn.title = 'Retirer ce fichier';
+					delBtn.title = t('brief.removeFile');
 					delBtn.addEventListener('click', () => {
 						this.selectedPriorityFiles = this.selectedPriorityFiles.filter(f => f !== filePath);
 						renderChips();
@@ -361,7 +362,7 @@ export class BriefingView extends ItemView {
 					setIcon(iconSpan, 'tag');
 					chip.createSpan({ cls: 'sbm-chip-text', text: `#${tag}` });
 					const delBtn = chip.createSpan({ cls: 'sbm-chip-remove', text: '×' });
-					delBtn.title = 'Retirer ce tag';
+					delBtn.title = t('brief.removeTag');
 					delBtn.addEventListener('click', () => {
 						this.selectedPriorityTags = this.selectedPriorityTags.filter(t => t !== tag);
 						renderChips();
@@ -378,12 +379,12 @@ export class BriefingView extends ItemView {
 		const adhocLeft = adhocHeader.createDiv({ cls: 'sbm-preflight-section-header-left' });
 		const adhocIcon = adhocLeft.createSpan({ cls: 'sbm-preflight-icon' });
 		setIcon(adhocIcon, 'sparkles');
-		adhocLeft.createSpan({ text: 'Priorité ou consigne spécifique (hors note)', cls: 'sbm-preflight-section-title' });
+		adhocLeft.createSpan({ text: t('brief.instruction'), cls: 'sbm-preflight-section-title' });
 
 		const adhocInputWrapper = adhocSection.createDiv({ cls: 'sbm-preflight-adhoc-wrapper' });
 		const adhocInput = adhocInputWrapper.createEl('textarea', {
 			cls: 'sbm-preflight-adhoc-textarea',
-			placeholder: 'Ex: Préparer l\'intervention de 14h, finaliser la release avant midi, appeler le comptable...'
+			placeholder: t('brief.instructionPlaceholder')
 		});
 		adhocInput.value = this.customAdhocPriority;
 		adhocInput.rows = 2;
@@ -395,7 +396,7 @@ export class BriefingView extends ItemView {
 		const startActionSection = preflightCard.createDiv({ cls: 'sbm-preflight-cta-section' });
 		const startBtn = startActionSection.createEl('button', {
 			cls: 'sbm-preflight-start-btn',
-			text: '🚀 Lancer le Briefing'
+			text: t('brief.start')
 		});
 		startBtn.addEventListener('click', asyncHandler(async () => {
 			await this.triggerBriefingGeneration();
@@ -422,8 +423,8 @@ export class BriefingView extends ItemView {
 		spinnerIcon.createSpan({ cls: 'sbm-dot' });
 		spinnerIcon.createSpan({ cls: 'sbm-dot' });
 		spinnerIcon.createSpan({ cls: 'sbm-dot' });
-		const focusText = this.selectedProject !== 'all' ? ` (Focus : ${this.selectedProject})` : '';
-		thinkingBox.createSpan({ cls: 'sbm-thinking-label', text: `Préparation du plan du jour${focusText}…` });
+		const focusText = this.selectedProject !== 'all' ? t('brief.focusSuffix', { project: this.selectedProject }) : '';
+		thinkingBox.createSpan({ cls: 'sbm-thinking-label', text: t('brief.preparingPlan', { focus: focusText }) });
 
 		// Ouverture et création immédiate de la note quotidienne du jour si configurée
 		if (this.plugin.settings.autoOpenDailyNoteOnBriefing !== false) {
@@ -470,15 +471,15 @@ export class BriefingView extends ItemView {
 
 			if (data.isRecoveryMode || data.isCluttered) {
 				const parts = [
-					plan.decisions.length ? `${plan.decisions.length} tâche(s) à trancher` : '',
+					plan.decisions.length ? t('brief.decisions', { count: plan.decisions.length }) : '',
 					data.inactivityDays && data.inactivityDays >= 3 ? (data.inactivityText || '') : ''
 				].filter(Boolean);
 				const banner = display.createDiv({ cls: 'sbm-clutter-alert-banner is-recovery-active' });
 				const infoBox = banner.createDiv({ cls: 'sbm-clutter-info' });
-				infoBox.createSpan({ cls: 'sbm-clutter-title', text: '🧹 Reprise' });
+				infoBox.createSpan({ cls: 'sbm-clutter-title', text: t('brief.recovery') });
 				infoBox.createSpan({
 					cls: 'sbm-clutter-desc',
-					text: `${parts.join(', ') || 'Quelques éléments à remettre en ordre'}. Tranche les cartes « À décider » une par une : rien n'est modifié sans ton clic.`
+					text: t('brief.recoveryDesc', { parts: parts.join(', ') || t('brief.recoveryFallback') })
 				});
 			}
 
@@ -514,7 +515,7 @@ export class BriefingView extends ItemView {
 					MorningBriefingService.allowedActionTypes(data)
 				);
 				if (unreadable > 0) {
-					new Notice('Les rangements proposés par l’IA n’ont pas pu être lus. Le briefing reste utilisable.', 7000);
+					new Notice(t('brief.unreadable'), 7000);
 				}
 				wordEl.removeClass('sbm-msg-streaming');
 				wordBody.empty();
@@ -536,10 +537,10 @@ export class BriefingView extends ItemView {
 				// Le plan reste utilisable : seule la partie écrite par l'IA manque
 				const errorMsg = err instanceof Error ? err.message : String(err);
 				wordEl.addClass('is-error');
-				wordBody.createSpan({ text: `Le mot du jour n’a pas pu être écrit (${this.plugin.settings.llmProvider}) : ${errorMsg.slice(0, 140)} ` });
-				const retry = wordBody.createEl('button', { cls: 'sbm-decision-undo', text: 'Réessayer' });
+				wordBody.createSpan({ text: t('brief.wordFailed', { provider: this.plugin.settings.llmProvider, message: errorMsg.slice(0, 140) }) });
+				const retry = wordBody.createEl('button', { cls: 'sbm-decision-undo', text: t('common.retry') });
 				retry.addEventListener('click', () => void this.triggerBriefingGeneration());
-				const keys = wordBody.createEl('button', { cls: 'sbm-decision-undo', text: 'Clés d’API' });
+				const keys = wordBody.createEl('button', { cls: 'sbm-decision-undo', text: t('brief.apiKeys') });
 				keys.addEventListener('click', () => {
 					new SecretsManagementModal(this.app, this.plugin, asyncHandler(() => this.triggerBriefingGeneration()), this.plugin.settings.llmProvider).open();
 				});
@@ -547,7 +548,7 @@ export class BriefingView extends ItemView {
 		} catch (err: unknown) {
 			thinkingBox.remove();
 			if (err instanceof DOMException && err.name === 'AbortError') {
-				this.contentElWrapper.createEl('p', { cls: 'sbm-empty-text', text: 'Génération interrompue.' });
+				this.contentElWrapper.createEl('p', { cls: 'sbm-empty-text', text: t('chat.stopped') });
 				return;
 			}
 			const errorMsg = err instanceof Error ? err.message : String(err);
@@ -556,12 +557,12 @@ export class BriefingView extends ItemView {
 			const titleLeft = errorHeader.createDiv({ cls: 'sbm-error-title-left' });
 			const warnIcon = titleLeft.createSpan({ cls: 'sbm-error-warn-icon' });
 			setIcon(warnIcon, 'alert-triangle');
-			titleLeft.createSpan({ text: 'Lecture du coffre impossible' });
+			titleLeft.createSpan({ text: t('brief.readFailed') });
 			errorCard.createDiv({ cls: 'sbm-error-message-box', text: errorMsg });
 			const actionsBar = errorCard.createDiv({ cls: 'sbm-error-actions-bar' });
-			const retryBtn = actionsBar.createEl('button', { cls: 'sbm-error-action-btn mod-cta', text: '🔄 Réessayer' });
+			const retryBtn = actionsBar.createEl('button', { cls: 'sbm-error-action-btn mod-cta', text: t('chat.retryButton') });
 			retryBtn.addEventListener('click', () => void this.triggerBriefingGeneration());
-			new Notice(`Erreur lors de la préparation du briefing : ${errorMsg.slice(0, 80)}`);
+			new Notice(t('brief.prepFailed', { message: errorMsg.slice(0, 80) }));
 		} finally {
 			this.isGenerating = false;
 			this.currentAbortController = null;
@@ -574,23 +575,23 @@ export class BriefingView extends ItemView {
 
 	/** Copier, enregistrer dans la note du jour, importer les rendez-vous. */
 	private renderDocumentActions(bar: HTMLElement, data: BriefingVaultData): void {
-		const copyBtn = bar.createEl('button', { cls: 'sbm-doc-action-btn', text: '📋 Copier' });
-		copyBtn.title = 'Copier le briefing (mot du jour et plan) dans le presse-papier';
+		const copyBtn = bar.createEl('button', { cls: 'sbm-doc-action-btn', text: t('brief.copy') });
+		copyBtn.title = t('brief.copyTooltip');
 		copyBtn.addEventListener('click', asyncHandler(async () => {
 			try {
 				await navigator.clipboard.writeText(this.generatedBriefingText);
-				new Notice('Briefing copié dans le presse-papier !');
+				new Notice(t('brief.copied'));
 			} catch {
-				new Notice('Impossible de copier automatiquement dans le presse-papier.');
+				new Notice(t('brief.copyFailed'));
 			}
 		}));
 
-		const saveDailyBtn = bar.createEl('button', { cls: 'sbm-doc-action-btn', text: '📝 Enregistrer dans ma Daily Note' });
-		saveDailyBtn.title = 'Inscrire le mot du jour et le plan dans la note quotidienne';
+		const saveDailyBtn = bar.createEl('button', { cls: 'sbm-doc-action-btn', text: t('brief.saveDaily') });
+		saveDailyBtn.title = t('brief.saveDailyTooltip');
 		saveDailyBtn.addEventListener('click', asyncHandler(async () => {
 			const path = await MorningBriefingService.saveBriefingToDailyNote(this.app, this.plugin, this.generatedBriefingText, data.dateStr);
-			new Notice(`Briefing enregistré dans [[${path}]] !`);
-			saveDailyBtn.setText('📄 Ouvrir la Daily Note');
+			new Notice(t('brief.savedDaily', { path }));
+			saveDailyBtn.setText(t('brief.openDaily'));
 			saveDailyBtn.addClass('is-saved');
 			saveDailyBtn.onclick = async () => {
 				await this.app.workspace.openLinkText(path, '', false);
@@ -598,18 +599,18 @@ export class BriefingView extends ItemView {
 		}));
 
 		if (data.calendarEvents && data.calendarEvents.length > 0) {
-			const syncRdvBtn = bar.createEl('button', { cls: 'sbm-doc-action-btn', text: '⏰ Importer les RDV dans ma Daily Note' });
-			syncRdvBtn.title = 'Transformer les rendez-vous d\'agenda en tâches dans la note quotidienne pour pouvoir les cocher';
+			const syncRdvBtn = bar.createEl('button', { cls: 'sbm-doc-action-btn', text: t('brief.importEvents') });
+			syncRdvBtn.title = t('brief.importEventsTooltip');
 			syncRdvBtn.addEventListener('click', asyncHandler(async () => {
 				const syncRes = await CalendarTaskSyncService.syncCalendarEventsToDailyNote(this.app, this.plugin, { targetDate: data.dateStr });
 				if (!syncRes.success) {
-					new Notice(`[Second Brain] ${syncRes.error || 'Erreur importation agenda.'}`);
+					new Notice(t('brief.importError', { error: syncRes.error || t('notice.importErrorGeneric') }));
 					return;
 				}
 				new Notice(syncRes.tasksCreated === 0
-					? `Tous les rendez-vous (${syncRes.eventsFound}) sont déjà présents dans votre note quotidienne.`
-					: `📅 ${syncRes.tasksCreated} rendez-vous importé(s) en tâche(s) dans votre note quotidienne !`);
-				syncRdvBtn.setText('✅ RDV importés');
+					? t('brief.importAllPresent', { count: syncRes.eventsFound })
+					: t('brief.imported', { count: syncRes.tasksCreated }));
+				syncRdvBtn.setText(t('brief.importedButton'));
 				syncRdvBtn.addClass('is-saved');
 			}));
 		}
@@ -628,13 +629,13 @@ export class BriefingView extends ItemView {
 		const chipsRow = inputCard.createDiv({ cls: 'sbm-card-top-context sbm-briefing-chips-row' });
 
 		const suggestions = [
-			{ label: '🎯 Valider ce plan', prompt: 'Ce plan me convient parfaitement ! Aide-moi à démarrer la toute première tâche prioritaire.' },
-			{ label: '⚡ Alléger mon planning', prompt: 'Je me sens plus fatigué que prévu, allège mon planning pour ne garder que le strict minimum vital.' },
-			{ label: '⏩ Reporter le non urgent', prompt: MatrixFeature.isEnabled()
-				? 'Peux-tu me proposer de reporter à demain toutes les tâches non urgentes (Q3/Q4) ?'
-				: 'Peux-tu me proposer de reporter à demain toutes les tâches non urgentes ?' },
-			{ label: '📝 Noter dans mon journal', prompt: 'Résume mon focus et mes tâches principales dans le journal de ma note quotidienne du jour.' },
-			{ label: '🧩 Décomposer la priorité', prompt: 'Peux-tu décomposer la tâche prioritaire du jour en sous-tâches simples et rapides ?' }
+			{ label: t('brief.chip.accept'), prompt: t('brief.chip.acceptPrompt') },
+			{ label: t('brief.chip.lighten'), prompt: t('brief.chip.lightenPrompt') },
+			{ label: t('brief.chip.postpone'), prompt: MatrixFeature.isEnabled()
+				? t('brief.chip.postponeQPrompt')
+				: t('brief.chip.postponePrompt') },
+			{ label: t('brief.chip.journal'), prompt: t('brief.chip.journalPrompt') },
+			{ label: t('brief.chip.decompose'), prompt: t('brief.chip.decomposePrompt') }
 		];
 
 		suggestions.forEach(s => {
@@ -647,7 +648,7 @@ export class BriefingView extends ItemView {
 		// 2. Zone de texte qui s'agrandit avec le contenu
 		const textarea = inputCard.createEl('textarea', {
 			cls: 'sbm-chat-textarea',
-			placeholder: 'Répondre au briefing, demander un ajustement ou affiner votre programme…'
+			placeholder: t('brief.reply')
 		});
 		const adjustHeight = () => {
 			textarea.addClass('sbm-autosize-measuring');
@@ -664,7 +665,7 @@ export class BriefingView extends ItemView {
 			cls: 'sbm-input-model-btn',
 			text: `⚡ ${this.plugin.settings.llmModel || this.plugin.settings.llmProvider} ▾`
 		});
-		modelBtn.title = 'Changer de modèle ou de fournisseur IA';
+		modelBtn.title = t('brief.modelTooltip');
 		modelBtn.addEventListener('click', () => {
 			new ModelPickerModal(this.app, this.plugin, (selected) => {
 				modelBtn.setText(`⚡ ${selected.name} ▾`);
@@ -675,7 +676,7 @@ export class BriefingView extends ItemView {
 			cls: 'sbm-chat-send-btn mod-cta'
 		});
 		setIcon(submitBtn, 'arrow-up');
-		submitBtn.title = 'Poursuivre la discussion dans le Chat (Entrée)';
+		submitBtn.title = t('brief.continueChat');
 
 		const handleSubmit = async () => {
 			const userText = textarea.value.trim();
@@ -709,7 +710,7 @@ export class BriefingView extends ItemView {
 		} else {
 			conversation.push({
 				role: 'assistant',
-				content: 'Bonjour ! Voici votre espace de travail Second Brain.',
+				content: t('brief.welcome'),
 				timestamp: new Date().toISOString()
 			});
 		}
@@ -723,6 +724,6 @@ export class BriefingView extends ItemView {
 
 		// 3. Bascule instantanée vers la vue Chat et déclenchement automatique de l'IA
 		await this.plugin.openChatWithConversation(conversation, true);
-		new Notice('Transition vers l\'Assistant IA...');
+		new Notice(t('brief.toChat'));
 	}
 }
