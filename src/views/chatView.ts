@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { ItemView, WorkspaceLeaf, Notice, MarkdownRenderer, MarkdownView, Menu, normalizePath, TFile, TFolder, setIcon } from 'obsidian';
 import { ChatMessage, LLMConfig } from '../models/llm';
 import type { CreateNoteActionProposal } from '../models/actions';
@@ -70,7 +71,7 @@ export class ChatView extends ItemView {
 		this.messages = [
 			{
 				role: 'assistant',
-				content: 'Bonjour ! Je suis votre assistant Second Brain. Vous pouvez me poser des questions sur votre coffre, me raconter une réunion pour créer automatiquement des fiches et des tâches, ou me demander un briefing.',
+				content: t('chat.welcome'),
 				timestamp: new Date().toISOString()
 			}
 		];
@@ -81,7 +82,7 @@ export class ChatView extends ItemView {
 	}
 
 	getDisplayText(): string {
-		return 'Assistant IA';
+		return t('view.chat');
 	}
 
 	getIcon(): string {
@@ -145,30 +146,30 @@ export class ChatView extends ItemView {
 		const titleRow = headerEl.createDiv({ cls: 'sbm-chat-title-row' });
 		
 		const titleLeft = titleRow.createDiv({ cls: 'sbm-chat-title-left' });
-		titleLeft.createEl('h2', { text: 'Assistant IA' });
+		titleLeft.createEl('h2', { text: t('view.chat') });
 
 		const headerActions = titleRow.createDiv({ cls: 'sbm-chat-header-actions' });
-		const saveBtn = headerActions.createEl('button', { cls: 'sbm-chat-clear-btn', attr: { 'aria-label': 'Sauvegarder la conversation dans une note' } });
+		const saveBtn = headerActions.createEl('button', { cls: 'sbm-chat-clear-btn', attr: { 'aria-label': t('chat.save') } });
 		setIcon(saveBtn, 'save');
-		saveBtn.title = 'Sauvegarder la conversation dans une note';
+		saveBtn.title = t('chat.save');
 		saveBtn.addEventListener('click', () => void this.saveConversation());
-		const historyBtn = headerActions.createEl('button', { cls: 'sbm-chat-clear-btn', attr: { 'aria-label': 'Charger une conversation sauvegardée' } });
+		const historyBtn = headerActions.createEl('button', { cls: 'sbm-chat-clear-btn', attr: { 'aria-label': t('chat.load') } });
 		setIcon(historyBtn, 'history');
-		historyBtn.title = 'Charger une conversation sauvegardée';
+		historyBtn.title = t('chat.load');
 		historyBtn.addEventListener('click', () => {
 			new ConversationPickerModal(this.app, this.plugin.settings.chatFolder, file => void this.loadConversation(file)).open();
 		});
 
-		const clearBtn = headerActions.createEl('button', { cls: 'sbm-chat-clear-btn', attr: { 'aria-label': 'Effacer la conversation' } });
+		const clearBtn = headerActions.createEl('button', { cls: 'sbm-chat-clear-btn', attr: { 'aria-label': t('chat.clear') } });
 		setIcon(clearBtn, 'trash-2');
-		clearBtn.title = 'Effacer la conversation';
+		clearBtn.title = t('chat.clear');
 		clearBtn.addEventListener('click', () => {
 			this.cancelCurrentGeneration();
 			this.savedFile = null;
 			this.messages = [
 				{
 					role: 'assistant',
-					content: 'Conversation réinitialisée. En quoi puis-je vous être utile ?',
+					content: t('chat.cleared'),
 					timestamp: new Date().toISOString()
 				}
 			];
@@ -187,8 +188,8 @@ export class ChatView extends ItemView {
 		const messagesEl = this.messagesContainerEl;
 		this.jumpToBottomEl = messagesWrapEl.createEl('button', { cls: 'sbm-chat-jump-bottom' });
 		setIcon(this.jumpToBottomEl, 'arrow-down');
-		this.jumpToBottomEl.title = 'Revenir en bas';
-		this.jumpToBottomEl.setAttribute('aria-label', 'Revenir en bas');
+		this.jumpToBottomEl.title = t('chat.scrollBottom');
+		this.jumpToBottomEl.setAttribute('aria-label', t('chat.scrollBottom'));
 		this.jumpToBottomEl.addEventListener('click', () => {
 			this.stickToBottom = true;
 			messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: 'smooth' });
@@ -239,7 +240,7 @@ export class ChatView extends ItemView {
 		// 2. Zone de texte fluide avec auto-agrandissement dynamique
 		this.textareaEl = inputCard.createEl('textarea', {
 			cls: 'sbm-chat-textarea',
-			placeholder: 'Votre assistant IA pour Obsidian • @ pour ajouter du contexte • / pour les commandes'
+			placeholder: t('chat.placeholder')
 		});
 
 		this.textareaEl.addEventListener('input', () => {
@@ -264,7 +265,7 @@ export class ChatView extends ItemView {
 			cls: 'sbm-input-model-btn',
 			text: `⚡ ${this.plugin.settings.llmModel || this.plugin.settings.llmProvider} ▾`
 		});
-		currentModelBtn.title = 'Cliquer pour changer de modèle ou de fournisseur IA';
+		currentModelBtn.title = t('chat.modelTooltip');
 
 		const openModelModal = () => {
 			new ModelPickerModal(this.app, this.plugin, (selected) => {
@@ -278,7 +279,7 @@ export class ChatView extends ItemView {
 			cls: 'sbm-input-voice-btn'
 		});
 		setIcon(voiceBtn, 'mic');
-		voiceBtn.title = 'Parler à l\'assistant (Dictée vocale)';
+		voiceBtn.title = t('chat.dictate');
 		voiceBtn.addEventListener('click', () => {
 			void this.toggleVoiceRecording(voiceBtn, inputCard);
 		});
@@ -291,7 +292,7 @@ export class ChatView extends ItemView {
 			cls: 'sbm-chat-send-btn mod-cta'
 		});
 		setIcon(this.sendBtnEl, 'arrow-up');
-		this.sendBtnEl.title = 'Envoyer (Entrée)';
+		this.sendBtnEl.title = t('chat.send');
 
 		this.sendBtnEl.addEventListener('click', asyncHandler(() => this.handleSendMessage()));
 
@@ -342,9 +343,9 @@ export class ChatView extends ItemView {
 		// Bouton "+ @ Add context"
 		const addContextBtn = leftPills.createEl('button', {
 			cls: 'sbm-card-add-context-btn',
-			text: '@ Add context'
+			text: t('chat.addContext')
 		});
-		addContextBtn.title = 'Joindre une note, un contact, un projet ou un dossier';
+		addContextBtn.title = t('chat.addContextTooltip');
 		addContextBtn.addEventListener('click', () => {
 			new ContextPickerModal(this.app, (item) => {
 				this.addContextItem(item);
@@ -376,9 +377,9 @@ export class ChatView extends ItemView {
 			if (!isAlreadyAttached) {
 				const activeNoteBtn = leftPills.createEl('button', {
 					cls: 'sbm-card-active-note-pill',
-					text: `+ Note active (${activeFile.basename})`
+					text: t('chat.addActiveNote', { name: activeFile.basename })
 				});
-				activeNoteBtn.title = `Cliquer pour inclure [[${activeFile.basename}]] dans le contexte`;
+				activeNoteBtn.title = t('chat.addActiveNoteTooltip', { name: activeFile.basename });
 				const fileToAdd = activeFile;
 				activeNoteBtn.addEventListener('click', () => {
 					this.addContextItem({
@@ -396,9 +397,9 @@ export class ChatView extends ItemView {
 		if (hasExcludedFolders) {
 			const includeExcludedBtn = leftPills.createEl('button', {
 				cls: 'sbm-card-include-folder-btn',
-				text: '📂 + Dossier exclu'
+				text: t('chat.excludedFolder')
 			});
-			includeExcludedBtn.title = 'Inclure temporairement un dossier exclu dans la recherche de ce chat (/include)';
+			includeExcludedBtn.title = t('chat.excludedFolderTooltip');
 			includeExcludedBtn.addEventListener('click', () => {
 				this.openIncludeExcludedFolderModal();
 			});
@@ -408,12 +409,12 @@ export class ChatView extends ItemView {
 		this.temporaryIncludedFolders.forEach((folder) => {
 			const pill = leftPills.createSpan({ cls: 'sbm-context-pill sbm-context-pill-temp-included' });
 			const folderName = folder.split('/').pop() || folder;
-			pill.title = `Dossier exclu temporairement inclus dans la recherche : "${folder}" (Cliquer sur ✕ pour révoquer l'accès)`;
-			pill.createSpan({ text: `📂 [Inclus] ${folderName}`, cls: 'sbm-pill-text' });
+			pill.title = t('chat.includedFolderTooltip', { folder });
+			pill.createSpan({ text: t('chat.includedFolder', { name: folderName }), cls: 'sbm-pill-text' });
 
 			const removeBtn = pill.createSpan({ cls: 'sbm-pill-remove' });
 			setIcon(removeBtn, 'x');
-			removeBtn.title = 'Exclure à nouveau ce dossier';
+			removeBtn.title = t('chat.excludeAgain');
 			removeBtn.addEventListener('click', (e) => {
 				e.stopPropagation();
 				this.removeTemporaryIncludedFolder(folder);
@@ -428,7 +429,7 @@ export class ChatView extends ItemView {
 
 			const removeBtn = pill.createSpan({ cls: 'sbm-pill-remove' });
 			setIcon(removeBtn, 'x');
-			removeBtn.title = 'Retirer ce contexte';
+			removeBtn.title = t('chat.removeContext');
 			removeBtn.addEventListener('click', (e) => {
 				e.stopPropagation();
 				this.attachedContexts.splice(index, 1);
@@ -463,7 +464,7 @@ export class ChatView extends ItemView {
 			this.temporaryIncludedFolders.add(norm);
 			this.orchestrator.setTemporaryIncludedFolders(Array.from(this.temporaryIncludedFolders));
 			this.renderContextInsideCard();
-			new Notice(`Dossier "${norm}" temporairement inclus dans la recherche du chat`);
+			new Notice(t('chat.folderIncluded', { folder: norm }));
 		}
 	}
 
@@ -474,7 +475,7 @@ export class ChatView extends ItemView {
 			this.orchestrator.setTemporaryIncludedFolders(Array.from(this.temporaryIncludedFolders));
 			this.attachedContexts = this.attachedContexts.filter(c => normalizePath(c.path).toLowerCase() !== norm.toLowerCase());
 			this.renderContextInsideCard();
-			new Notice(`Dossier "${norm}" retiré des inclusions temporaires`);
+			new Notice(t('chat.folderRemoved', { folder: norm }));
 		}
 	}
 
@@ -485,7 +486,7 @@ export class ChatView extends ItemView {
 		if (!this.attachedContexts.some(c => c.path === item.path)) {
 			this.attachedContexts.push(item);
 			this.renderContextInsideCard();
-			new Notice(`Contexte joint : ${item.title}`);
+			new Notice(t('chat.contextAttached', { title: item.title }));
 		}
 	}
 
@@ -513,23 +514,23 @@ export class ChatView extends ItemView {
 
 	private renderSuggestedPrompts(container: HTMLElement): void {
 		const suggestionsBox = container.createDiv({ cls: 'sbm-suggested-prompts-box' });
-		suggestionsBox.createDiv({ cls: 'sbm-suggested-title', text: 'Suggested Prompts' });
+		suggestionsBox.createDiv({ cls: 'sbm-suggested-title', text: t('chat.suggested') });
 
 		const prompts = [
 			{
-				title: 'Active Note Insights',
-				desc: 'Analyse en détail la note ouverte et propose des actions concrètes',
-				prompt: 'Analyse la note actuellement ouverte dans mon coffre, extrais les points clés, décisions et tâches à prévoir.'
+				title: t('chat.suggest.note.title'),
+				desc: t('chat.suggest.note.desc'),
+				prompt: t('chat.suggest.note.prompt')
 			},
 			{
-				title: 'Contacts & Meeting Review',
-				desc: 'Retrouve les interactions passées et propose des synthèses',
-				prompt: 'Fais-moi un récapitulatif de mes contacts récents et des réunions enregistrées dans mon coffre.'
+				title: t('chat.suggest.contacts.title'),
+				desc: t('chat.suggest.contacts.desc'),
+				prompt: t('chat.suggest.contacts.prompt')
 			},
 			{
-				title: 'Daily Focus & Priorities',
-				desc: 'Organise ma journée selon mon niveau d\'énergie actuel',
-				prompt: 'Quel est mon programme prioritaire pour aujourd\'hui selon mon énergie et mes échéances ?'
+				title: t('chat.suggest.focus.title'),
+				desc: t('chat.suggest.focus.desc'),
+				prompt: t('chat.suggest.focus.prompt')
 			}
 		];
 
@@ -576,12 +577,12 @@ export class ChatView extends ItemView {
 			
 			const saveBtn = editActions.createEl('button', {
 				cls: 'sbm-inline-save-btn mod-cta',
-				text: 'Enregistrer et soumettre'
+				text: t('chat.saveAndSubmit')
 			});
 
 			const cancelBtn = editActions.createEl('button', {
 				cls: 'sbm-inline-cancel-btn',
-				text: 'Annuler'
+				text: t('common.cancel')
 			});
 
 			saveBtn.addEventListener('click', asyncHandler(async () => {
@@ -633,12 +634,12 @@ export class ChatView extends ItemView {
 						noteCreations.forEach(nc => {
 							const createProp = nc;
 							const targetPath = createProp.targetPath || (createProp.folder ? `${createProp.folder}/${createProp.fileName}` : createProp.fileName);
-							const cleanName = createProp.fileName?.replace(/\.md$/, '') || targetPath.split('/').pop()?.replace(/\.md$/, '') || 'Note';
+							const cleanName = createProp.fileName?.replace(/\.md$/, '') || targetPath.split('/').pop()?.replace(/\.md$/, '') || t('chat.noteFallback');
 							const btn = directButtonsContainer.createEl('button', {
 								cls: 'sbm-direct-open-note-btn',
-								text: `📄 Ouvrir la note : ${cleanName}`
+								text: t('chat.openNote', { name: cleanName })
 							});
-							btn.title = `Ouvrir ${targetPath} directement dans l'éditeur`;
+							btn.title = t('chat.openNoteTooltip', { path: targetPath });
 							btn.addEventListener('click', asyncHandler(async () => {
 								await ActionPreviewWidget.openNote(this.app, targetPath);
 							}));
@@ -661,10 +662,10 @@ export class ChatView extends ItemView {
 		// 1. Bouton Copier
 		const copyBtn = actionsGroup.createEl('button', { cls: 'sbm-msg-action-icon-btn' });
 		setIcon(copyBtn, 'copy');
-		copyBtn.title = 'Copier le message';
+		copyBtn.title = t('chat.copyMessage');
 		copyBtn.addEventListener('click', asyncHandler(async () => {
 			await navigator.clipboard.writeText(msg.content);
-			new Notice('Message copié dans le presse-papier !');
+			new Notice(t('chat.messageCopied'));
 			setIcon(copyBtn, 'check');
 			window.setTimeout(() => setIcon(copyBtn, 'copy'), 1500);
 		}));
@@ -673,7 +674,7 @@ export class ChatView extends ItemView {
 		if (msg.role === 'user') {
 			const editBtn = actionsGroup.createEl('button', { cls: 'sbm-msg-action-icon-btn' });
 			setIcon(editBtn, 'pencil');
-			editBtn.title = 'Modifier ce message à cet emplacement';
+			editBtn.title = t('chat.editMessage');
 			editBtn.addEventListener('click', () => {
 				this.editingMessageIndex = msgIndex;
 				this.renderFullMessages();
@@ -684,7 +685,7 @@ export class ChatView extends ItemView {
 		if (msg.role === 'assistant') {
 			const retryBtn = actionsGroup.createEl('button', { cls: 'sbm-msg-action-icon-btn sbm-msg-retry-btn' });
 			setIcon(retryBtn, 'rotate-cw');
-			retryBtn.title = 'Réessayer / Régénérer la réponse';
+			retryBtn.title = t('chat.retry');
 			retryBtn.addEventListener('click', asyncHandler(async () => {
 				const session = this.promptSessions.get(msg);
 				if (session) {
@@ -701,20 +702,20 @@ export class ChatView extends ItemView {
 		// 4. Bouton Supprimer (Actif sur TOUS les messages : utilisateur ET assistant)
 		const delBtn = actionsGroup.createEl('button', { cls: 'sbm-msg-action-icon-btn' });
 		setIcon(delBtn, 'trash');
-		delBtn.title = 'Supprimer ce message';
+		delBtn.title = t('chat.deleteMessage');
 		delBtn.addEventListener('click', () => {
 			this.messages.splice(msgIndex, 1);
 			if (this.messages.length === 0) {
 				this.messages = [
 					{
 						role: 'assistant',
-						content: 'Conversation réinitialisée. En quoi puis-je vous être utile ?',
+						content: t('chat.cleared'),
 						timestamp: new Date().toISOString()
 					}
 				];
 			}
 			this.renderFullMessages();
-			new Notice('Message supprimé.');
+			new Notice(t('chat.messageDeleted'));
 		});
 
 		return bubbleEl;
@@ -941,11 +942,11 @@ export class ChatView extends ItemView {
 	private async saveConversation(): Promise<void> {
 		const messages = savableMessages(this.messages);
 		if (!messages.length) {
-			new Notice('Rien à sauvegarder : posez d’abord une question.');
+			new Notice(t('chat.nothingToSave'));
 			return;
 		}
 		if (this.isGenerating) {
-			new Notice('Attendez la fin de la réponse pour sauvegarder.');
+			new Notice(t('chat.waitToSave'));
 			return;
 		}
 		const vault = this.app.vault;
@@ -961,7 +962,7 @@ export class ChatView extends ItemView {
 					fm.modifie = stamp;
 				});
 			} else {
-				const folder = normalizePath(this.plugin.settings.chatFolder?.trim() || 'Conversations IA');
+				const folder = normalizePath(this.plugin.settings.chatFolder?.trim() || t('settings.ai.conversationsPlaceholder'));
 				if (!vault.getAbstractFileByPath(folder)) await vault.createFolder(folder);
 				const base = conversationFileName(this.messages, now);
 				let path = normalizePath(`${folder}/${base}.md`);
@@ -975,13 +976,13 @@ export class ChatView extends ItemView {
 			this.savedFile = file;
 			const saved = file;
 			const frag = createFragment(f => {
-				f.appendText(`${updated ? '💾 Conversation mise à jour' : '💾 Conversation sauvegardée'} : ${saved.basename} `);
-				const open = f.createEl('button', { text: 'Ouvrir' });
+				f.appendText(t('chat.saved', { status: updated ? t('chat.savedUpdated') : t('chat.savedNew'), name: saved.basename }));
+				const open = f.createEl('button', { text: t('common.open') });
 				open.addEventListener('click', () => void this.app.workspace.getLeaf('tab').openFile(saved));
 			});
 			new Notice(frag, 6000);
 		} catch (err) {
-			new Notice(`⚠️ Sauvegarde impossible : ${err instanceof Error ? err.message : String(err)}`);
+			new Notice(t('chat.saveFailed', { message: err instanceof Error ? err.message : String(err) }));
 		}
 	}
 
@@ -989,12 +990,12 @@ export class ChatView extends ItemView {
 	private async loadConversation(file: TFile): Promise<void> {
 		const messages = parseConversation(await this.app.vault.read(file));
 		if (!messages) {
-			new Notice(`« ${file.basename} » ne contient pas de conversation du chat.`);
+			new Notice(t('chat.notAConversation', { name: file.basename }));
 			return;
 		}
 		await this.setConversation(messages);
 		this.savedFile = file;
-		new Notice(`Conversation chargée : ${file.basename}`);
+		new Notice(t('chat.loaded', { name: file.basename }));
 	}
 
 	private enabledPrompts(): ConfiguredPrompt[] {
@@ -1005,10 +1006,10 @@ export class ChatView extends ItemView {
 		const prompts: SlashItem[] = this.enabledPrompts().map(p => ({
 			name: p.name,
 			icon: p.icon || 'sparkles',
-			detail: p.description?.trim() || 'Action IA',
+			detail: p.description?.trim() || t('chat.slash.aiAction'),
 			prompt: p
 		}));
-		return [...prompts, { name: 'inclure', icon: 'folder-open', detail: 'Inclure temporairement un dossier exclu' }];
+		return [...prompts, { name: 'inclure', icon: 'folder-open', detail: t('chat.slash.include') }];
 	}
 
 	/** Vue Markdown de la note de travail : la dernière note active, sinon la plus récente. */
@@ -1040,7 +1041,7 @@ export class ChatView extends ItemView {
 		} else {
 			const view = this.workingNoteView();
 			if (!view) {
-				new Notice(`Ouvrez une note, ou tapez le texte à traiter après /${prompt.name}.`);
+				new Notice(t('chat.promptNeedsText', { name: prompt.name }));
 				return;
 			}
 			session = await PromptSession.create(this.plugin, prompt, view.editor, view);
@@ -1049,7 +1050,7 @@ export class ChatView extends ItemView {
 		session.destinationOptions = { inChat: true };
 
 		const target = session.targetInfo();
-		const where = rest ? '' : ` _(${target.label.toLowerCase()}${session.noteName ? ` de ${session.noteName}` : ''})_`;
+		const where = rest ? '' : t('chat.promptWhere', { target: target.label.toLowerCase(), note: session.noteName ? t('chat.promptWhereNote', { name: session.noteName }) : '' });
 		this.messages.push({ role: 'user', content: rest ? typed : `${typed}${where}`, timestamp: new Date().toISOString() });
 		this.renderFullMessages(true);
 		await this.generatePromptResult(session);
@@ -1072,7 +1073,7 @@ export class ChatView extends ItemView {
 			msg = { role: 'assistant', content: result, timestamp: new Date().toISOString() };
 			this.promptSessions.set(msg, session);
 		} catch (err) {
-			msg = { role: 'assistant', content: `⚠️ ${session.title} : ${err instanceof Error ? err.message : String(err)}`, timestamp: new Date().toISOString() };
+			msg = { role: 'assistant', content: t('chat.promptError', { title: session.title, message: err instanceof Error ? err.message : String(err) }), timestamp: new Date().toISOString() };
 		}
 		pending.remove();
 		this.messages.push(msg);
@@ -1087,7 +1088,7 @@ export class ChatView extends ItemView {
 		const main = split.createEl('button', { cls: 'sbm-note-action-btn primary sbm-note-action-split-main' });
 		setIcon(main.createSpan({ cls: 'sbm-note-action-btn-icon' }), primary.icon);
 		main.createSpan({ text: primary.label });
-		const more = split.createEl('button', { cls: 'sbm-note-action-btn primary sbm-note-action-split-more', attr: { 'aria-label': 'Autres destinations' } });
+		const more = split.createEl('button', { cls: 'sbm-note-action-btn primary sbm-note-action-split-more', attr: { 'aria-label': t('chat.otherDestinations') } });
 		setIcon(more, 'chevron-down');
 
 		const apply = async (spec: typeof primary.spec) => {
@@ -1111,7 +1112,7 @@ export class ChatView extends ItemView {
 		this.isGenerating = true;
 		if (this.sendBtnEl) {
 			setIcon(this.sendBtnEl, 'square');
-			this.sendBtnEl.title = 'Arrêter la génération';
+			this.sendBtnEl.title = t('chat.stop');
 		}
 
 		// Préparation de la bulle assistant avec spinner animé
@@ -1130,7 +1131,7 @@ export class ChatView extends ItemView {
 
 		const thinkingLabel = thinkingBox.createSpan({
 			cls: 'sbm-thinking-label',
-			text: 'Réflexion en cours...'
+			text: t('chat.thinking')
 		});
 
 		const textContentEl = bubbleEl.createDiv({ cls: 'sbm-msg-text-content' });
@@ -1194,7 +1195,7 @@ export class ChatView extends ItemView {
 					if (status.type === 'searching' && status.message) {
 						thinkingLabel.setText(`🔍 ${status.message}`);
 					} else if (status.type === 'thinking') {
-						thinkingLabel.setText('🧠 Synthèse des informations...');
+						thinkingLabel.setText(t('chat.synthesizing'));
 					} else if (status.type === 'done') {
 						thinkingBox.remove();
 					}
@@ -1213,14 +1214,14 @@ export class ChatView extends ItemView {
 
 			if (agentResponse.executedTools && agentResponse.executedTools.length > 0) {
 				const toolBadge = bubbleEl.createDiv({ cls: 'sbm-executed-tools-badge' });
-				toolBadge.createSpan({ text: `🔍 ${agentResponse.executedTools.length} recherche(s) effectuée(s)` });
+				toolBadge.createSpan({ text: t('chat.searchesDone', { count: agentResponse.executedTools.length }) });
 				toolBadge.title = agentResponse.executedTools.join('\n');
 			}
 
 			textContentEl.empty();
 			if (!agentResponse.text.trim() && agentResponse.actionProposals.length === 0) {
 				// Réponse vide (filtrée, interrompue ou refusée par le fournisseur) : le dire plutôt qu'afficher une bulle vide
-				agentResponse.text = '_Le modèle n’a renvoyé aucune réponse exploitable. Réessayez, reformulez la demande ou choisissez un autre modèle._';
+				agentResponse.text = t('chat.emptyAnswer');
 			}
 			if (agentResponse.text) {
 				const cleanedText = this.cleanWikilinkSyntax(agentResponse.text);
@@ -1247,12 +1248,12 @@ export class ChatView extends ItemView {
 					noteCreations.forEach(nc => {
 						const createProp = nc;
 						const targetPath = createProp.targetPath || (createProp.folder ? `${createProp.folder}/${createProp.fileName}` : createProp.fileName);
-						const cleanName = createProp.fileName?.replace(/\.md$/, '') || targetPath.split('/').pop()?.replace(/\.md$/, '') || 'Note';
+						const cleanName = createProp.fileName?.replace(/\.md$/, '') || targetPath.split('/').pop()?.replace(/\.md$/, '') || t('chat.noteFallback');
 						const btn = directButtonsContainer.createEl('button', {
 							cls: 'sbm-direct-open-note-btn',
-							text: `📄 Ouvrir la note : ${cleanName}`
+							text: t('chat.openNote', { name: cleanName })
 						});
-						btn.title = `Ouvrir ${targetPath} directement dans l'éditeur`;
+						btn.title = t('chat.openNoteTooltip', { path: targetPath });
 						btn.addEventListener('click', asyncHandler(async () => {
 							await ActionPreviewWidget.openNote(this.app, targetPath);
 						}));
@@ -1268,17 +1269,17 @@ export class ChatView extends ItemView {
 
 			const copyBtn = actionsGroup.createEl('button', { cls: 'sbm-msg-action-icon-btn' });
 			setIcon(copyBtn, 'copy');
-			copyBtn.title = 'Copier la réponse';
+			copyBtn.title = t('chat.copyAnswer');
 			copyBtn.addEventListener('click', asyncHandler(async () => {
 				await navigator.clipboard.writeText(agentResponse.text);
-				new Notice('Réponse copiée dans le presse-papier !');
+				new Notice(t('chat.answerCopied'));
 				setIcon(copyBtn, 'check');
 				window.setTimeout(() => setIcon(copyBtn, 'copy'), 1500);
 			}));
 
 			const retryBtn = actionsGroup.createEl('button', { cls: 'sbm-msg-action-icon-btn sbm-msg-retry-btn' });
 			setIcon(retryBtn, 'rotate-cw');
-			retryBtn.title = 'Réessayer / Régénérer la réponse';
+			retryBtn.title = t('chat.retry');
 			retryBtn.addEventListener('click', asyncHandler(async () => {
 				const idx = this.messages.indexOf(assistantMsg);
 				if (idx !== -1) {
@@ -1290,7 +1291,7 @@ export class ChatView extends ItemView {
 
 			const delBtn = actionsGroup.createEl('button', { cls: 'sbm-msg-action-icon-btn' });
 			setIcon(delBtn, 'trash');
-			delBtn.title = 'Supprimer cette réponse';
+			delBtn.title = t('chat.deleteAnswer');
 			delBtn.addEventListener('click', () => {
 				const idx = this.messages.indexOf(assistantMsg);
 				if (idx !== -1) {
@@ -1309,8 +1310,8 @@ export class ChatView extends ItemView {
 			const isAborted = err instanceof DOMException && err.name === 'AbortError';
 
 			if (isAborted) {
-				textContentEl.setText('Génération interrompue.');
-				assistantMsg.content = 'Génération interrompue.';
+				textContentEl.setText(t('chat.stopped'));
+				assistantMsg.content = t('chat.stopped');
 			} else {
 				// 1. Intégrité de l'historique : Retirer le message d'erreur de this.messages
 				const idx = this.messages.indexOf(assistantMsg);
@@ -1330,12 +1331,12 @@ export class ChatView extends ItemView {
 				setIcon(warnIcon, 'alert-triangle');
 				titleLeft.createSpan({
 					cls: 'sbm-error-title-text',
-					text: `Erreur (${this.plugin.settings.llmProvider.toUpperCase()})`
+					text: t('chat.errorTitle', { provider: this.plugin.settings.llmProvider.toUpperCase() })
 				});
 
 				const closeBtn = errorHeader.createEl('button', { cls: 'sbm-error-dismiss-btn' });
 				setIcon(closeBtn, 'x');
-				closeBtn.title = 'Fermer cette alerte';
+				closeBtn.title = t('chat.dismissError');
 				closeBtn.addEventListener('click', () => {
 					msgEl.remove();
 				});
@@ -1350,9 +1351,9 @@ export class ChatView extends ItemView {
 				// Bouton Réessayer
 				const retryBtn = actionsBar.createEl('button', {
 					cls: 'sbm-error-action-btn mod-cta',
-					text: '🔄 Réessayer'
+					text: t('chat.retryButton')
 				});
-				retryBtn.title = 'Relancer la génération de la réponse';
+				retryBtn.title = t('chat.retryTooltip');
 				retryBtn.addEventListener('click', asyncHandler(async () => {
 					msgEl.remove();
 					await this.triggerAssistantGeneration();
@@ -1361,9 +1362,9 @@ export class ChatView extends ItemView {
 				// Bouton Gérer les clés d'API
 				const secretsBtn = actionsBar.createEl('button', {
 					cls: 'sbm-error-action-btn',
-					text: '🔑 Gérer les clés d\'API'
+					text: t('chat.manageKeys')
 				});
-				secretsBtn.title = 'Ouvrir le gestionnaire de clés API et secrets';
+				secretsBtn.title = t('chat.manageKeysTooltip');
 				secretsBtn.addEventListener('click', () => {
 					const curProv = this.plugin.settings.llmProvider;
 					const target = (curProv === 'gemini' || curProv === 'openai' || curProv === 'openrouter' || curProv === 'infomaniak')
@@ -1375,24 +1376,24 @@ export class ChatView extends ItemView {
 				// Bouton Copier l'erreur
 				const copyErrorBtn = actionsBar.createEl('button', {
 					cls: 'sbm-error-action-btn',
-					text: '📋 Copier l\'erreur'
+					text: t('chat.copyError')
 				});
-				copyErrorBtn.title = 'Copier le message d\'erreur dans le presse-papier';
+				copyErrorBtn.title = t('chat.copyErrorTooltip');
 				copyErrorBtn.addEventListener('click', asyncHandler(async () => {
 					await navigator.clipboard.writeText(errorMsg);
-					new Notice('Erreur copiée dans le presse-papier !');
-					copyErrorBtn.setText('✓ Copié !');
-					window.setTimeout(() => copyErrorBtn.setText('📋 Copier l\'erreur'), 2000);
+					new Notice(t('chat.errorCopied'));
+					copyErrorBtn.setText(t('chat.copied'));
+					window.setTimeout(() => copyErrorBtn.setText(t('chat.copyError')), 2000);
 				}));
 
-				new Notice(`Erreur IA : ${errorMsg.slice(0, 80)}...`);
+				new Notice(t('chat.aiError', { message: errorMsg.slice(0, 80) }));
 			}
 		} finally {
 			this.isGenerating = false;
 			this.currentAbortController = null;
 			if (this.sendBtnEl) {
 				setIcon(this.sendBtnEl, 'arrow-up');
-				this.sendBtnEl.title = 'Envoyer';
+				this.sendBtnEl.title = t('chat.sendShort');
 			}
 			this.scrollToBottom();
 			if (this.textareaEl) this.textareaEl.focus();
@@ -1444,10 +1445,10 @@ export class ChatView extends ItemView {
 		try {
 			voiceBtn.addClass('is-recording');
 			setIcon(voiceBtn, 'square');
-			voiceBtn.title = 'Arrêter l\'enregistrement et transcrire';
+			voiceBtn.title = t('chat.stopRecording');
 
 			this.recordingSeconds = 0;
-			this.updateVoiceInlineStatus({ text: 'Écoute 00:00', isRecording: true });
+			this.updateVoiceInlineStatus({ text: t('chat.listening'), isRecording: true });
 			this.renderRecordingBanner(inputCard, voiceBtn);
 
 			await this.audioRecorder.startRecording((volume) => {
@@ -1464,7 +1465,7 @@ export class ChatView extends ItemView {
 				this.recordingSeconds++;
 				const mins = Math.floor(this.recordingSeconds / 60).toString().padStart(2, '0');
 				const secs = (this.recordingSeconds % 60).toString().padStart(2, '0');
-				this.updateVoiceInlineStatus({ text: `Écoute ${mins}:${secs}`, isRecording: true });
+				this.updateVoiceInlineStatus({ text: t('chat.listeningTime', { time: `${mins}:${secs}` }), isRecording: true });
 				const timerEl = this.recordingBannerEl?.querySelector('.sbm-voice-timer');
 				if (timerEl) {
 					timerEl.textContent = `${mins}:${secs}`;
@@ -1474,7 +1475,7 @@ export class ChatView extends ItemView {
 			this.stopRecordingTimer();
 			voiceBtn.removeClass('is-recording');
 			setIcon(voiceBtn, 'mic');
-			voiceBtn.title = 'Parler à l\'assistant (Dictée vocale)';
+			voiceBtn.title = t('chat.dictate');
 			this.updateVoiceInlineStatus(null);
 			this.clearRecordingBanner();
 			const msg = err instanceof Error ? err.message : String(err);
@@ -1487,21 +1488,21 @@ export class ChatView extends ItemView {
 		voiceBtn.removeClass('is-recording');
 		voiceBtn.addClass('is-transcribing');
 		setIcon(voiceBtn, 'loader');
-		voiceBtn.title = 'Transcription en cours...';
+		voiceBtn.title = t('chat.transcribing');
 
 		this.clearRecordingBanner();
 
-		this.updateVoiceInlineStatus({ text: '⏳ Initialisation...', isTranscribing: true });
+		this.updateVoiceInlineStatus({ text: t('chat.initializing'), isTranscribing: true });
 
 		try {
 			const result = await this.audioRecorder.stopRecording();
 			const sttResult = await this.speechToText.transcribeAudio(result.blob, (update) => {
 				if (update.stage === 'loading') {
-					this.updateVoiceInlineStatus({ text: '⏳ Modèle Whisper...', isTranscribing: true });
+					this.updateVoiceInlineStatus({ text: t('chat.whisperModel'), isTranscribing: true });
 				} else if (update.stage === 'progress') {
-					this.updateVoiceInlineStatus({ text: `⏳ Téléchargement ${update.percent ?? 0}%`, isTranscribing: true });
+					this.updateVoiceInlineStatus({ text: t('chat.downloading', { percent: update.percent ?? 0 }), isTranscribing: true });
 				} else if (update.stage === 'transcribing') {
-					this.updateVoiceInlineStatus({ text: '🧠 Transcription...', isTranscribing: true });
+					this.updateVoiceInlineStatus({ text: t('chat.transcribingShort'), isTranscribing: true });
 				}
 			});
 
@@ -1519,13 +1520,13 @@ export class ChatView extends ItemView {
 			}
 		} catch (err: unknown) {
 			const msg = err instanceof Error ? err.message : String(err);
-			this.updateVoiceInlineStatus({ text: '⚠️ Erreur transcription', isTranscribing: false });
+			this.updateVoiceInlineStatus({ text: t('chat.transcriptionError'), isTranscribing: false });
 			window.setTimeout(() => this.updateVoiceInlineStatus(null), 3000);
-			new Notice(`Erreur transcription : ${msg}`);
+			new Notice(t('chat.transcriptionErrorNotice', { message: msg }));
 		} finally {
 			voiceBtn.removeClass('is-transcribing');
 			setIcon(voiceBtn, 'mic');
-			voiceBtn.title = 'Parler à l\'assistant (Dictée vocale)';
+			voiceBtn.title = t('chat.dictate');
 			this.updateVoiceInlineStatus(null);
 			this.clearRecordingBanner();
 		}
@@ -1551,7 +1552,7 @@ export class ChatView extends ItemView {
 		this.recordingBannerEl = inputCard.createDiv({ cls: 'sbm-voice-recording-banner' });
 		const left = this.recordingBannerEl.createDiv({ cls: 'sbm-voice-banner-left' });
 		left.createSpan({ cls: 'sbm-voice-dot-live' });
-		left.createSpan({ cls: 'sbm-voice-banner-label', text: 'Écoute active...' });
+		left.createSpan({ cls: 'sbm-voice-banner-label', text: t('chat.listeningActive') });
 		left.createSpan({ cls: 'sbm-voice-timer', text: '00:00' });
 
 		const waveContainer = this.recordingBannerEl.createDiv({ cls: 'sbm-voice-wave-container' });
@@ -1561,7 +1562,7 @@ export class ChatView extends ItemView {
 
 		const stopBtn = this.recordingBannerEl.createEl('button', {
 			cls: 'sbm-voice-stop-btn',
-			text: 'Terminer'
+			text: t('chat.finish')
 		});
 		stopBtn.addEventListener('click', () => {
 			void this.stopVoiceRecording(voiceBtn);

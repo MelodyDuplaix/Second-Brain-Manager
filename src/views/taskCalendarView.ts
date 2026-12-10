@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { ItemView, ViewStateResult, WorkspaceLeaf, TFile, TAbstractFile, Menu, Notice, setIcon, normalizePath, debounce, Events, Platform } from 'obsidian';
 import { ObsidianTask, TaskPriority } from '../models/task';
 import { TaskMutator } from '../mutators/taskMutator';
@@ -364,10 +365,10 @@ const STRIP_LEAD = 42;
 const STRIP_EDGE = 14;
 
 const QUADRANT_LABELS: Record<string, string> = {
-	q1: 'Q1 · Urgent & important',
-	q2: 'Q2 · Important, pas urgent',
-	q3: 'Q3 · Urgent, pas important',
-	q4: 'Q4 · Ni urgent ni important'
+	q1: t('quadrant.q1'),
+	q2: t('quadrant.q2'),
+	q3: t('quadrant.q3'),
+	q4: t('quadrant.q4')
 };
 
 const PRIORITY_ICONS: Partial<Record<TaskPriority, string>> = {
@@ -501,7 +502,7 @@ export class TaskCalendarView extends ItemView {
 	}
 
 	getDisplayText(): string {
-		return 'Calendrier';
+		return t('view.calendar');
 	}
 
 	getIcon(): string {
@@ -549,7 +550,7 @@ export class TaskCalendarView extends ItemView {
 		// Le CSS des poignées suit le même drapeau que le code : pas de divergence possible
 		this.rootEl.toggleClass('is-touch-ui', this.touchUi);
 		this.rootEl.tabIndex = 0;
-		this.rootEl.createDiv({ cls: 'sbm-tcal-loading', text: 'Chargement des tâches…' });
+		this.rootEl.createDiv({ cls: 'sbm-tcal-loading', text: t('cal.loadingTasks') });
 
 		this.layout = this.computeLayout(this.contentEl.clientWidth);
 		this.resizeObserver = new ResizeObserver(entries => {
@@ -746,7 +747,7 @@ export class TaskCalendarView extends ItemView {
 		[...configured, ...selected, defaultId].forEach(id => {
 			if (id && !known.has(id)) {
 				known.add(id);
-				calendars.push({ id, name: settings.calendarsConfig?.[id]?.summary || (id === 'primary' ? 'Agenda principal' : id) });
+				calendars.push({ id, name: settings.calendarsConfig?.[id]?.summary || (id === 'primary' ? t('cal.primaryCalendar') : id) });
 			}
 		});
 		// Sans configuration explicite des rôles, on se limite aux agendas sélectionnés (ou au principal)
@@ -919,16 +920,16 @@ export class TaskCalendarView extends ItemView {
 					}));
 			}
 		} else {
-			menu.addItem(i => i.setTitle('Aucun préréglage enregistré').setIcon('bookmark').setDisabled(true));
+			menu.addItem(i => i.setTitle(t('cal.noPresets')).setIcon('bookmark').setDisabled(true));
 		}
 		menu.addSeparator();
 		menu.addItem(i => i
-			.setTitle('Tout afficher')
+			.setTitle(t('settings.presets.showAll'))
 			.setIcon('x')
 			.setDisabled(sameFilter(filter, DEFAULT_CALENDAR_FILTER))
 			.onClick(() => this.setFilter({ ...DEFAULT_CALENDAR_FILTER })));
 		menu.addItem(i => i
-			.setTitle('Modifier les filtres…')
+			.setTitle(t('cal.editFilters'))
 			.setIcon('sliders-horizontal')
 			.onClick(() => this.openFilters()));
 		menu.showAtMouseEvent(e);
@@ -945,8 +946,8 @@ export class TaskCalendarView extends ItemView {
 		const summary = chips.map(c => c.detail || c.label).join(' · ');
 		const label = bar.createEl('button', { cls: 'sbm-tcal-filterbar-label' });
 		setIcon(label.createSpan(), 'filter');
-		label.createSpan({ text: presetName || 'Filtres' });
-		label.title = `${summary}\nModifier les filtres (F)`;
+		label.createSpan({ text: presetName || t('cal.filters') });
+		label.title = t('cal.filtersTooltip', { summary });
 		label.addEventListener('click', () => this.openFilters());
 		label.addEventListener('contextmenu', (e) => this.openPresetQuickMenu(e));
 
@@ -957,7 +958,7 @@ export class TaskCalendarView extends ItemView {
 				setIcon(el.createSpan({ cls: 'sbm-tcal-filterbar-chip-icon' }), chip.icon);
 				el.createSpan({ cls: 'sbm-tcal-filterbar-chip-text', text: chip.label });
 				setIcon(el.createSpan({ cls: 'sbm-tcal-filterbar-chip-x' }), 'x');
-				el.title = `${chip.detail || chip.label} — retirer ce filtre`;
+				el.title = t('cal.removeFilter', { label: chip.detail || chip.label });
 				el.addEventListener('click', () => this.setFilter(clearFilterChip(this.getFilter(), chip.id, this.legend)));
 			});
 		} else {
@@ -966,8 +967,8 @@ export class TaskCalendarView extends ItemView {
 
 		const reset = bar.createEl('button', { cls: 'sbm-tcal-filterbar-reset clickable-icon' });
 		setIcon(reset, 'x');
-		reset.title = 'Tout afficher';
-		reset.setAttribute('aria-label', 'Tout afficher');
+		reset.title = t('settings.presets.showAll');
+		reset.setAttribute('aria-label', t('settings.presets.showAll'));
 		reset.addEventListener('click', () => this.setFilter({ ...DEFAULT_CALENDAR_FILTER }));
 	}
 
@@ -1006,10 +1007,10 @@ export class TaskCalendarView extends ItemView {
 		btn.empty();
 		setIcon(btn, this.eventsError && !this.eventsLoading ? 'cloud-off' : 'refresh-cw');
 		btn.title = this.eventsLoading
-			? 'Synchronisation de l’agenda Google…'
+			? t('cal.syncing')
 			: this.eventsError
-				? `Agenda Google indisponible : ${this.eventsError}\nCliquer pour réessayer`
-				: 'Synchroniser l’agenda Google';
+				? t('cal.syncError', { error: this.eventsError ?? '' })
+				: t('cal.sync');
 	}
 
 	/**
@@ -1045,7 +1046,7 @@ export class TaskCalendarView extends ItemView {
 		} catch (err) {
 			ev.start = previous.start;
 			ev.end = previous.end;
-			new Notice(`Impossible de déplacer l’événement : ${err instanceof Error ? err.message : String(err)}`);
+			new Notice(t('cal.moveEventFailed', { message: err instanceof Error ? err.message : String(err) }));
 			this.renderPreservingScroll();
 		}
 	}
@@ -1056,7 +1057,7 @@ export class TaskCalendarView extends ItemView {
 	 * cheval sur minuit) ; au-delà, ou pour un événement « journée », l'heure reste à choisir.
 	 */
 	private entryDraftFromEvent(ev: GoogleCalendarEvent, day: string): Partial<DailyEntryDraft> {
-		const draft: Partial<DailyEntryDraft> = { date: day, text: (ev.summary || 'Événement').trim() };
+		const draft: Partial<DailyEntryDraft> = { date: day, text: (ev.summary || t('cal.event')).trim() };
 		if (ev.allDay || !ev.start?.dateTime) return draft;
 		const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 		const s = localParts(ev.start.dateTime);
@@ -1073,15 +1074,15 @@ export class TaskCalendarView extends ItemView {
 
 	private openEventMenu(e: MouseEvent, ev: GoogleCalendarEvent, day: string): void {
 		const menu = new Menu();
-		menu.addItem(i => i.setTitle('Modifier l’événement…').setIcon('pencil').onClick(() => this.openEventModal(ev)));
+		menu.addItem(i => i.setTitle(t('cal.editEvent')).setIcon('pencil').onClick(() => this.openEventModal(ev)));
 		if (ev.htmlLink) {
-			menu.addItem(i => i.setTitle('Ouvrir dans Google Agenda').setIcon('external-link').onClick(() => window.open(ev.htmlLink, '_blank')));
+			menu.addItem(i => i.setTitle(t('cal.openInGoogle')).setIcon('external-link').onClick(() => window.open(ev.htmlLink, '_blank')));
 		}
 		menu.addSeparator();
 		const choices: Array<[string, string, string]> = [
-			['Aujourd\'hui', 'sun', this.today],
-			['Demain', 'sunrise', CalendarDate.addDays(this.today, 1)],
-			['Une semaine plus tard', 'calendar-plus', CalendarDate.addDays(day, 7)]
+			[t('date.today'), 'sun', this.today],
+			[t('date.tomorrow'), 'sunrise', CalendarDate.addDays(this.today, 1)],
+			[t('date.weekLater'), 'calendar-plus', CalendarDate.addDays(day, 7)]
 		];
 		choices.forEach(([label, icon, target]) => {
 			if (target === day) return;
@@ -1089,19 +1090,19 @@ export class TaskCalendarView extends ItemView {
 		});
 		menu.addSeparator();
 		if (this.plugin.settings.dailyEntriesEnabled !== false) {
-			menu.addItem(i => i.setTitle('Créer une entrée de journal à partir de l’événement').setIcon('clock').onClick(() => this.openEntryModal(undefined, this.entryDraftFromEvent(ev, day))));
+			menu.addItem(i => i.setTitle(t('cal.eventToEntry')).setIcon('clock').onClick(() => this.openEntryModal(undefined, this.entryDraftFromEvent(ev, day))));
 			menu.addSeparator();
 		}
 		menu.addItem(i => {
-			i.setTitle('Supprimer l’événement').setIcon('trash-2').onClick(() => {
-				new ConfirmModal(this.app, `Supprimer « ${ev.summary} » ?`, 'L’événement sera supprimé de Google Agenda.', asyncHandler(async () => {
+			i.setTitle(t('cal.deleteEvent')).setIcon('trash-2').onClick(() => {
+				new ConfirmModal(this.app, t('cal.deleteEventConfirm', { name: ev.summary ?? '' }), t('cal.deleteEventDesc'), asyncHandler(async () => {
 					try {
 						await GoogleCalendarService.deleteEvent(this.plugin.settings, ev.id, ev.calendarId);
 						this.events = this.events.filter(x => eventKey(x) !== eventKey(ev));
-						new Notice(`🗑️ Événement supprimé : ${ev.summary}`);
+						new Notice(t('cal.eventDeleted', { name: ev.summary ?? '' }));
 						this.renderPreservingScroll();
 					} catch (err) {
-						new Notice(`Suppression impossible : ${err instanceof Error ? err.message : String(err)}`);
+						new Notice(t('cal.deleteFailed', { message: err instanceof Error ? err.message : String(err) }));
 					}
 				})).open();
 			});
@@ -1182,7 +1183,7 @@ export class TaskCalendarView extends ItemView {
 				const tags = el.createDiv({ cls: 'sbm-tcal-peek-tags' });
 				task.domainTags.forEach(t => tags.createSpan({ cls: 'sbm-tcal-meta tag', text: t }));
 			}
-			el.createDiv({ cls: 'sbm-tcal-peek-file', text: `📄 ${task.filePath.replace(/\.md$/, '')} · ligne ${task.lineNumber}` });
+			el.createDiv({ cls: 'sbm-tcal-peek-file', text: t('cal.fileLine', { path: task.filePath.replace(/\.md$/, ''), line: task.lineNumber }) });
 		};
 	}
 
@@ -1190,7 +1191,7 @@ export class TaskCalendarView extends ItemView {
 		return (el) => {
 			el.style.setProperty('--chip-accent', this.calendarColor(ev.calendarId));
 			this.applyRuleColor(el, this.eventSubject(ev));
-			el.createDiv({ cls: 'sbm-tcal-peek-title', text: ev.summary || '(Sans titre)' });
+			el.createDiv({ cls: 'sbm-tcal-peek-title', text: ev.summary || t('common.untitledCap') });
 			const meta = el.createDiv({ cls: 'sbm-tcal-peek-meta' });
 			meta.createSpan({ text: `🕒 ${formatEventRange(ev)}` });
 			if (ev.location) meta.createSpan({ text: `📍 ${ev.location}` });
@@ -1199,7 +1200,7 @@ export class TaskCalendarView extends ItemView {
 			const calLine = el.createDiv({ cls: 'sbm-tcal-peek-file' });
 			const dot = calLine.createSpan({ cls: 'sbm-tcal-peek-dot' });
 			dot.style.background = this.calendarColor(ev.calendarId);
-			calLine.appendText(cal?.name || ev.calendarName || 'Google Agenda');
+			calLine.appendText(cal?.name || ev.calendarName || t('settings.section.google'));
 			if (ev.description) {
 				const desc = ev.description.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 				if (desc) el.createDiv({ cls: 'sbm-tcal-peek-desc', text: desc.length > 220 ? `${desc.slice(0, 220)}…` : desc });
@@ -1322,7 +1323,7 @@ export class TaskCalendarView extends ItemView {
 			}
 		}
 		const daily = await vaultContext.getOrCreateDailyNote(day, settings.dailyNoteTemplatePath);
-		if (!daily.file) throw new Error('note quotidienne introuvable');
+		if (!daily.file) throw new Error(t('cal.dailyNotFound'));
 		this.entries.register(daily.file);
 		return daily.file;
 	}
@@ -1345,9 +1346,9 @@ export class TaskCalendarView extends ItemView {
 				}
 				return parser.insert(content, line, draft.start, taskHeading);
 			});
-			new Notice(`${draft.task ? '✅' : '🕒'} Ajouté à ${file.basename} : ${formatClock(draft.start)} ${draft.text}`, 2500);
+			new Notice(t('cal.entryAdded', { icon: draft.task ? '✅' : '🕒', name: file.basename, time: formatClock(draft.start), text: draft.text }), 2500);
 		} catch (err) {
-			new Notice(`Impossible d’ajouter l’entrée : ${err instanceof Error ? err.message : String(err)}`);
+			new Notice(t('cal.entryAddFailed', { message: err instanceof Error ? err.message : String(err) }));
 		}
 	}
 
@@ -1366,7 +1367,7 @@ export class TaskCalendarView extends ItemView {
 			else lines[idx] = next;
 			return lines.join(eol);
 		});
-		if (!ok) new Notice('Entrée introuvable : la note a changé entre-temps.');
+		if (!ok) new Notice(t('cal.entryGone'));
 		return ok;
 	}
 
@@ -1386,7 +1387,7 @@ export class TaskCalendarView extends ItemView {
 			new Notice(`🕒 ${this.entryTitle(entry)} → ${CalendarDate.relativeLabel(draft.date, this.today)}`, 2500);
 			return true;
 		} catch (err) {
-			new Notice(`Déplacement impossible : ${err instanceof Error ? err.message : String(err)}`);
+			new Notice(t('cal.moveFailed', { message: err instanceof Error ? err.message : String(err) }));
 			return false;
 		}
 	}
@@ -1407,12 +1408,12 @@ export class TaskCalendarView extends ItemView {
 		// Minute de la grille après minuit : la tâche va dans la note du lendemain
 		const { day, start } = splitGridRange(gridDay, gridStart, null);
 		if (!this.timedTasksAvailable()) {
-			new Notice('Pour placer une tâche à une heure, activez les entrées des notes quotidiennes et « Inclure les tâches horodatées ».', 5000);
+			new Notice(t('cal.timedTasksOff'), 5000);
 			await this.moveTask(task, day);
 			return;
 		}
 		if (task.subtasks.length > 0) {
-			new Notice('Une tâche avec des sous-tâches ne peut pas recevoir d’heure : seul son jour change.', 4000);
+			new Notice(t('cal.subtasksNoTime'), 4000);
 			await this.moveTask(task, day);
 			return;
 		}
@@ -1427,10 +1428,10 @@ export class TaskCalendarView extends ItemView {
 		}
 		new ConfirmModal(
 			this.app,
-			`Placer « ${title} » à ${formatClock(start)} ?`,
-			`Cette tâche est rangée dans « ${source.basename} ». Une tâche à heure fixe vit dans la note quotidienne : elle y sera déplacée.`,
+			t('cal.placeAtConfirm', { title, time: formatClock(start) }),
+			t('cal.placeAtDesc', { name: source.basename }),
 			run,
-			'Déplacer'
+			t('cal.move')
 		).open();
 	}
 
@@ -1463,15 +1464,15 @@ export class TaskCalendarView extends ItemView {
 				// D'abord l'écriture, puis le retrait : en cas d'échec, mieux vaut un doublon qu'une perte
 				await this.app.vault.process(target, insert);
 				found = await this.writer.deleteTask(task);
-				if (!found) new Notice(`La tâche d’origine est introuvable dans « ${source.basename} » : vérifiez qu’elle n’y est pas en double.`, 6000);
+				if (!found) new Notice(t('cal.sourceTaskGone', { name: source.basename }), 6000);
 			}
 			if (!found && target.path === source.path) {
-				new Notice(`Impossible de retrouver la tâche : ${task.title}`);
+				new Notice(t('cal.taskGone', { title: task.title }));
 				return;
 			}
 			new Notice(`🕒 ${this.displayTitle(task.title)} → ${CalendarDate.relativeLabel(day, this.today)} ${formatClock(start)}`, 2500);
 		} catch (err) {
-			new Notice(`Impossible de placer la tâche : ${err instanceof Error ? err.message : String(err)}`);
+			new Notice(t('cal.placeFailed', { message: err instanceof Error ? err.message : String(err) }));
 		}
 	}
 
@@ -1491,7 +1492,7 @@ export class TaskCalendarView extends ItemView {
 			line = TaskMutator.setDueDate(line, day, settings);
 		}
 		if (await this.rewriteEntryLine(entry, line)) {
-			new Notice(`📅 ${this.entryTitle(entry)} → ${CalendarDate.relativeLabel(day, this.today)}, sans heure`, 2500);
+			new Notice(t('cal.movedNoTime', { title: this.entryTitle(entry), day: CalendarDate.relativeLabel(day, this.today) }), 2500);
 		}
 	}
 
@@ -1520,8 +1521,8 @@ export class TaskCalendarView extends ItemView {
 		this.hidePeek();
 		if (entry) {
 			new DailyEntryModal(this.app, {
-				title: 'Modifier l’entrée',
-				fileLabel: `${entry.filePath.replace(/\.md$/, '')} · ligne ${entry.line + 1}`,
+				title: t('cal.editEntry'),
+				fileLabel: t('cal.entryFileLine', { path: entry.filePath.replace(/\.md$/, ''), line: entry.line + 1 }),
 				sourcePath: entry.filePath,
 				draft: { date: entry.date, start: entry.start, end: entry.end, text: entry.text },
 				onSubmit: (d) => this.updateEntry(entry, d),
@@ -1532,7 +1533,7 @@ export class TaskCalendarView extends ItemView {
 		}
 		const start = draft?.start ?? this.defaultNewStart(draft?.date ?? this.today);
 		new DailyEntryModal(this.app, {
-			title: draft?.task ? 'Nouvelle tâche horodatée' : 'Nouvelle entrée dans la note quotidienne',
+			title: draft?.task ? t('cal.newTimedTask') : t('cal.newEntry'),
 			draft: {
 				date: draft?.date ?? this.today,
 				start,
@@ -1554,8 +1555,8 @@ export class TaskCalendarView extends ItemView {
 	}
 
 	private confirmDeleteEntry(entry: DailyEntry): void {
-		new ConfirmModal(this.app, `Supprimer « ${this.entryTitle(entry)} » ?`, 'La ligne sera retirée de la note quotidienne.', asyncHandler(async () => {
-			if (await this.rewriteEntryLine(entry, null)) new Notice(`🗑️ Entrée supprimée : ${this.entryTitle(entry)}`);
+		new ConfirmModal(this.app, t('cal.deleteEntryConfirm', { title: this.entryTitle(entry) }), t('cal.deleteEntryDesc'), asyncHandler(async () => {
+			if (await this.rewriteEntryLine(entry, null)) new Notice(t('cal.entryDeleted', { title: this.entryTitle(entry) }));
 		})).open();
 	}
 
@@ -1563,7 +1564,7 @@ export class TaskCalendarView extends ItemView {
 	private async duplicateEntry(entry: DailyEntry): Promise<void> {
 		const file = this.app.vault.getAbstractFileByPath(normalizePath(entry.filePath));
 		if (!(file instanceof TFile)) {
-			new Notice('Note quotidienne introuvable.');
+			new Notice(t('cal.dailyNotFoundCap'));
 			return;
 		}
 		let ok = false;
@@ -1578,11 +1579,11 @@ export class TaskCalendarView extends ItemView {
 				return lines.join(eol);
 			});
 		} catch (err) {
-			new Notice(`Duplication impossible : ${err instanceof Error ? err.message : String(err)}`);
+			new Notice(t('cal.duplicateFailed', { message: err instanceof Error ? err.message : String(err) }));
 			return;
 		}
-		if (ok) new Notice(`📄 Entrée dupliquée : ${this.entryTitle(entry)}`, 2500);
-		else new Notice('Entrée introuvable : la note a changé entre-temps.');
+		if (ok) new Notice(t('cal.entryDuplicated', { title: this.entryTitle(entry) }), 2500);
+		else new Notice(t('cal.entryGone'));
 	}
 
 	/**
@@ -1591,24 +1592,24 @@ export class TaskCalendarView extends ItemView {
 	 */
 	private openEntryMenu(e: MouseEvent, entry: DailyEntry, anchor: HTMLElement = this.rootEl): void {
 		const menu = new Menu();
-		menu.addItem(i => i.setTitle('Modifier l’entrée…').setIcon('pencil').onClick(() => this.openEntryModal(entry)));
-		menu.addItem(i => i.setTitle('Dupliquer').setIcon('copy').onClick(() => void this.duplicateEntry(entry)));
-		menu.addItem(i => i.setTitle('Ouvrir la note quotidienne').setIcon('file-text').onClick(() => this.openEntryNote(entry)));
-		menu.addItem(i => i.setTitle('Ouvrir dans un nouvel onglet').setIcon('file-plus').onClick(() => this.openEntryNote(entry, true)));
+		menu.addItem(i => i.setTitle(t('cal.editEntryMenu')).setIcon('pencil').onClick(() => this.openEntryModal(entry)));
+		menu.addItem(i => i.setTitle(t('prompts.duplicate')).setIcon('copy').onClick(() => void this.duplicateEntry(entry)));
+		menu.addItem(i => i.setTitle(t('cal.openDaily')).setIcon('file-text').onClick(() => this.openEntryNote(entry)));
+		menu.addItem(i => i.setTitle(t('cal.openNewTab')).setIcon('file-plus').onClick(() => this.openEntryNote(entry, true)));
 		const task = this.taskForEntry(entry);
 		if (task) {
 			menu.addSeparator();
 			this.addTaskStatusItems(menu, e, task, anchor);
 			menu.addSeparator();
 			this.addTaskMetaItems(menu, task, anchor);
-			menu.addItem(i => i.setTitle('Retirer l’heure (tâche de la journée)').setIcon('calendar').onClick(() =>
+			menu.addItem(i => i.setTitle(t('cal.removeTime')).setIcon('calendar').onClick(() =>
 				void this.unscheduleEntry(entry, entry.date)));
 		}
 		menu.addSeparator();
 		const choices: Array<[string, string, string]> = [
-			['Aujourd\'hui', 'sun', this.today],
-			['Demain', 'sunrise', CalendarDate.addDays(this.today, 1)],
-			['Une semaine plus tard', 'calendar-plus', CalendarDate.addDays(entry.date, 7)]
+			[t('date.today'), 'sun', this.today],
+			[t('date.tomorrow'), 'sunrise', CalendarDate.addDays(this.today, 1)],
+			[t('date.weekLater'), 'calendar-plus', CalendarDate.addDays(entry.date, 7)]
 		];
 		choices.forEach(([label, icon, target]) => {
 			if (target === entry.date) return;
@@ -1616,7 +1617,7 @@ export class TaskCalendarView extends ItemView {
 		});
 		menu.addSeparator();
 		menu.addItem(i => {
-			i.setTitle('Supprimer l’entrée').setIcon('trash-2').onClick(() => this.confirmDeleteEntry(entry));
+			i.setTitle(t('cal.deleteEntry')).setIcon('trash-2').onClick(() => this.confirmDeleteEntry(entry));
 			(i as unknown as { setWarning?: (w: boolean) => void }).setWarning?.(true);
 		});
 		menu.showAtMouseEvent(e);
@@ -1635,7 +1636,7 @@ export class TaskCalendarView extends ItemView {
 				const tagsEl = el.createDiv({ cls: 'sbm-tcal-peek-tags' });
 				tags.forEach(t => tagsEl.createSpan({ cls: 'sbm-tcal-meta tag', text: t.trim() }));
 			}
-			el.createDiv({ cls: 'sbm-tcal-peek-file', text: `📓 ${entry.filePath.replace(/\.md$/, '')} · ligne ${entry.line + 1}` });
+			el.createDiv({ cls: 'sbm-tcal-peek-file', text: t('cal.dailyFileLine', { path: entry.filePath.replace(/\.md$/, ''), line: entry.line + 1 }) });
 		};
 	}
 
@@ -1800,19 +1801,19 @@ export class TaskCalendarView extends ItemView {
 		const bar = this.rootEl.createDiv({ cls: 'sbm-tcal-toolbar' });
 
 		const nav = bar.createDiv({ cls: 'sbm-tcal-nav' });
-		const prev = this.iconButton(nav, 'chevron-left', 'Période précédente (←)', () => this.shift(-1));
+		const prev = this.iconButton(nav, 'chevron-left', t('cal.prev'), () => this.shift(-1));
 		prev.dataset.dropNav = '-1';
-		const todayBtn = nav.createEl('button', { cls: 'sbm-tcal-today-btn', text: 'Aujourd\'hui' });
-		todayBtn.title = 'Revenir à aujourd\'hui (T)';
+		const todayBtn = nav.createEl('button', { cls: 'sbm-tcal-today-btn', text: t('date.today') });
+		todayBtn.title = t('cal.backToToday');
 		todayBtn.addEventListener('click', () => this.goTo(this.today));
-		const next = this.iconButton(nav, 'chevron-right', 'Période suivante (→)', () => this.shift(1));
+		const next = this.iconButton(nav, 'chevron-right', t('cal.next'), () => this.shift(1));
 		next.dataset.dropNav = '1';
 
 		const title = bar.createDiv({ cls: 'sbm-tcal-title' });
 		this.titleTextEl = title.createSpan({ cls: 'sbm-tcal-title-text', text: this.periodTitle() });
 		if (this.layout === 'compact') {
 			title.addClass('is-clickable');
-			title.title = 'Afficher / masquer le mois';
+			title.title = t('cal.toggleMonth');
 			const caretEl = title.createSpan({ cls: 'sbm-tcal-title-caret' });
 			setIcon(caretEl, this.state.miniMonthOpen ? 'chevron-up' : 'chevron-down');
 			title.addEventListener('click', () => {
@@ -1827,7 +1828,7 @@ export class TaskCalendarView extends ItemView {
 		if (this.layout !== 'compact') {
 			const seg = tools.createDiv({ cls: 'sbm-tcal-segmented' });
 			const modes: Array<[CalendarMode, string, string]> = [
-				['day', 'Jour', 'J'], ['week', 'Semaine', 'S'], ['month', 'Mois', 'M'], ['agenda', 'Agenda', 'A']
+				['day', t('cal.mode.day'), 'J'], ['week', t('cal.mode.week'), 'S'], ['month', t('cal.mode.month'), 'M'], ['agenda', t('cal.mode.agenda'), 'A']
 			];
 			modes.forEach(([mode, label, key]) => {
 				const b = seg.createEl('button', { text: label, cls: this.state.mode === mode ? 'is-active' : '' });
@@ -1836,7 +1837,7 @@ export class TaskCalendarView extends ItemView {
 			});
 		} else {
 			const isDay = this.state.compactMode === 'day';
-			const toggle = this.iconButton(tools, isDay ? 'list' : 'clock', isDay ? 'Afficher l’agenda (liste)' : 'Afficher la grille horaire du jour', () => {
+			const toggle = this.iconButton(tools, isDay ? 'list' : 'clock', isDay ? t('cal.showAgenda') : t('cal.showGrid'), () => {
 				this.state.compactMode = isDay ? 'agenda' : 'day';
 				if (!isDay) this.state.anchor = this.stripFirstVisible && this.state.anchor < this.stripFirstVisible ? this.stripFirstVisible : this.state.anchor;
 				this.agendaFocus = this.state.anchor;
@@ -1850,7 +1851,7 @@ export class TaskCalendarView extends ItemView {
 		const searchIcon = searchWrap.createSpan({ cls: 'sbm-tcal-search-icon' });
 		setIcon(searchIcon, 'search');
 		const search = searchWrap.createEl('input', { type: 'search', cls: 'sbm-tcal-search' });
-		search.placeholder = 'Filtrer…';
+		search.placeholder = t('cal.filterPlaceholder');
 		search.value = this.query;
 		search.addEventListener('input', debounce(() => {
 			this.query = search.value;
@@ -1859,13 +1860,13 @@ export class TaskCalendarView extends ItemView {
 		}, 200, true));
 
 		if (this.googleReady() && this.state.showEvents) {
-			const sync = this.iconButton(tools, 'refresh-cw', 'Synchroniser l’agenda Google', () => void this.refreshEvents(true));
+			const sync = this.iconButton(tools, 'refresh-cw', t('cal.sync'), () => void this.refreshEvents(true));
 			sync.addClass('sbm-tcal-sync');
 			this.updateSyncIndicator();
 		}
 
 		const activeFilters = describeFilter(this.getFilter(), this.filterContext()).length;
-		const filterBtn = this.iconButton(tools, 'filter', `${activeFilters ? `Filtres (${activeFilters} actif${activeFilters > 1 ? 's' : ''}) — F` : 'Filtres (F)'}\nClic droit : choisir un préréglage`, () => this.openFilters());
+		const filterBtn = this.iconButton(tools, 'filter', t('cal.filtersButton', { filters: activeFilters ? t('cal.filtersActive', { count: activeFilters }) : t('cal.filtersNone') }), () => this.openFilters());
 		filterBtn.addClass('sbm-tcal-filter-btn');
 		filterBtn.setAttribute('aria-haspopup', 'dialog');
 		if (activeFilters) {
@@ -1876,7 +1877,7 @@ export class TaskCalendarView extends ItemView {
 		// Clic droit : liste des préréglages pour en appliquer un directement
 		filterBtn.addEventListener('contextmenu', (e) => this.openPresetQuickMenu(e));
 
-		this.iconButton(tools, 'more-horizontal', 'Options', (e) => this.openOptionsMenu(e));
+		this.iconButton(tools, 'more-horizontal', t('cal.options'), (e) => this.openOptionsMenu(e));
 	}
 
 	private periodTitle(): string {
@@ -1910,9 +1911,9 @@ export class TaskCalendarView extends ItemView {
 
 	private openOptionsMenu(e: MouseEvent): void {
 		const menu = new Menu();
-		menu.addItem(i => i.setTitle('Filtres…').setIcon('filter').onClick(() => this.openFilters()));
+		menu.addItem(i => i.setTitle(t('cal.filtersMenu')).setIcon('filter').onClick(() => this.openFilters()));
 		menu.addSeparator();
-		const lineChoices: Array<[number, string]> = [[1, 'Titres sur 1 ligne'], [2, 'Titres sur 2 lignes'], [0, 'Titres en entier']];
+		const lineChoices: Array<[number, string]> = [[1, t('cal.titles1')], [2, t('cal.titles2')], [0, t('cal.titlesFull')]];
 		lineChoices.forEach(([n, label]) => {
 			menu.addItem(i => i.setTitle(label).setIcon('text').setChecked(this.state.titleLines === n).onClick(() => {
 				this.state.titleLines = n;
@@ -1923,28 +1924,28 @@ export class TaskCalendarView extends ItemView {
 		if (this.isGridMode()) {
 			menu.addSeparator();
 			const idx = HOUR_HEIGHTS.indexOf(this.closestHourHeight());
-			menu.addItem(i => i.setTitle('Grille horaire plus aérée').setIcon('zoom-in').setDisabled(idx >= HOUR_HEIGHTS.length - 1).onClick(() => this.zoomGrid(1)));
-			menu.addItem(i => i.setTitle('Grille horaire plus compacte').setIcon('zoom-out').setDisabled(idx <= 0).onClick(() => this.zoomGrid(-1)));
+			menu.addItem(i => i.setTitle(t('cal.gridAiry')).setIcon('zoom-in').setDisabled(idx >= HOUR_HEIGHTS.length - 1).onClick(() => this.zoomGrid(1)));
+			menu.addItem(i => i.setTitle(t('cal.gridCompact')).setIcon('zoom-out').setDisabled(idx <= 0).onClick(() => this.zoomGrid(-1)));
 		}
-		menu.addItem(i => i.setTitle('Jauge d\'énergie par jour').setIcon('battery-medium').setChecked(this.plugin.settings.calendarEnergyMeter !== false).onClick(async () => {
+		menu.addItem(i => i.setTitle(t('cal.energyGauge')).setIcon('battery-medium').setChecked(this.plugin.settings.calendarEnergyMeter !== false).onClick(async () => {
 			this.plugin.settings.calendarEnergyMeter = this.plugin.settings.calendarEnergyMeter === false;
 			await this.plugin.saveSettings();
 			this.renderPreservingScroll();
 		}));
 		menu.addSeparator();
-		menu.addItem(i => i.setTitle('Placer selon l\'échéance 📅').setIcon('calendar').setChecked(this.state.dateField === 'due').onClick(() => this.setDateField('due')));
-		menu.addItem(i => i.setTitle('Placer selon la date prévue ⏳').setIcon('hourglass').setChecked(this.state.dateField === 'scheduled').onClick(() => this.setDateField('scheduled')));
+		menu.addItem(i => i.setTitle(t('cal.byDue')).setIcon('calendar').setChecked(this.state.dateField === 'due').onClick(() => this.setDateField('due')));
+		menu.addItem(i => i.setTitle(t('cal.byScheduled')).setIcon('hourglass').setChecked(this.state.dateField === 'scheduled').onClick(() => this.setDateField('scheduled')));
 		menu.addSeparator();
 		if (this.isInSidebar()) {
-			menu.addItem(i => i.setTitle('Ouvrir en grand dans la vue principale').setIcon('maximize-2').onClick(() => this.plugin.activateTaskCalendarView('main')));
+			menu.addItem(i => i.setTitle(t('cal.openMain')).setIcon('maximize-2').onClick(() => this.plugin.activateTaskCalendarView('main')));
 		} else {
-			menu.addItem(i => i.setTitle('Ouvrir dans la barre latérale').setIcon('panel-right').onClick(() => this.plugin.activateTaskCalendarView('sidebar')));
+			menu.addItem(i => i.setTitle(t('cal.openSidebar')).setIcon('panel-right').onClick(() => this.plugin.activateTaskCalendarView('sidebar')));
 		}
-		menu.addItem(i => i.setTitle('Nouvelle tâche aujourd\'hui').setIcon('plus').onClick(() => this.promptNewTask(this.today)));
+		menu.addItem(i => i.setTitle(t('cal.newTaskToday')).setIcon('plus').onClick(() => this.promptNewTask(this.today)));
 		if (this.plugin.settings.dailyEntriesEnabled !== false) {
-			menu.addItem(i => i.setTitle('Nouvelle entrée dans la note quotidienne').setIcon('clock').onClick(() => this.openEntryModal(undefined, { date: this.today })));
+			menu.addItem(i => i.setTitle(t('cal.newEntry')).setIcon('clock').onClick(() => this.openEntryModal(undefined, { date: this.today })));
 		}
-		menu.addItem(i => i.setTitle('Rafraîchir').setIcon('refresh-cw').onClick(() => this.refresh()));
+		menu.addItem(i => i.setTitle(t('cal.refresh')).setIcon('refresh-cw').onClick(() => this.refresh()));
 		menu.showAtMouseEvent(e);
 	}
 
@@ -2095,7 +2096,7 @@ export class TaskCalendarView extends ItemView {
 			const row = grid.createDiv({ cls: 'sbm-tcal-month-row' });
 			const weekDays = days.slice(w * 7, w * 7 + 7);
 			const wn = row.createDiv({ cls: 'sbm-tcal-weeknum', text: String(CalendarDate.isoWeekNumber(weekDays[0])) });
-			wn.title = 'Ouvrir cette semaine';
+			wn.title = t('cal.openWeek');
 			wn.addEventListener('click', () => {
 				this.state.anchor = weekDays[0];
 				this.setMode('week');
@@ -2112,7 +2113,7 @@ export class TaskCalendarView extends ItemView {
 				num.setText(day.endsWith('-01')
 					? CalendarDate.format(day, { day: 'numeric', month: 'short' })
 					: String(Number(day.slice(8))));
-				num.title = 'Voir la semaine';
+				num.title = t('cal.viewWeek');
 				num.addEventListener('click', () => {
 					this.state.anchor = day;
 					this.setMode('week');
@@ -2223,7 +2224,7 @@ export class TaskCalendarView extends ItemView {
 			line.createSpan({ cls: 'sbm-tcal-tg-dayname', text: CalendarDate.format(day, { weekday: single ? 'long' : 'short' }).replace('.', '') });
 			const num = line.createSpan({ cls: 'sbm-tcal-tg-daynum', text: String(Number(day.slice(8))) });
 			if (!single) {
-				num.title = 'Voir la journée';
+				num.title = t('cal.viewDay');
 				num.addEventListener('click', () => {
 					this.state.anchor = day;
 					this.setMode('day');
@@ -2236,7 +2237,7 @@ export class TaskCalendarView extends ItemView {
 		// Bandeau « journée » : événements sur la journée entière et tâches
 		const allday = wrap.createDiv({ cls: 'sbm-tcal-tg-allday' });
 		allday.dataset.scrollId = 'tg-allday';
-		allday.createDiv({ cls: 'sbm-tcal-tg-gutter sbm-tcal-tg-allday-label', text: 'Journée' });
+		allday.createDiv({ cls: 'sbm-tcal-tg-gutter sbm-tcal-tg-allday-label', text: t('cal.allDay') });
 		days.forEach(day => {
 			const cell = allday.createDiv({ cls: 'sbm-tcal-tg-allday-cell' });
 			this.decorateDayCell(cell, day);
@@ -2432,7 +2433,7 @@ export class TaskCalendarView extends ItemView {
 			const endMs = ev.end?.dateTime ? new Date(ev.end.dateTime).getTime() : null;
 			if (endMs !== null && endMs < Date.now()) el.addClass('is-past-event');
 			el.createSpan({ cls: 'sbm-tcal-tg-item-time', text: gridTimeLabel(item.start, item.end, item.clippedStart, item.clippedEnd) });
-			el.createSpan({ cls: 'sbm-tcal-tg-item-title', text: ev.summary || '(Sans titre)' });
+			el.createSpan({ cls: 'sbm-tcal-tg-item-title', text: ev.summary || t('common.untitledCap') });
 			if (ev.location && heightPx >= 52) el.createDiv({ cls: 'sbm-tcal-tg-item-sub', text: `📍 ${ev.location}` });
 			this.attachPeek(el, this.fillEventPeek(ev));
 			el.addEventListener('click', (e) => {
@@ -2530,14 +2531,14 @@ export class TaskCalendarView extends ItemView {
 
 		if (grips.topPush) {
 			this.addGridPushButton(el, item, 'push-start', 'top', 'chevrons-up',
-				"change l'heure de début et entraîne les blocs au-dessus");
+				t('cal.pushStart'));
 		}
 		if (grips.middlePush) {
 			this.addGridPushButton(el, item, 'push-move', 'middle', 'move-vertical',
-				'déplace le bloc en poussant les autres');
+				t('cal.pushMove'));
 		}
 		this.addGridPushButton(el, item, 'push-end', 'bottom', 'chevrons-down',
-			"change l'heure de fin et entraîne les blocs en dessous");
+			t('cal.pushEnd'));
 	}
 
 	/**
@@ -2562,10 +2563,10 @@ export class TaskCalendarView extends ItemView {
 
 	/** Bande d'un bord : la tirer change la seule durée du bloc. */
 	private addGridEdgeBand(el: HTMLElement, item: TimedItem, edge: 'start' | 'end'): void {
-		const what = edge === 'start' ? "l'heure de début" : "l'heure de fin";
+		const what = edge === 'start' ? t('cal.theStartTime') : t('cal.theEndTime');
 		const band = el.createDiv({ cls: `sbm-tcal-tg-resize is-${edge === 'start' ? 'top' : 'bottom'}` });
-		band.setAttribute('aria-label', `Glisser pour changer ${what}`);
-		band.title = `Glisser : change ${what}`;
+		band.setAttribute('aria-label', t('cal.dragToChange', { what }));
+		band.title = t('cal.dragChanges', { what });
 		band.addEventListener('pointerdown', (e) =>
 			this.onGridItemPointerDown(e, item, el, edge === 'start' ? 'resize-start' : 'resize-end'));
 	}
@@ -2581,8 +2582,8 @@ export class TaskCalendarView extends ItemView {
 	): void {
 		const push = el.createDiv({ cls: `sbm-tcal-tg-push is-${place}` });
 		setIcon(push, icon);
-		push.setAttribute('aria-label', `Glisser : ${what}`);
-		push.title = `Glisser : ${what}`;
+		push.setAttribute('aria-label', t('cal.dragWhat', { what }));
+		push.title = t('cal.dragWhat', { what });
 		push.addEventListener('pointerdown', (e) => this.onGridItemPointerDown(e, item, el, mode));
 		// Un appui sec sur la poignée ne doit ni ouvrir la fiche ni, au doigt, le menu du bloc
 		push.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); });
@@ -2911,7 +2912,7 @@ export class TaskCalendarView extends ItemView {
 		if (viewShifted(d.viewLeft, this.viewLeft())) return true;
 		pushSample(d.trail, { x: e.clientX, y: e.clientY, t: e.timeStamp });
 		if (!isFlingRelease(d.trail, e.timeStamp)) return false;
-		new Notice('Geste de balayage : déplacement annulé', 2000);
+		new Notice(t('cal.swipeCancelled'), 2000);
 		return true;
 	}
 
@@ -3044,7 +3045,7 @@ export class TaskCalendarView extends ItemView {
 		} catch (err) {
 			ev.start = previous.start;
 			ev.end = previous.end;
-			new Notice(`Impossible de déplacer l’événement : ${err instanceof Error ? err.message : String(err)}`);
+			new Notice(t('cal.moveEventFailed', { message: err instanceof Error ? err.message : String(err) }));
 			this.renderPreservingScroll();
 		}
 	}
@@ -3209,20 +3210,20 @@ export class TaskCalendarView extends ItemView {
 		const slot = splitGridRange(day, start, explicitEnd ? end : null);
 		const entryDraft = { date: slot.day, start: slot.start, end: slot.end };
 		if (entriesOn) {
-			menu.addItem(i => i.setTitle(`Entrée dans la note quotidienne (${label})`).setIcon('clock').onClick(() =>
+			menu.addItem(i => i.setTitle(t('cal.slotEntry', { label })).setIcon('clock').onClick(() =>
 				this.openEntryModal(undefined, entryDraft)));
 			// Tâche à l'heure du créneau : une case à cocher dans la note quotidienne, lue comme
 			// entrée horodatée (sinon elle ne s'afficherait pas à son heure)
 			if (this.plugin.settings.dailyEntriesIncludeTasks !== false) {
-				menu.addItem(i => i.setTitle(`Tâche horodatée (${label})`).setIcon('alarm-clock-check').onClick(() =>
+				menu.addItem(i => i.setTitle(t('cal.slotTimedTask', { label })).setIcon('alarm-clock-check').onClick(() =>
 					this.openEntryModal(undefined, { ...entryDraft, task: true })));
 			}
 		}
 		if (this.googleReady()) {
-			menu.addItem(i => i.setTitle(`Événement Google (${label})`).setIcon('calendar-plus').onClick(() =>
+			menu.addItem(i => i.setTitle(t('cal.slotEvent', { label })).setIcon('calendar-plus').onClick(() =>
 				this.openEventModalAt(day, start, end)));
 		}
-		menu.addItem(i => i.setTitle('Tâche ce jour-là').setIcon('check-square').onClick(() => this.promptNewTask(day)));
+		menu.addItem(i => i.setTitle(t('cal.slotTaskDay')).setIcon('check-square').onClick(() => this.promptNewTask(day)));
 		menu.onHide(() => window.setTimeout(() => this.clearGridSelection(), 0));
 		menu.showAtPosition({ x: e.clientX, y: e.clientY });
 	}
@@ -3347,9 +3348,9 @@ export class TaskCalendarView extends ItemView {
 			if (dayTasks.length || dayEvents.length || entryCount) {
 				const open = dayTasks.filter(isTaskOpen).length;
 				const parts: string[] = [];
-				if (dayEvents.length) parts.push(`${dayEvents.length} événement${dayEvents.length > 1 ? 's' : ''}`);
-				if (entryCount) parts.push(`${entryCount} entrée${entryCount > 1 ? 's' : ''}`);
-				if (dayTasks.length) parts.push(open ? `${open} à faire` : 'tout est fait ✨');
+				if (dayEvents.length) parts.push(t('cal.countEvents', { count: dayEvents.length }));
+				if (entryCount) parts.push(t('cal.countEntries', { count: entryCount }));
+				if (dayTasks.length) parts.push(open ? t('cal.countOpen', { count: open }) : t('cal.allDone'));
 				label.createSpan({ cls: 'sbm-tcal-agenda-count', text: parts.join(' · ') });
 			}
 			this.renderLoadMeter(head, day, dayTasks, 'labeled');
@@ -3462,9 +3463,9 @@ export class TaskCalendarView extends ItemView {
 		const trays = this.bodyEl.createDiv({ cls: 'sbm-tcal-compact-trays' });
 		trays.dataset.scrollId = 'compact-trays';
 		const overdue = tasks.filter(t => isTaskOpen(t) && (getTaskDate(t, this.state.dateField) || '9999') < this.today).sort(compareTasks);
-		this.renderTray(trays, 'overdue', 'En retard', overdue, 'card', 'alert-circle');
+		this.renderTray(trays, 'overdue', t('cal.overdue'), overdue, 'card', 'alert-circle');
 		const undated = tasks.filter(t => isTaskOpen(t) && !getTaskDate(t, this.state.dateField) && t.indentLevel === 0).sort(compareTasks);
-		this.renderTray(trays, 'undated', 'Sans date', undated, 'card', 'inbox', true);
+		this.renderTray(trays, 'undated', t('cal.undated'), undated, 'card', 'inbox', true);
 
 		if (this.state.compactMode === 'day') {
 			const gridWrap = this.bodyEl.createDiv({ cls: 'sbm-tcal-compact-grid' });
@@ -3510,8 +3511,8 @@ export class TaskCalendarView extends ItemView {
 		const overdue = tasks.filter(t => isTaskOpen(t) && (getTaskDate(t, this.state.dateField) || '9999') < this.today).sort(compareTasks);
 		const undated = tasks.filter(t => isTaskOpen(t) && !getTaskDate(t, this.state.dateField) && t.indentLevel === 0).sort(compareTasks);
 		container.dataset.scrollId = 'side';
-		this.renderTray(container, 'overdue', 'En retard', overdue, 'card', 'alert-circle');
-		this.renderTray(container, 'undated', 'Sans date', undated, 'card', 'inbox', true);
+		this.renderTray(container, 'overdue', t('cal.overdue'), overdue, 'card', 'alert-circle');
+		this.renderTray(container, 'undated', t('cal.undated'), undated, 'card', 'inbox', true);
 	}
 
 	private renderTray(
@@ -3548,14 +3549,14 @@ export class TaskCalendarView extends ItemView {
 		if (tasks.length === 0) {
 			body.createDiv({
 				cls: 'sbm-tcal-empty-hint',
-				text: id === 'overdue' ? 'Rien en retard 🎉' : 'Glisser une tâche ici pour retirer sa date'
+				text: id === 'overdue' ? t('cal.nothingOverdue') : t('cal.dropToClear')
 			});
 			return;
 		}
 		const limit = id === 'undated' ? this.undatedLimit : tasks.length;
 		tasks.slice(0, limit).forEach(t => this.renderChip(body, t, variant, true));
 		if (tasks.length > limit) {
-			const more = body.createEl('button', { cls: 'sbm-tcal-more', text: `Afficher ${Math.min(UNDATED_PAGE, tasks.length - limit)} de plus (${tasks.length - limit} restantes)` });
+			const more = body.createEl('button', { cls: 'sbm-tcal-more', text: t('cal.showMore', { count: Math.min(UNDATED_PAGE, tasks.length - limit), left: tasks.length - limit }) });
 			more.addEventListener('click', () => {
 				this.undatedLimit += UNDATED_PAGE;
 				this.renderPreservingScroll();
@@ -3618,12 +3619,12 @@ export class TaskCalendarView extends ItemView {
 			const m = min % 60;
 			return h ? `${h} h${m ? ` ${String(m).padStart(2, '0')}` : ''}` : `${m} min`;
 		};
-		const lines = [`Énergie du jour : ${load.total} / ${capacity} (${Math.round(ratio * 100)} %)`];
-		if (load.done) lines.push(`✓ Déjà fait : ${load.done} (${Math.round((load.done / load.total) * 100)} %)`);
-		if (load.tasks.count) lines.push(`Tâches : ${load.tasks.count} → ${load.tasks.points} pts`);
-		if (load.events.count) lines.push(`Événements : ${load.events.count} (${duration(load.events.minutes)}) → ${load.events.points} pts`);
-		if (load.entries.count) lines.push(`Entrées : ${load.entries.count} (${duration(load.entries.minutes)}) → ${load.entries.points} pts`);
-		if (isToday && followLevel && s.energyLevel) lines.push(`Capacité ajustée à ton énergie du jour (${s.energyLevel}/10)`);
+		const lines = [t('cal.energyDay', { total: load.total, capacity, percent: Math.round(ratio * 100) })];
+		if (load.done) lines.push(t('cal.energyDone', { done: load.done, percent: Math.round((load.done / load.total) * 100) }));
+		if (load.tasks.count) lines.push(t('cal.energyTasks', { count: load.tasks.count, points: load.tasks.points }));
+		if (load.events.count) lines.push(t('cal.energyEvents', { count: load.events.count, duration: duration(load.events.minutes), points: load.events.points }));
+		if (load.entries.count) lines.push(t('cal.energyEntries', { count: load.entries.count, duration: duration(load.entries.minutes), points: load.entries.points }));
+		if (isToday && followLevel && s.energyLevel) lines.push(t('cal.energyAdjusted', { level: s.energyLevel }));
 		wrap.title = lines.join('\n');
 	}
 
@@ -3649,7 +3650,7 @@ export class TaskCalendarView extends ItemView {
 		setIcon(btn, 'plus');
 		const label = CalendarDate.format(day, { day: 'numeric', month: 'long' });
 		const entriesOn = this.plugin.settings.dailyEntriesEnabled !== false;
-		btn.title = this.googleReady() || entriesOn ? `Ajouter le ${label}` : `Nouvelle tâche le ${label}`;
+		btn.title = this.googleReady() || entriesOn ? t('cal.addOn', { date: label }) : t('cal.newTaskOn', { date: label });
 		btn.addEventListener('pointerdown', (e) => e.stopPropagation());
 		btn.addEventListener('click', (e) => {
 			e.stopPropagation();
@@ -3658,12 +3659,12 @@ export class TaskCalendarView extends ItemView {
 				return;
 			}
 			const menu = new Menu();
-			menu.addItem(i => i.setTitle('Nouvelle tâche').setIcon('check-square').onClick(() => this.promptNewTask(day)));
+			menu.addItem(i => i.setTitle(t('cal.newTask')).setIcon('check-square').onClick(() => this.promptNewTask(day)));
 			if (entriesOn) {
-				menu.addItem(i => i.setTitle('Nouvelle entrée dans la note quotidienne').setIcon('clock').onClick(() => this.openEntryModal(undefined, { date: day })));
+				menu.addItem(i => i.setTitle(t('cal.newEntry')).setIcon('clock').onClick(() => this.openEntryModal(undefined, { date: day })));
 			}
 			if (this.googleReady()) {
-				menu.addItem(i => i.setTitle('Nouvel événement Google').setIcon('calendar-plus').onClick(() => this.openEventModal(undefined, day)));
+				menu.addItem(i => i.setTitle(t('cal.newEvent')).setIcon('calendar-plus').onClick(() => this.openEventModal(undefined, day)));
 			}
 			menu.showAtMouseEvent(e);
 		});
@@ -3755,7 +3756,7 @@ export class TaskCalendarView extends ItemView {
 		const check = chip.createEl('button', { cls: 'sbm-tcal-check' });
 		check.setAttribute('role', 'checkbox');
 		check.setAttribute('aria-checked', String(task.completed));
-		check.title = task.completed ? 'Rouvrir la tâche' : 'Terminer la tâche';
+		check.title = task.completed ? t('cal.reopenTask') : t('cal.completeTask');
 		if (task.status === 'cancelled') check.addClass('is-cancelled');
 		else if (task.completed) setIcon(check, 'check');
 		else if (task.statusChar !== ' ') {
@@ -3863,7 +3864,7 @@ export class TaskCalendarView extends ItemView {
 		chip.createSpan({ cls: `sbm-tcal-event-time ${time.continues ? 'is-continuation' : ''}`, text: time.label });
 
 		const content = chip.createDiv({ cls: 'sbm-tcal-chip-content' });
-		content.createDiv({ cls: 'sbm-tcal-chip-title', text: ev.summary || '(Sans titre)' });
+		content.createDiv({ cls: 'sbm-tcal-chip-title', text: ev.summary || t('common.untitledCap') });
 		if (variant !== 'mini') {
 			const meta = content.createDiv({ cls: 'sbm-tcal-chip-meta' });
 			if (!ev.allDay) meta.createSpan({ cls: 'sbm-tcal-meta', text: formatEventRange(ev) });
@@ -3930,7 +3931,7 @@ export class TaskCalendarView extends ItemView {
 		if (variant !== 'mini') {
 			const meta = content.createDiv({ cls: 'sbm-tcal-chip-meta' });
 			if (entry.end !== null && entry.end !== entry.start) meta.createSpan({ cls: 'sbm-tcal-meta', text: this.entryRangeLabel(entry) });
-			meta.createSpan({ cls: 'sbm-tcal-meta calendar', text: 'Note du jour' });
+			meta.createSpan({ cls: 'sbm-tcal-meta calendar', text: t('cal.dailyNote') });
 		}
 
 		this.attachPeek(chip, this.fillEntryPeek(entry));
@@ -3966,7 +3967,7 @@ export class TaskCalendarView extends ItemView {
 			.replace(/\[\[([^\]]+)\]\]/g, '$1')
 			.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
 			.replace(/\s+/g, ' ')
-			.trim() || '(sans titre)';
+			.trim() || t('common.untitled');
 	}
 
 	/* ======================================================================
@@ -3991,10 +3992,10 @@ export class TaskCalendarView extends ItemView {
 
 		const result = await this.writer.toggle(task);
 		if (result === null) {
-			new Notice(`Impossible de retrouver la tâche : ${task.title}`);
+			new Notice(t('cal.taskGone', { title: task.title }));
 			await this.refresh();
 		} else if (nextType !== 'DONE' && result !== ' ') {
-			new Notice(`Statut : [${result}] ${TaskStatusRegistry.nameOf(result)}`, 2000);
+			new Notice(t('cal.status', { symbol: result, name: TaskStatusRegistry.nameOf(result) }), 2000);
 		}
 	}
 
@@ -4005,7 +4006,7 @@ export class TaskCalendarView extends ItemView {
 		if (done) this.plugin.recordUserCheckboxInteraction(task.filePath);
 		const ok = await this.writer.setCompleted(task, done);
 		if (!ok) {
-			new Notice(`Impossible de retrouver la tâche : ${task.title}`);
+			new Notice(t('cal.taskGone', { title: task.title }));
 			await this.refresh();
 		}
 	}
@@ -4018,7 +4019,7 @@ export class TaskCalendarView extends ItemView {
 		await this.mutate(task, line => {
 			const current = /^\s*[-*+]\s+\[(.)\]/.exec(line)?.[1] ?? ' ';
 			return TaskWriter.applyStatus(line, current, symbol, this.plugin.settings);
-		}, `Statut : [${symbol}] ${TaskStatusRegistry.nameOf(symbol)}`);
+		}, t('cal.statusSet', { symbol, name: TaskStatusRegistry.nameOf(symbol) }));
 	}
 
 	private showOptimisticStatus(chip: HTMLElement, check: HTMLElement | null, symbol: string): void {
@@ -4058,16 +4059,16 @@ export class TaskCalendarView extends ItemView {
 		if (!ok) {
 			if (usesScheduled) task.scheduledDate = previous;
 			else task.dueDate = previous;
-			new Notice(`Impossible de modifier la tâche : ${task.title}`);
+			new Notice(t('cal.editFailed', { title: task.title }));
 			this.renderPreservingScroll();
 			return;
 		}
-		new Notice(date ? `📅 ${this.displayTitle(task.title)} → ${CalendarDate.relativeLabel(date, this.today)}` : `🧹 Date retirée : ${this.displayTitle(task.title)}`, 2500);
+		new Notice(date ? `📅 ${this.displayTitle(task.title)} → ${CalendarDate.relativeLabel(date, this.today)}` : t('cal.dateCleared', { title: this.displayTitle(task.title) }), 2500);
 	}
 
 	private async mutate(task: ObsidianTask, fn: (line: string) => string, success?: string): Promise<void> {
 		const res = await this.writer.mutate(task, fn);
-		if (res === null) new Notice(`Impossible de retrouver la tâche : ${task.title}`);
+		if (res === null) new Notice(t('cal.taskGone', { title: task.title }));
 		else if (success) new Notice(success, 2500);
 	}
 
@@ -4075,10 +4076,10 @@ export class TaskCalendarView extends ItemView {
 	private addTaskStatusItems(menu: Menu, e: MouseEvent, task: ObsidianTask, chip: HTMLElement): void {
 		const settings = this.plugin.settings;
 		const paused = Boolean(task.isPaused || task.status === 'paused');
-		menu.addItem(i => i.setTitle(task.completed ? 'Rouvrir' : 'Terminer').setIcon(task.completed ? 'rotate-ccw' : 'check-circle-2').onClick(() => {
+		menu.addItem(i => i.setTitle(task.completed ? t('cal.reopen') : t('cal.complete')).setIcon(task.completed ? 'rotate-ccw' : 'check-circle-2').onClick(() => {
 			void this.setTaskDone(task, chip, !task.completed);
 		}));
-		menu.addItem(i => i.setTitle(`Statut : [${task.statusChar}] ${TaskStatusRegistry.nameOf(task.statusChar)}…`).setIcon('list-checks').onClick(() => {
+		menu.addItem(i => i.setTitle(t('cal.statusMenu', { symbol: task.statusChar, name: TaskStatusRegistry.nameOf(task.statusChar) })).setIcon('list-checks').onClick(() => {
 			// Second menu avec tous les statuts de Tasks
 			const statusMenu = new Menu();
 			TaskStatusRegistry.all().filter(st => st.type !== 'NON_TASK').forEach(st => {
@@ -4093,58 +4094,58 @@ export class TaskCalendarView extends ItemView {
 			const current = (task.people || []).join(', ');
 			menu.addItem(i => i.setTitle(current ? `${labels.describe(current)}…` : labels.menu).setIcon('user-check').onClick(() => {
 				this.popover.open(chip, {
-					title: `${labels.menu.replace('…', '')} (noms séparés par des virgules, vide : retirer)`,
+					title: t('cal.peoplePrompt', { label: labels.menu.replace('…', '') }),
 					type: 'text',
-					placeholder: 'Nom de la personne',
+					placeholder: t('cal.personName'),
 					initialValue: current,
 					onSubmit: (val) => {
 						const names = DelegationFeature.parseNames(val);
 						void this.mutate(task, l => DelegationFeature.setPeople(l, names),
-							names.length ? `${labels.badge}${labels.describe(names.join(', '))}` : 'Personne retirée');
+							names.length ? `${labels.badge}${labels.describe(names.join(', '))}` : t('cal.personRemoved'));
 					}
 				});
 			}));
 		}
 		if (!task.completed) {
-			menu.addItem(i => i.setTitle(paused ? 'Reprendre' : 'Mettre en pause').setIcon(paused ? 'play' : 'pause').onClick(() =>
-				this.mutate(task, l => TaskMutator.setPaused(l, !paused, settings), paused ? '▶️ Tâche reprise' : '⏸️ Tâche en pause')));
+			menu.addItem(i => i.setTitle(paused ? t('cal.resume') : t('cal.pause')).setIcon(paused ? 'play' : 'pause').onClick(() =>
+				this.mutate(task, l => TaskMutator.setPaused(l, !paused, settings), paused ? t('cal.resumed') : t('cal.paused'))));
 		}
 	}
 
 	/** Métadonnées d'une tâche (priorité, énergie, pièces, quadrant), partagées par les menus. */
 	private addTaskMetaItems(menu: Menu, task: ObsidianTask, chip: HTMLElement): void {
 		const settings = this.plugin.settings;
-		menu.addItem(i => i.setTitle(`Priorité…${task.priority && task.priority !== 'normal' ? ` (${PRIORITY_ICONS[task.priority] || ''})` : ''}`).setIcon('flag').onClick(() => {
+		menu.addItem(i => i.setTitle(t('cal.priorityMenu', { icon: task.priority && task.priority !== 'normal' ? ` (${PRIORITY_ICONS[task.priority] || ''})` : '' })).setIcon('flag').onClick(() => {
 			this.popover.open(chip, {
-				title: 'Priorité',
+				title: t('cal.priority'),
 				type: 'priority-select',
 				initialValue: task.priority || 'normal',
-				onSubmit: (val) => this.mutate(task, l => TaskMutator.setPriority(l, val as TaskPriority, settings), 'Priorité mise à jour')
+				onSubmit: (val) => this.mutate(task, l => TaskMutator.setPriority(l, val as TaskPriority, settings), t('cal.priorityUpdated'))
 			});
 		}));
-		menu.addItem(i => i.setTitle(`Énergie…${task.energy ? ` (⚡${task.energy})` : ''}`).setIcon('zap').onClick(() => {
+		menu.addItem(i => i.setTitle(t('cal.energyMenu', { value: task.energy ? ` (⚡${task.energy})` : '' })).setIcon('zap').onClick(() => {
 			this.popover.open(chip, {
-				title: 'Énergie requise (1-10)',
+				title: t('cal.energyRequired'),
 				type: 'number',
 				initialValue: String(task.energy || 3),
 				min: 1,
 				max: 10,
 				onSubmit: (val) => {
 					const n = parseInt(val, 10);
-					if (!isNaN(n)) void this.mutate(task, l => TaskMutator.setControlledTag(l, 'energie', Math.max(1, Math.min(10, n)), settings), `Énergie : ⚡${n}`);
+					if (!isNaN(n)) void this.mutate(task, l => TaskMutator.setControlledTag(l, 'energie', Math.max(1, Math.min(10, n)), settings), t('cal.energySet', { value: n }));
 				}
 			});
 		}));
-		if (this.plugin.isFeatureEnabled('gamification')) menu.addItem(i => i.setTitle(`Pièces…${task.pieces ? ` (🪙${task.pieces})` : ''}`).setIcon('coins').onClick(() => {
+		if (this.plugin.isFeatureEnabled('gamification')) menu.addItem(i => i.setTitle(t('cal.coinsMenu', { value: task.pieces ? ` (🪙${task.pieces})` : '' })).setIcon('coins').onClick(() => {
 			this.popover.open(chip, {
-				title: 'Récompense en pièces',
+				title: t('cal.coinsReward'),
 				type: 'number',
 				initialValue: String(task.pieces || 1),
 				min: 1,
 				max: 100,
 				onSubmit: (val) => {
 					const n = parseInt(val, 10);
-					if (!isNaN(n)) void this.mutate(task, l => TaskMutator.setControlledTag(l, 'pieces', Math.max(1, n), settings), `Récompense : 🪙${n}`);
+					if (!isNaN(n)) void this.mutate(task, l => TaskMutator.setControlledTag(l, 'pieces', Math.max(1, n), settings), t('cal.coinsSet', { value: n }));
 				}
 			});
 		}));
@@ -4155,7 +4156,7 @@ export class TaskCalendarView extends ItemView {
 			menu.addSeparator();
 			(['q1', 'q2', 'q3', 'q4'] as MatrixQuadrant[]).forEach(q => {
 				menu.addItem(i => i.setTitle(QUADRANT_LABELS[q as string]).setIcon('grid-2x2').setChecked(currentQuad === q).onClick(() =>
-					this.mutate(task, l => adapter.setQuadrant(l, currentQuad === q ? null : q), currentQuad === q ? 'Quadrant retiré' : `Classée en ${String(q).toUpperCase()}`)));
+					this.mutate(task, l => adapter.setQuadrant(l, currentQuad === q ? null : q), currentQuad === q ? t('cal.quadrantRemoved') : t('cal.quadrantSet', { quadrant: String(q).toUpperCase() }))));
 			});
 		}
 	}
@@ -4164,8 +4165,8 @@ export class TaskCalendarView extends ItemView {
 		const menu = new Menu();
 		const date = getTaskDate(task, this.state.dateField);
 
-		menu.addItem(i => i.setTitle('Ouvrir la note').setIcon('file-text').onClick(() => this.openTask(task)));
-		menu.addItem(i => i.setTitle('Ouvrir dans un nouvel onglet').setIcon('file-plus').onClick(() => this.openTask(task, true)));
+		menu.addItem(i => i.setTitle(t('cal.openNote')).setIcon('file-text').onClick(() => this.openTask(task)));
+		menu.addItem(i => i.setTitle(t('cal.openNewTab')).setIcon('file-plus').onClick(() => this.openTask(task, true)));
 		menu.addSeparator();
 
 		this.addTaskStatusItems(menu, e, task, chip);
@@ -4173,34 +4174,34 @@ export class TaskCalendarView extends ItemView {
 
 		const nextMonday = CalendarDate.addDays(CalendarDate.startOfWeek(this.today), 7);
 		const dateChoices: Array<[string, string, string]> = [
-			['Aujourd\'hui', 'sun', this.today],
-			['Demain', 'sunrise', CalendarDate.addDays(this.today, 1)],
+			[t('date.today'), 'sun', this.today],
+			[t('date.tomorrow'), 'sunrise', CalendarDate.addDays(this.today, 1)],
 			[`Lundi prochain (${CalendarDate.format(nextMonday, { day: 'numeric', month: 'short' })})`, 'calendar-range', nextMonday],
-			['Dans une semaine', 'calendar-plus', CalendarDate.addDays(date || this.today, 7)]
+			[t('date.inAWeek'), 'calendar-plus', CalendarDate.addDays(date || this.today, 7)]
 		];
 		dateChoices.forEach(([label, icon, value]) => {
 			if (value === date) return;
 			menu.addItem(i => i.setTitle(label).setIcon(icon).onClick(() => this.moveTask(task, value)));
 		});
-		menu.addItem(i => i.setTitle('Choisir une date…').setIcon('calendar-days').onClick(() => {
+		menu.addItem(i => i.setTitle(t('cal.pickDate')).setIcon('calendar-days').onClick(() => {
 			this.popover.open(chip, {
-				title: 'Nouvelle date',
+				title: t('cal.newDate'),
 				type: 'date',
 				initialValue: date || this.today,
 				onSubmit: (val) => this.moveTask(task, CalendarDate.normalize(val))
 			});
 		}));
-		if (date) menu.addItem(i => i.setTitle('Retirer la date').setIcon('calendar-x').onClick(() => this.moveTask(task, null)));
+		if (date) menu.addItem(i => i.setTitle(t('cal.removeDate')).setIcon('calendar-x').onClick(() => this.moveTask(task, null)));
 		menu.addSeparator();
 
 		this.addTaskMetaItems(menu, task, chip);
 		menu.addSeparator();
 
 		menu.addItem(i => {
-			i.setTitle('Supprimer la tâche').setIcon('trash-2').onClick(() => {
-				new ConfirmModal(this.app, `Supprimer « ${this.displayTitle(task.title)} » ?`, 'La ligne et ses sous-tâches seront retirées de la note.', asyncHandler(async () => {
+			i.setTitle(t('cal.deleteTask')).setIcon('trash-2').onClick(() => {
+				new ConfirmModal(this.app, t('cal.deleteTaskConfirm', { title: this.displayTitle(task.title) }), t('cal.deleteTaskDesc'), asyncHandler(async () => {
 					const ok = await this.writer.deleteTask(task);
-					new Notice(ok ? `🗑️ Tâche supprimée : ${this.displayTitle(task.title)}` : `Impossible de retrouver la tâche : ${task.title}`);
+					new Notice(ok ? t('cal.taskDeleted', { title: this.displayTitle(task.title) }) : t('cal.taskGone', { title: task.title }));
 				})).open();
 			});
 			(i as unknown as { setWarning?: (w: boolean) => void }).setWarning?.(true);
@@ -4216,7 +4217,7 @@ export class TaskCalendarView extends ItemView {
 		const section = (this.plugin.settings.taskInsertHeading || '').trim();
 		new NewTaskModal(this.app, {
 			draft: { text, date: day, dateField: this.state.dateField },
-			destination: `Note quotidienne d’aujourd’hui${section ? ` · section « ${section} »` : ''}`,
+			destination: t('cal.todayDaily', { section: section ? t('cal.todayDailySection', { section }) : '' }),
 			onSubmit: (d) => this.createTask(d.text, d.date, { dateField: d.dateField, priority: d.priority })
 		}).open();
 	}
@@ -4239,15 +4240,15 @@ export class TaskCalendarView extends ItemView {
 		try {
 			const vaultContext = new VaultContextService(this.app, settings);
 			const daily = await vaultContext.getOrCreateDailyNote(this.today, settings.dailyNoteTemplatePath);
-			if (!daily.file) throw new Error('note quotidienne introuvable');
+			if (!daily.file) throw new Error(t('cal.dailyNotFound'));
 			// Même emplacement que les autres tâches créées par le plugin : la section des nouvelles
 			// tâches (réglage), sinon une section de tâches reconnue. Une tâche proche déjà présente
 			// n'est jamais remplacée : c'est une saisie explicite.
 			await this.app.vault.process(daily.file, (content) =>
 				ActionExecutor.insertTaskIntoNoteContent(content, line, settings.taskInsertHeading || '', { replaceSimilar: false }));
-			new Notice(`✅ Tâche ajoutée à ${daily.file.basename}`, 2500);
+			new Notice(t('cal.taskAdded', { name: daily.file.basename }), 2500);
 		} catch (err) {
-			new Notice(`Impossible de créer la tâche : ${err instanceof Error ? err.message : String(err)}`);
+			new Notice(t('cal.createFailed', { message: err instanceof Error ? err.message : String(err) }));
 		}
 	}
 
@@ -4480,7 +4481,7 @@ export class TaskCalendarView extends ItemView {
 		const current = d.event ? d.eventDay || null : d.entry ? d.entry.date : getTaskDate(d.task as ObsidianTask, this.state.dateField);
 		const same = date === current;
 		d.ghost?.toggleClass('has-target', !same);
-		d.ghostLabel?.setText(same ? '' : date ? `→ ${CalendarDate.relativeLabel(date, this.today)}` : '→ Sans date');
+		d.ghostLabel?.setText(same ? '' : date ? `→ ${CalendarDate.relativeLabel(date, this.today)}` : t('cal.dropUndated'));
 	}
 
 	/** Change de période pendant un glisser sans casser la session. */
