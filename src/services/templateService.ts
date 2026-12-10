@@ -51,7 +51,7 @@ export class TemplateService {
 		// 3. Dossiers conventionnels du coffre s'ils existent
 		const candidates = ['Templates', '05 - Modèles', '05 - Templates', 'Modèles', 'Templates & Modèles'];
 		for (const cand of candidates) {
-			const folderObj = (app.vault as any).getFolderByPath ? (app.vault as any).getFolderByPath(cand) : app.vault.getAbstractFileByPath(cand);
+			const folderObj = app.vault.getFolderByPath ? app.vault.getFolderByPath(cand) : app.vault.getAbstractFileByPath(cand);
 			if (folderObj) {
 				return cand;
 			}
@@ -200,8 +200,8 @@ export class TemplateService {
 			return null;
 		}
 
-		const content = (typeof (app.vault as any).cachedRead === 'function')
-			? await (app.vault as any).cachedRead(file)
+		const content = (typeof app.vault.cachedRead === 'function')
+			? await app.vault.cachedRead(file)
 			: await app.vault.read(file);
 
 		// Extraction de tous les placeholders (Obsidian {{...}}, Templater <% ... %>, QuickAdd {{...}})

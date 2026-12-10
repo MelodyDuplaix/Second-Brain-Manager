@@ -1,5 +1,6 @@
 import { App, Modal, Setting, Notice } from 'obsidian';
-
+
+import { asyncHandler } from '../utils/asyncHandler';
 export class SecretSelectModal extends Modal {
 	private onSelect: (secretId: string) => Promise<void>;
 	private provider: string;
@@ -41,11 +42,11 @@ export class SecretSelectModal extends Modal {
 				const item = listEl.createDiv({ cls: 'sbm-secret-item' });
 				item.createSpan({ cls: 'sbm-secret-id', text: secretId });
 				const chooseBtn = item.createEl('button', { cls: 'sbm-secret-choose-btn', text: 'Sélectionner' });
-				chooseBtn.addEventListener('click', async () => {
+				chooseBtn.addEventListener('click', asyncHandler(async () => {
 					await this.onSelect(secretId);
 					new Notice(`Secret "${secretId}" lié avec succès.`);
 					this.close();
-				});
+				}));
 			});
 		}
 

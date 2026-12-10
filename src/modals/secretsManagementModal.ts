@@ -1,7 +1,8 @@
 import { App, Modal, Notice, setIcon } from 'obsidian';
 import SecondBrainPlugin from '../main';
 import { InfomaniakService } from '../services/infomaniakService';
-
+
+import { asyncHandler } from '../utils/asyncHandler';
 export interface ProviderSecretDef {
 	id: 'gemini' | 'openai' | 'openrouter' | 'infomaniak';
 	name: string;
@@ -139,10 +140,10 @@ export class SecretsManagementModal extends Modal {
 					placeholder: 'Auto-détecté via GET /1/ai ou saisir ex: 90065',
 					value: this.plugin.settings.infomaniakProductId || ''
 				});
-				prodInput.addEventListener('change', async () => {
+				prodInput.addEventListener('change', asyncHandler(async () => {
 					this.plugin.settings.infomaniakProductId = prodInput?.value.trim() || undefined;
 					await this.plugin.saveSettings();
-				});
+				}));
 			}
 
 			// Champ de saisie directe de clé API
@@ -222,7 +223,7 @@ export class SecretsManagementModal extends Modal {
 					new Notice('Paramètres Infomaniak enregistrés.');
 				}
 
-				this.onOpen();
+				void this.onOpen();
 			});
 
 			// Bouton Délier
@@ -235,7 +236,7 @@ export class SecretsManagementModal extends Modal {
 					provider.setSecretId(this.plugin, undefined);
 					await this.plugin.saveSettings();
 					new Notice(`Secret délié pour ${provider.name}`);
-					this.onOpen();
+					void this.onOpen();
 				});
 			}
 
@@ -259,7 +260,7 @@ export class SecretsManagementModal extends Modal {
 						}
 						await this.plugin.saveSettings();
 						new Notice(`Secret "${selectedSec}" lié à ${provider.name}`);
-						this.onOpen();
+						void this.onOpen();
 					}
 				});
 			}

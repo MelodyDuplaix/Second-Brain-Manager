@@ -15,7 +15,8 @@ import { buildDayPlan, planToMarkdown } from '../services/briefingPlan';
 import { localDateStr } from '../services/briefingContext';
 import { DEFAULT_BRIEFING_PREFERENCES } from '../models/briefingPreferences';
 import { DecisionList, PlanCardsContext, renderAgenda, renderPlan, renderPreviousFocus, renderUpcoming } from './briefingPlanCards';
-
+
+import { asyncHandler } from '../utils/asyncHandler';
 export const VIEW_TYPE_BRIEFING = 'sbm-briefing-view';
 
 export class BriefingView extends ItemView {
@@ -132,7 +133,7 @@ export class BriefingView extends ItemView {
 			if (opt && this.selectedProject === p) opt.selected = true;
 		});
 
-		this.projectSelectEl.addEventListener('change', async () => {
+		this.projectSelectEl.addEventListener('change', asyncHandler(async () => {
 			this.selectedProject = this.projectSelectEl?.value || 'all';
 			new Notice(this.selectedProject === 'all'
 				? 'Focus global activé.'
@@ -141,7 +142,7 @@ export class BriefingView extends ItemView {
 			if (this.generatedBriefingText) {
 				await this.triggerBriefingGeneration();
 			}
-		});
+		}));
 
 		// Jauge d'énergie compacte
 		const energyGroup = headerActions.createDiv({ cls: 'sbm-briefing-energy-compact' });
@@ -163,7 +164,7 @@ export class BriefingView extends ItemView {
 					: 'Plein Potentiel'
 		});
 
-		this.energySelectEl.addEventListener('change', async () => {
+		this.energySelectEl.addEventListener('change', asyncHandler(async () => {
 			const val = parseInt(this.energySelectEl?.value || '5', 10);
 			this.selectedEnergy = val;
 			this.plugin.settings.energyLevel = val;
@@ -180,15 +181,15 @@ export class BriefingView extends ItemView {
 				new Notice(`Énergie : ${val}/10. Actualisation du briefing...`);
 				await this.triggerBriefingGeneration();
 			}
-		});
+		}));
 
 		this.regenBtnEl = headerActions.createEl('button', { cls: 'sbm-briefing-regen-btn' });
 		setIcon(this.regenBtnEl, 'rotate-cw');
 		this.regenBtnEl.createSpan({ text: 'Actualiser' });
 		this.regenBtnEl.title = 'Relancer la génération du briefing';
-		this.regenBtnEl.addEventListener('click', async () => {
+		this.regenBtnEl.addEventListener('click', asyncHandler(async () => {
 			await this.triggerBriefingGeneration();
-		});
+		}));
 
 		// 2. Corps central scrollable du Briefing (Document fluide et aéré)
 		const scrollBody = container.createDiv({ cls: 'sbm-briefing-scroll-body' });
@@ -199,7 +200,7 @@ export class BriefingView extends ItemView {
 		}
 
 		// Délégation globale de clics : résout les wikilinks dans le briefing
-		scrollBody.addEventListener('click', async (e: MouseEvent) => {
+		scrollBody.addEventListener('click', asyncHandler(async (e: MouseEvent) => {
 			const target = e.target as HTMLElement;
 			const linkEl = target.closest('a.internal-link, .sbm-clickable-link, a, code') as HTMLElement | null;
 
@@ -216,7 +217,7 @@ export class BriefingView extends ItemView {
 					await this.app.workspace.openLinkText(cleanPath, '', false);
 				}
 			}
-		});
+		}));
 
 		// 3. Footer fixe en bas pour la transition fluide vers le Chat
 		this.responseAreaEl = container.createDiv({ cls: 'sbm-briefing-footer-dock' });
@@ -396,9 +397,9 @@ export class BriefingView extends ItemView {
 			cls: 'sbm-preflight-start-btn',
 			text: '🚀 Lancer le Briefing'
 		});
-		startBtn.addEventListener('click', async () => {
+		startBtn.addEventListener('click', asyncHandler(async () => {
 			await this.triggerBriefingGeneration();
-		});
+		}));
 	}
 
 	private async triggerBriefingGeneration(): Promise<void> {
@@ -540,7 +541,7 @@ export class BriefingView extends ItemView {
 				retry.addEventListener('click', () => void this.triggerBriefingGeneration());
 				const keys = wordBody.createEl('button', { cls: 'sbm-decision-undo', text: 'Clés d’API' });
 				keys.addEventListener('click', () => {
-					new SecretsManagementModal(this.app, this.plugin, () => this.triggerBriefingGeneration(), this.plugin.settings.llmProvider).open();
+					new SecretsManagementModal(this.app, this.plugin, asyncHandler(() => this.triggerBriefingGeneration()), this.plugin.settings.llmProvider).open();
 				});
 			}
 		} catch (err: unknown) {
@@ -575,18 +576,18 @@ export class BriefingView extends ItemView {
 	private renderDocumentActions(bar: HTMLElement, data: BriefingVaultData): void {
 		const copyBtn = bar.createEl('button', { cls: 'sbm-doc-action-btn', text: '📋 Copier' });
 		copyBtn.title = 'Copier le briefing (mot du jour et plan) dans le presse-papier';
-		copyBtn.addEventListener('click', async () => {
+		copyBtn.addEventListener('click', asyncHandler(async () => {
 			try {
 				await navigator.clipboard.writeText(this.generatedBriefingText);
 				new Notice('Briefing copié dans le presse-papier !');
 			} catch {
 				new Notice('Impossible de copier automatiquement dans le presse-papier.');
 			}
-		});
+		}));
 
 		const saveDailyBtn = bar.createEl('button', { cls: 'sbm-doc-action-btn', text: '📝 Enregistrer dans ma Daily Note' });
 		saveDailyBtn.title = 'Inscrire le mot du jour et le plan dans la note quotidienne';
-		saveDailyBtn.addEventListener('click', async () => {
+		saveDailyBtn.addEventListener('click', asyncHandler(async () => {
 			const path = await MorningBriefingService.saveBriefingToDailyNote(this.app, this.plugin, this.generatedBriefingText, data.dateStr);
 			new Notice(`Briefing enregistré dans [[${path}]] !`);
 			saveDailyBtn.setText('📄 Ouvrir la Daily Note');
@@ -594,12 +595,12 @@ export class BriefingView extends ItemView {
 			saveDailyBtn.onclick = async () => {
 				await this.app.workspace.openLinkText(path, '', false);
 			};
-		});
+		}));
 
 		if (data.calendarEvents && data.calendarEvents.length > 0) {
 			const syncRdvBtn = bar.createEl('button', { cls: 'sbm-doc-action-btn', text: '⏰ Importer les RDV dans ma Daily Note' });
 			syncRdvBtn.title = 'Transformer les rendez-vous d\'agenda en tâches dans la note quotidienne pour pouvoir les cocher';
-			syncRdvBtn.addEventListener('click', async () => {
+			syncRdvBtn.addEventListener('click', asyncHandler(async () => {
 				const syncRes = await CalendarTaskSyncService.syncCalendarEventsToDailyNote(this.app, this.plugin, { targetDate: data.dateStr });
 				if (!syncRes.success) {
 					new Notice(`[Second Brain] ${syncRes.error || 'Erreur importation agenda.'}`);
@@ -610,7 +611,7 @@ export class BriefingView extends ItemView {
 					: `📅 ${syncRes.tasksCreated} rendez-vous importé(s) en tâche(s) dans votre note quotidienne !`);
 				syncRdvBtn.setText('✅ RDV importés');
 				syncRdvBtn.addClass('is-saved');
-			});
+			}));
 		}
 	}
 
@@ -638,9 +639,9 @@ export class BriefingView extends ItemView {
 
 		suggestions.forEach(s => {
 			const chipBtn = chipsRow.createEl('button', { cls: 'sbm-briefing-chip-btn', text: s.label });
-			chipBtn.addEventListener('click', async () => {
+			chipBtn.addEventListener('click', asyncHandler(async () => {
 				await this.continueInChat(s.prompt);
-			});
+			}));
 		});
 
 		// 2. Zone de texte qui s'agrandit avec le contenu
@@ -680,12 +681,12 @@ export class BriefingView extends ItemView {
 			await this.continueInChat(userText);
 		};
 
-		submitBtn.addEventListener('click', handleSubmit);
+		submitBtn.addEventListener('click', asyncHandler(handleSubmit));
 
 		textarea.addEventListener('keydown', (e: KeyboardEvent) => {
 			if (e.key === 'Enter' && !e.shiftKey) {
 				e.preventDefault();
-				handleSubmit();
+				void handleSubmit();
 			}
 		});
 	}

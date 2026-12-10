@@ -81,7 +81,8 @@ import { applyRuleColorTo, taskRuleSubject } from '../services/ruleStyling';
 import { getTaskExclusionRules } from '../services/taskExclusionService';
 import { TaskStatusRegistry } from '../models/taskStatusRegistry';
 import SecondBrainPlugin from '../main';
-
+
+import { asyncHandler } from '../utils/asyncHandler';
 export const VIEW_TYPE_TASK_CALENDAR = 'sbm-task-calendar-view';
 
 type CalendarMode = 'day' | 'week' | 'month' | 'agenda';
@@ -581,7 +582,7 @@ export class TaskCalendarView extends ItemView {
 		this.registerEvent(this.app.vault.on('rename', (file, oldPath) => {
 			this.index.removeFile(oldPath);
 			this.entries.removeFile(oldPath);
-			this.onFileChanged(file);
+			void this.onFileChanged(file);
 		}));
 
 		// Bascule de jour à minuit, et ligne « maintenant » de la grille horaire
@@ -1092,7 +1093,7 @@ export class TaskCalendarView extends ItemView {
 		}
 		menu.addItem(i => {
 			i.setTitle('Supprimer l’événement').setIcon('trash-2').onClick(() => {
-				new ConfirmModal(this.app, `Supprimer « ${ev.summary} » ?`, 'L’événement sera supprimé de Google Agenda.', async () => {
+				new ConfirmModal(this.app, `Supprimer « ${ev.summary} » ?`, 'L’événement sera supprimé de Google Agenda.', asyncHandler(async () => {
 					try {
 						await GoogleCalendarService.deleteEvent(this.plugin.settings, ev.id, ev.calendarId);
 						this.events = this.events.filter(x => eventKey(x) !== eventKey(ev));
@@ -1101,7 +1102,7 @@ export class TaskCalendarView extends ItemView {
 					} catch (err) {
 						new Notice(`Suppression impossible : ${err instanceof Error ? err.message : String(err)}`);
 					}
-				}).open();
+				})).open();
 			});
 			(i as unknown as { setWarning?: (w: boolean) => void }).setWarning?.(true);
 		});
@@ -1552,9 +1553,9 @@ export class TaskCalendarView extends ItemView {
 	}
 
 	private confirmDeleteEntry(entry: DailyEntry): void {
-		new ConfirmModal(this.app, `Supprimer « ${this.entryTitle(entry)} » ?`, 'La ligne sera retirée de la note quotidienne.', async () => {
+		new ConfirmModal(this.app, `Supprimer « ${this.entryTitle(entry)} » ?`, 'La ligne sera retirée de la note quotidienne.', asyncHandler(async () => {
 			if (await this.rewriteEntryLine(entry, null)) new Notice(`🗑️ Entrée supprimée : ${this.entryTitle(entry)}`);
-		}).open();
+		})).open();
 	}
 
 	/** Insère une copie de la ligne de l'entrée juste en dessous (sans l'identifiant de bloc, qui doit rester unique). */
@@ -2466,7 +2467,7 @@ export class TaskCalendarView extends ItemView {
 				check.addEventListener('pointerdown', (e) => e.stopPropagation());
 				check.addEventListener('click', (e) => {
 					e.stopPropagation();
-					if (task) this.toggleTask(task, el, check);
+					if (task) void this.toggleTask(task, el, check);
 				});
 				if (!task) check.disabled = true;
 			}
@@ -3765,7 +3766,7 @@ export class TaskCalendarView extends ItemView {
 		check.addEventListener('pointerdown', (e) => e.stopPropagation());
 		check.addEventListener('click', (e) => {
 			e.stopPropagation();
-			this.toggleTask(task, chip, check);
+			void this.toggleTask(task, chip, check);
 		});
 
 		const content = chip.createDiv({ cls: 'sbm-tcal-chip-content' });
@@ -3817,7 +3818,7 @@ export class TaskCalendarView extends ItemView {
 				this.openTaskMenu(e, task, chip);
 				return;
 			}
-			this.openTask(task, e.ctrlKey || e.metaKey);
+			void this.openTask(task, e.ctrlKey || e.metaKey);
 		});
 		chip.addEventListener('contextmenu', (e) => {
 			e.preventDefault();
@@ -3917,7 +3918,7 @@ export class TaskCalendarView extends ItemView {
 			check.addEventListener('pointerdown', (e) => e.stopPropagation());
 			check.addEventListener('click', (e) => {
 				e.stopPropagation();
-				if (task) this.toggleTask(task, chip, check);
+				if (task) void this.toggleTask(task, chip, check);
 			});
 			if (!task) check.disabled = true;
 		}
@@ -4129,7 +4130,7 @@ export class TaskCalendarView extends ItemView {
 				max: 10,
 				onSubmit: (val) => {
 					const n = parseInt(val, 10);
-					if (!isNaN(n)) this.mutate(task, l => TaskMutator.setControlledTag(l, 'energie', Math.max(1, Math.min(10, n)), settings), `Énergie : ⚡${n}`);
+					if (!isNaN(n)) void this.mutate(task, l => TaskMutator.setControlledTag(l, 'energie', Math.max(1, Math.min(10, n)), settings), `Énergie : ⚡${n}`);
 				}
 			});
 		}));
@@ -4142,7 +4143,7 @@ export class TaskCalendarView extends ItemView {
 				max: 100,
 				onSubmit: (val) => {
 					const n = parseInt(val, 10);
-					if (!isNaN(n)) this.mutate(task, l => TaskMutator.setControlledTag(l, 'pieces', Math.max(1, n), settings), `Récompense : 🪙${n}`);
+					if (!isNaN(n)) void this.mutate(task, l => TaskMutator.setControlledTag(l, 'pieces', Math.max(1, n), settings), `Récompense : 🪙${n}`);
 				}
 			});
 		}));
@@ -4196,10 +4197,10 @@ export class TaskCalendarView extends ItemView {
 
 		menu.addItem(i => {
 			i.setTitle('Supprimer la tâche').setIcon('trash-2').onClick(() => {
-				new ConfirmModal(this.app, `Supprimer « ${this.displayTitle(task.title)} » ?`, 'La ligne et ses sous-tâches seront retirées de la note.', async () => {
+				new ConfirmModal(this.app, `Supprimer « ${this.displayTitle(task.title)} » ?`, 'La ligne et ses sous-tâches seront retirées de la note.', asyncHandler(async () => {
 					const ok = await this.writer.deleteTask(task);
 					new Notice(ok ? `🗑️ Tâche supprimée : ${this.displayTitle(task.title)}` : `Impossible de retrouver la tâche : ${task.title}`);
-				}).open();
+				})).open();
 			});
 			(i as unknown as { setWarning?: (w: boolean) => void }).setWarning?.(true);
 		});

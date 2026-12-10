@@ -10,7 +10,8 @@ import { RecoveryService, RecoveryVaultData } from '../services/recoveryService'
 import { SecretsManagementModal } from '../modals/secretsManagementModal';
 import { ChatMessage } from '../models/llm';
 import SecondBrainPlugin from '../main';
-
+
+import { asyncHandler } from '../utils/asyncHandler';
 export const VIEW_TYPE_RECOVERY = 'sbm-recovery-view';
 
 export class RecoveryView extends ItemView {
@@ -105,9 +106,9 @@ export class RecoveryView extends ItemView {
 		setIcon(this.regenBtnEl, 'rotate-cw');
 		this.regenBtnEl.createSpan({ text: 'Actualiser' });
 		this.regenBtnEl.title = 'Relancer l\'analyse de reprise';
-		this.regenBtnEl.addEventListener('click', async () => {
+		this.regenBtnEl.addEventListener('click', asyncHandler(async () => {
 			await this.triggerRecoveryGeneration();
-		});
+		}));
 
 		// Barre de réglages rapides (Énergie)
 		const controlsBar = headerEl.createDiv({ cls: 'sbm-briefing-controls-bar' });
@@ -119,7 +120,7 @@ export class RecoveryView extends ItemView {
 		this.contentElWrapper = scrollBody.createDiv({ cls: 'sbm-briefing-content-flow' });
 
 		// Délégation globale de clics : résout les wikilinks dans le plan de reprise
-		scrollBody.addEventListener('click', async (e: MouseEvent) => {
+		scrollBody.addEventListener('click', asyncHandler(async (e: MouseEvent) => {
 			const target = e.target as HTMLElement;
 			const linkEl = target.closest('a.internal-link, .sbm-clickable-link, a, code') as HTMLElement | null;
 
@@ -143,7 +144,7 @@ export class RecoveryView extends ItemView {
 					}
 				}
 			}
-		});
+		}));
 
 		this.renderContentFlow();
 
@@ -183,14 +184,14 @@ export class RecoveryView extends ItemView {
 		slider.max = '10';
 		slider.value = String(this.plugin.settings.energyLevel);
 
-		slider.addEventListener('change', async () => {
+		slider.addEventListener('change', asyncHandler(async () => {
 			const val = parseInt(slider.value, 10);
 			this.plugin.settings.energyLevel = val;
 			await this.plugin.saveSettings();
 			label.setText(`Énergie actuelle : ${val}/10`);
 			new Notice(`Niveau d'énergie mis à jour : ${val}/10`);
 			await this.triggerRecoveryGeneration();
-		});
+		}));
 	}
 
 	private renderContentFlow(): void {
@@ -200,7 +201,7 @@ export class RecoveryView extends ItemView {
 		this.responseAreaEl = this.contentElWrapper.createDiv({ cls: 'sbm-briefing-ai-response' });
 
 		if (this.generatedRecoveryText) {
-			this.renderRenderedResponse(this.generatedRecoveryText);
+			void this.renderRenderedResponse(this.generatedRecoveryText);
 		}
 	}
 
@@ -216,21 +217,21 @@ export class RecoveryView extends ItemView {
 			text: '📋 Copier la réponse'
 		});
 		copyBtn.title = 'Copier l\'intégralité du texte de la reprise dans le presse-papier';
-		copyBtn.addEventListener('click', async () => {
+		copyBtn.addEventListener('click', asyncHandler(async () => {
 			try {
 				await navigator.clipboard.writeText(this.generatedRecoveryText);
 				new Notice('Plan de reprise copié dans le presse-papier !');
 			} catch {
 				new Notice('Impossible de copier dans le presse-papier.');
 			}
-		});
+		}));
 
 		const saveDailyBtn = actionsRow.createEl('button', {
 			cls: 'sbm-doc-action-btn',
 			text: '📝 Enregistrer dans ma Daily Note'
 		});
 		saveDailyBtn.title = 'Consigner ce plan de reprise dans la note quotidienne du jour';
-		saveDailyBtn.addEventListener('click', async () => {
+		saveDailyBtn.addEventListener('click', asyncHandler(async () => {
 			try {
 				const path = await RecoveryService.saveRecoveryToDailyNote(
 					this.app,
@@ -248,7 +249,7 @@ export class RecoveryView extends ItemView {
 				const message = err instanceof Error ? err.message : String(err);
 				new Notice(`Erreur lors de l'enregistrement : ${message}`);
 			}
-		});
+		}));
 
 		// Bouton d'application directe de tout le plan d'allègement
 		if (this.proposals.length > 0) {
@@ -257,7 +258,7 @@ export class RecoveryView extends ItemView {
 				text: `⚡ Appliquer tout le plan d'allègement (${this.proposals.length})`
 			});
 			applyAllBtn.title = 'Exécuter toutes les modifications d\'allègement (reports, annulations, suppressions d\'échéances)';
-			applyAllBtn.addEventListener('click', async () => {
+			applyAllBtn.addEventListener('click', asyncHandler(async () => {
 				applyAllBtn.disabled = true;
 				applyAllBtn.setText('Application du plan...');
 				const executor = new ActionExecutor(this.app, this.plugin.settings);
@@ -265,7 +266,7 @@ export class RecoveryView extends ItemView {
 				const successes = results.filter(r => r.success).length;
 				new Notice(`Second Brain : ${successes}/${results.length} action(s) appliquée(s) avec succès !`);
 				await this.triggerRecoveryGeneration();
-			});
+			}));
 		}
 
 		// 2. Widget interactif de prévisualisation et sélection des actions d'allègement
@@ -276,9 +277,9 @@ export class RecoveryView extends ItemView {
 				this.proposals,
 				executor,
 				this.app,
-				async (_results: ActionResult[]) => {
+				asyncHandler(async (_results: ActionResult[]) => {
 					await this.triggerRecoveryGeneration();
-				}
+				})
 			);
 		}
 
@@ -308,9 +309,9 @@ export class RecoveryView extends ItemView {
 
 		suggestions.forEach(s => {
 			const chipBtn = chipsRow.createEl('button', { cls: 'sbm-briefing-chip-btn', text: s.label });
-			chipBtn.addEventListener('click', async () => {
+			chipBtn.addEventListener('click', asyncHandler(async () => {
 				await this.continueInChat(s.prompt);
-			});
+			}));
 		});
 
 		// Champ de saisie Copilot-style
@@ -332,11 +333,11 @@ export class RecoveryView extends ItemView {
 			await this.continueInChat(userText);
 		};
 
-		submitBtn.addEventListener('click', handleSubmit);
+		submitBtn.addEventListener('click', asyncHandler(handleSubmit));
 		textarea.addEventListener('keydown', (e: KeyboardEvent) => {
 			if (e.key === 'Enter' && !e.shiftKey) {
 				e.preventDefault();
-				handleSubmit();
+				void handleSubmit();
 			}
 		});
 	}
@@ -427,9 +428,9 @@ export class RecoveryView extends ItemView {
 			const actionsBar = errorCard.createDiv({ cls: 'sbm-error-actions-bar' });
 
 			const retryBtn = actionsBar.createEl('button', { cls: 'sbm-error-action-btn mod-cta', text: '🔄 Réessayer' });
-			retryBtn.addEventListener('click', async () => {
+			retryBtn.addEventListener('click', asyncHandler(async () => {
 				await this.triggerRecoveryGeneration();
-			});
+			}));
 
 			const secretsBtn = actionsBar.createEl('button', { cls: 'sbm-error-action-btn', text: '🔑 Gérer les clés d\'API' });
 			secretsBtn.addEventListener('click', () => {

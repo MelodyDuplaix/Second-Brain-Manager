@@ -16,7 +16,8 @@ import { FolderSuggest } from '../suggesters/folderSuggest';
 import { FileSuggest } from '../suggesters/fileSuggest';
 import { TaskPriority } from '../models/task';
 import { MatrixQuadrant, MatrixFeature } from '../adapters/matrixAdapter';
-
+
+import { asyncHandler } from '../utils/asyncHandler';
 export class ActionPreviewWidget {
 	public static render(
 		containerEl: HTMLElement,
@@ -127,10 +128,10 @@ export class ActionPreviewWidget {
 
 			const titleSpan = itemHeader.createSpan({ cls: 'sbm-preview-task-title', text: initialTaskTitle });
 			titleSpan.title = `Ouvrir ${prop.targetPath}${initialLineNumber ? ` à la ligne ${initialLineNumber}` : ''}`;
-			titleSpan.addEventListener('click', async (e) => {
+			titleSpan.addEventListener('click', asyncHandler(async (e) => {
 				e.stopPropagation();
 				await openTaskLocation();
-			});
+			}));
 
 			const fileBasename = prop.targetPath.replace(/\.md$/, '').split('/').pop() || prop.targetPath;
 			const filePill = itemHeader.createSpan({
@@ -138,19 +139,19 @@ export class ActionPreviewWidget {
 				text: `📁 [[${fileBasename}]]${initialLineNumber ? ` : L${initialLineNumber}` : ''}`
 			});
 			filePill.title = `Ouvrir ${prop.targetPath}${initialLineNumber ? ` à la ligne ${initialLineNumber}` : ''}`;
-			filePill.addEventListener('click', async (e) => {
+			filePill.addEventListener('click', asyncHandler(async (e) => {
 				e.stopPropagation();
 				await openTaskLocation();
-			});
+			}));
 
 			// Bouton direct pour ouvrir la note source
 			const openFileIconBtn = itemHeader.createEl('button', { cls: 'sbm-preview-open-file-btn' });
 			setIcon(openFileIconBtn, 'external-link');
 			openFileIconBtn.title = 'Ouvrir le fichier dans l\'éditeur';
-			openFileIconBtn.addEventListener('click', async (e) => {
+			openFileIconBtn.addEventListener('click', asyncHandler(async (e) => {
 				e.stopPropagation();
 				await openTaskLocation();
-			});
+			}));
 
 			// B. Ligne des Diffs & Métadonnées comparées
 			const diffsRow = itemContent.createDiv({ cls: 'sbm-preview-diffs-row' });
@@ -215,7 +216,7 @@ export class ActionPreviewWidget {
 			text: 'Fermer'
 		});
 
-		applyBtn.addEventListener('click', async () => {
+		applyBtn.addEventListener('click', asyncHandler(async () => {
 			const selectedProposals = proposals.filter(p => p.selected);
 			if (selectedProposals.length === 0) {
 				new Notice('Aucune modification sélectionnée.');
@@ -232,7 +233,7 @@ export class ActionPreviewWidget {
 
 			// Rendu des résultats avec boutons directs pour ouvrir les notes créées/modifiées
 			this.renderExecutionResults(widgetEl, results, selectedProposals, app, onExecuted);
-		});
+		}));
 
 		cancelBtn.addEventListener('click', () => {
 			widgetEl.remove();
@@ -621,9 +622,9 @@ export class ActionPreviewWidget {
 								text: '📄 Ouvrir'
 							});
 							openBtn.title = `Ouvrir ${result.createdOrModifiedPath}`;
-							openBtn.addEventListener('click', async () => {
+							openBtn.addEventListener('click', asyncHandler(async () => {
 								await ActionPreviewWidget.openNote(app, result.createdOrModifiedPath!);
-							});
+							}));
 						}
 
 						if (proposals) {
@@ -739,7 +740,7 @@ export class ActionPreviewWidget {
 						deleteTaskBtn.setText('🗑️ Supprimer');
 						armTimer = null;
 					};
-					deleteTaskBtn.addEventListener('click', async (e) => {
+					deleteTaskBtn.addEventListener('click', asyncHandler(async (e) => {
 						e.preventDefault();
 						e.stopPropagation();
 						if (armTimer === null) {
@@ -776,7 +777,7 @@ export class ActionPreviewWidget {
 									: `📋 Plan d'Allègement & Tri Proposé (${proposals.length} restant${proposals.length > 1 ? 's' : ''})`);
 							}
 						}
-					});
+					}));
 				}
 
 				const isPausedProposal = up.newStatus === 'paused';
@@ -1488,9 +1489,9 @@ export class ActionPreviewWidget {
 					text: '📄 Ouvrir la note'
 				});
 				openBtn.title = `Ouvrir [[${basename}]] directement dans l'éditeur`;
-				openBtn.addEventListener('click', async () => {
+				openBtn.addEventListener('click', asyncHandler(async () => {
 					await this.openNote(app, finalPath);
-				});
+				}));
 			});
 		}
 

@@ -1,4 +1,13 @@
-import { App, TFile, TFolder, normalizePath } from 'obsidian';
+import { App, MarkdownView, TFile, TFolder, WorkspaceLeaf, normalizePath, moment } from 'obsidian';
+import { communityPlugin, corePluginOptions, executeCommand, isInRootSplit, listCommands } from '../utils/obsidianInternals';
+
+/** Ce que le plugin utilise de Templater pour appliquer un modèle à une note créée. */
+interface TemplaterPlugin {
+	templater?: {
+		overwrite_file_commands?: (file: TFile) => Promise<void>;
+		parse_template?: (config: { target_file: TFile; run_mode: number }, content: string) => Promise<string>;
+	};
+}
 import { TaskParser } from '../parsers/taskParser';
 import { getTaskExclusionRules } from './taskExclusionService';
 import { DynamicRegexBuilder } from '../parsers/regexBuilder';
@@ -72,7 +81,9 @@ export function stripAccents(str: string): string {
  * Vérifie de manière robuste et cross-realm si un objet est un fichier TFile.
  */
 export function isTFile(file: unknown): file is TFile {
-	return Boolean(file && typeof file === 'object' && typeof (file as any).path === 'string' && (file as any).extension !== undefined);
+	if (!file || typeof file !== 'object') return false;
+	const f = file as { path?: unknown; extension?: unknown };
+	return typeof f.path === 'string' && f.extension !== undefined;
 }
 
 /** Une page du contenu d'une note lue pour le modèle. */
@@ -388,8 +399,8 @@ export class VaultContextService {
 				continue;
 			}
 
-			const content = (typeof (this.app.vault as any).cachedRead === 'function')
-				? await (this.app.vault as any).cachedRead(file)
+			const content = (typeof this.app.vault.cachedRead === 'function')
+				? await this.app.vault.cachedRead(file)
 				: await this.app.vault.read(file);
 
 			// 2. Filtre de note complète par tags / frontmatter
@@ -568,18 +579,20 @@ export class VaultContextService {
 		let template = this.settings.dailyNoteTemplatePath || '';
 
 		// 1. Détection via plugin officiel Daily Notes d'Obsidian
-		const coreDaily = (this.app as any).internalPlugins?.plugins?.['daily-notes']?.instance?.options;
+		const text = (v: unknown) => (typeof v === 'string' ? v : '');
+		const defaultFormat = !this.settings.dateFormat || this.settings.dateFormat === 'YYYY-MM-DD';
+		const coreDaily = corePluginOptions(this.app, 'daily-notes');
 		if (coreDaily) {
-			if (coreDaily.folder && !folder) folder = coreDaily.folder;
-			if (coreDaily.format && (!this.settings.dateFormat || this.settings.dateFormat === 'YYYY-MM-DD')) format = coreDaily.format;
-			if (coreDaily.template && !template) template = coreDaily.template;
+			if (text(coreDaily.folder) && !folder) folder = text(coreDaily.folder);
+			if (text(coreDaily.format) && defaultFormat) format = text(coreDaily.format);
+			if (text(coreDaily.template) && !template) template = text(coreDaily.template);
 		}
 
 		// 2. Détection via plugin Periodic Notes
-		const periodicDaily = (this.app as any).plugins?.plugins?.['periodic-notes']?.settings?.daily;
+		const periodicDaily = communityPlugin<{ settings?: { daily?: { enabled?: boolean; folder?: string; format?: string; template?: string } } }>(this.app, 'periodic-notes')?.settings?.daily;
 		if (periodicDaily && periodicDaily.enabled) {
 			if (periodicDaily.folder && !folder) folder = periodicDaily.folder;
-			if (periodicDaily.format && (!this.settings.dateFormat || this.settings.dateFormat === 'YYYY-MM-DD')) format = periodicDaily.format;
+			if (periodicDaily.format && defaultFormat) format = periodicDaily.format;
 			if (periodicDaily.template && !template) template = periodicDaily.template;
 		}
 
@@ -612,9 +625,8 @@ export class VaultContextService {
 		}
 
 		try {
-			if (typeof (this.app as any).moment === 'function' || typeof (window as any).moment === 'function') {
-				const momentFn = (this.app as any).moment || (window as any).moment;
-				const m = momentFn(targetIso, 'YYYY-MM-DD');
+			if (typeof moment === 'function') {
+								const m = moment(targetIso, 'YYYY-MM-DD');
 				if (m.isValid()) {
 					if (config.format) nameVariants.add(m.format(config.format));
 					nameVariants.add(m.format('YYYY-MM-DD'));
@@ -633,8 +645,8 @@ export class VaultContextService {
 			const dailyPath = normalizePath(`${dailyFolder}/${name}.md`);
 			const file = this.app.vault.getFileByPath(dailyPath) || this.app.vault.getAbstractFileByPath(dailyPath);
 			if (file instanceof TFile) {
-				const content = (typeof (this.app.vault as any).cachedRead === 'function')
-					? await (this.app.vault as any).cachedRead(file)
+				const content = (typeof this.app.vault.cachedRead === 'function')
+					? await this.app.vault.cachedRead(file)
 					: await this.app.vault.read(file);
 				return { path: dailyPath, exists: true, content };
 			}
@@ -645,8 +657,8 @@ export class VaultContextService {
 			const markdownFiles = this.app.vault.getMarkdownFiles();
 			for (const f of markdownFiles) {
 				if (variantsList.includes(f.basename)) {
-					const content = (typeof (this.app.vault as any).cachedRead === 'function')
-						? await (this.app.vault as any).cachedRead(f)
+					const content = (typeof this.app.vault.cachedRead === 'function')
+						? await this.app.vault.cachedRead(f)
 						: await this.app.vault.read(f);
 					return { path: normalizePath(f.path), exists: true, content };
 				}
@@ -685,9 +697,8 @@ export class VaultContextService {
 		const frDate = isoMatch ? `${isoMatch[3]}-${isoMatch[2]}-${isoMatch[1]}` : targetIso;
 
 		try {
-			if (typeof (this.app as any).moment === 'function' || typeof (window as any).moment === 'function') {
-				const momentFn = (this.app as any).moment || (window as any).moment;
-				const m = momentFn(targetIso, 'YYYY-MM-DD');
+			if (typeof moment === 'function') {
+								const m = moment(targetIso, 'YYYY-MM-DD');
 				if (m.isValid() && config.format) {
 					chosenName = m.format(config.format);
 				}
@@ -754,7 +765,7 @@ export class VaultContextService {
 
 		// Exécution de Templater ou remplacement des placeholders
 		if (createdFile) {
-			const templaterPlugin = (this.app as any).plugins?.plugins?.['templater-obsidian'];
+			const templaterPlugin = communityPlugin<TemplaterPlugin>(this.app, 'templater-obsidian');
 			if (templaterPlugin && rawTemplate) {
 				try {
 					if (templaterPlugin.templater?.overwrite_file_commands) {
@@ -785,9 +796,9 @@ export class VaultContextService {
 
 		let finalContent = initialContent;
 		if (createdFile) {
-			if (typeof (this.app.vault as any).cachedRead === 'function') {
+			if (typeof this.app.vault.cachedRead === 'function') {
 				try {
-					finalContent = await (this.app.vault as any).cachedRead(createdFile);
+					finalContent = await this.app.vault.cachedRead(createdFile);
 				} catch {
 					// Fallback
 				}
@@ -814,20 +825,15 @@ export class VaultContextService {
 			const markdownLeaves = this.app.workspace.getLeavesOfType('markdown');
 			for (const leaf of markdownLeaves) {
 				const view = leaf.view;
-				if (view && (view as any).file && (view as any).file.path === dailyFile.path) {
+				if (view instanceof MarkdownView && view.file?.path === dailyFile.path) {
 					this.app.workspace.setActiveLeaf(leaf, { focus: true });
 					return;
 				}
 			}
 
 			// 2. Recherche un onglet dans la zone centrale principale (rootSplit)
-			let targetLeaf: any = null;
-			const rootMarkdownLeaves = markdownLeaves.filter(l => (l as any).getRoot?.() === this.app.workspace.rootSplit);
-			if (rootMarkdownLeaves.length > 0) {
-				targetLeaf = rootMarkdownLeaves[0];
-			} else {
-				targetLeaf = this.app.workspace.getLeaf(false);
-			}
+			const rootMarkdownLeaves = markdownLeaves.filter(l => isInRootSplit(this.app, l));
+			const targetLeaf: WorkspaceLeaf | null = rootMarkdownLeaves[0] ?? this.app.workspace.getLeaf(false);
 
 			if (targetLeaf && typeof targetLeaf.openFile === 'function') {
 				await targetLeaf.openFile(dailyFile, { active: true });
@@ -932,24 +938,17 @@ export class VaultContextService {
 				const markdownLeaves = this.app.workspace?.getLeavesOfType ? this.app.workspace.getLeavesOfType('markdown') : [];
 				for (const leaf of markdownLeaves) {
 					const view = leaf.view;
-					if (view && (view as any).file && (view as any).file.path === tfile.path) {
-						if (typeof this.app.workspace.setActiveLeaf === 'function') {
-							this.app.workspace.setActiveLeaf(leaf, { focus: true });
-						}
-						if (options?.lineNumber && (leaf.view as any)?.setEphemeralState) {
-							(leaf.view as any).setEphemeralState({ line: Math.max(0, options.lineNumber - 1) });
+					if (view instanceof MarkdownView && view.file?.path === tfile.path) {
+						this.app.workspace.setActiveLeaf(leaf, { focus: true });
+						if (options?.lineNumber) {
+							view.setEphemeralState({ line: Math.max(0, options.lineNumber - 1) });
 						}
 						return true;
 					}
 				}
 
-				let targetLeaf: any = null;
-				const rootMarkdownLeaves = markdownLeaves.filter(l => (l as any).getRoot?.() === this.app.workspace.rootSplit);
-				if (rootMarkdownLeaves.length > 0) {
-					targetLeaf = rootMarkdownLeaves[0];
-				} else if (this.app.workspace?.getLeaf) {
-					targetLeaf = this.app.workspace.getLeaf(false);
-				}
+				const rootMarkdownLeaves = markdownLeaves.filter(l => isInRootSplit(this.app, l));
+				const targetLeaf: WorkspaceLeaf | null = rootMarkdownLeaves[0] ?? (this.app.workspace?.getLeaf ? this.app.workspace.getLeaf(false) : null);
 
 				if (targetLeaf && typeof targetLeaf.openFile === 'function') {
 					await targetLeaf.openFile(tfile, openState);
@@ -971,11 +970,7 @@ export class VaultContextService {
 	 */
 	public searchObsidianCommands(query?: string, limit = 30): Array<{ id: string; name: string }> {
 		try {
-			const commandsObj = (this.app as any).commands?.commands;
-			if (!commandsObj || typeof commandsObj !== 'object') {
-				return [];
-			}
-			const allCmds = Object.values(commandsObj) as Array<{ id: string; name: string }>;
+			const allCmds = listCommands(this.app);
 			if (!query || !query.trim()) {
 				return allCmds.slice(0, limit);
 			}
@@ -998,42 +993,23 @@ export class VaultContextService {
 	 */
 	public executeObsidianCommand(commandIdOrName: string): { success: boolean; commandName?: string; error?: string } {
 		try {
-			const commandsService = (this.app as any).commands;
-			if (!commandsService) {
+			const commands = listCommands(this.app);
+			if (commands.length === 0) {
 				return { success: false, error: 'Gestionnaire de commandes Obsidian indisponible.' };
 			}
 
-			const commandsObj = commandsService.commands || {};
-			let targetCmd = commandsObj[commandIdOrName];
-
-			// Recherche insensible à la casse ou par intitulé partiel
-			if (!targetCmd) {
-				const query = commandIdOrName.toLowerCase().trim();
-				const matched = Object.values(commandsObj).find((c: any) =>
-					Boolean(c && (
-						c.name?.toLowerCase() === query ||
-						c.id?.toLowerCase() === query ||
-						c.name?.toLowerCase().includes(query)
-					))
-				) as { id: string; name: string } | undefined;
-				if (matched) {
-					targetCmd = matched;
-				}
-			}
+			// Identifiant exact, sinon recherche insensible à la casse ou par intitulé partiel
+			const query = commandIdOrName.toLowerCase().trim();
+			const targetCmd = commands.find(c => c.id === commandIdOrName)
+				?? commands.find(c => c.name?.toLowerCase() === query || c.id?.toLowerCase() === query || c.name?.toLowerCase().includes(query));
 
 			if (!targetCmd) {
 				return { success: false, error: `Commande "${commandIdOrName}" introuvable dans Obsidian.` };
 			}
 
-			if (typeof commandsService.executeCommandById === 'function') {
-				const res = commandsService.executeCommandById(targetCmd.id);
-				return { success: res !== false, commandName: targetCmd.name };
-			} else if (typeof (targetCmd).callback === 'function') {
-				(targetCmd).callback();
-				return { success: true, commandName: targetCmd.name };
-			}
-
-			return { success: false, error: 'Impossible d\'exécuter la commande demandée.' };
+			return executeCommand(this.app, targetCmd.id)
+				? { success: true, commandName: targetCmd.name }
+				: { success: false, error: 'Impossible d\'exécuter la commande demandée.' };
 		} catch (err) {
 			console.warn('[Second Brain Manager] Erreur lors de l\'exécution de la commande Obsidian:', err);
 			return { success: false, error: String(err) };

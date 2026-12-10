@@ -126,8 +126,8 @@ export class EveningReviewService {
 		const results = await Promise.all(
 			files.map(async (file) => {
 				try {
-					const content = (typeof (app.vault as any).cachedRead === 'function')
-						? await (app.vault as any).cachedRead(file)
+					const content = (typeof app.vault.cachedRead === 'function')
+						? await app.vault.cachedRead(file)
 						: await app.vault.read(file);
 					if (filterService.isFileExcluded(file, content)) {
 						return [];

@@ -12,7 +12,8 @@ import { BriefingPreferences } from '../models/briefingPreferences';
 import { noteKey } from '../models/briefingMemory';
 import { CalendarDate } from '../services/taskCalendarService';
 import SecondBrainPlugin from '../main';
-
+
+import { asyncHandler } from '../utils/asyncHandler';
 /* ==========================================================================
    Cartes du briefing : priorité de la veille, agenda, plan du jour,
    décisions à prendre (une question, des réponses évidentes) et prochains jours.
@@ -67,12 +68,12 @@ export function renderPreviousFocus(parent: HTMLElement, previous: PreviousFocus
 	const task = previous.task;
 	if (task) {
 		const doneBtn = actions.createEl('button', { cls: 'sbm-decision-btn', text: '✓ C’est fait' });
-		doneBtn.addEventListener('click', async () => {
+		doneBtn.addEventListener('click', asyncHandler(async () => {
 			await TaskCardWidget.setTaskCompleted(ctx.plugin, task, true);
 			card.empty();
 			card.addClass('is-done');
 			card.createSpan({ cls: 'sbm-plan-continuity-text', text: `✓ « ${previous.title} » cochée.` });
-		});
+		}));
 	}
 	if (carried && plan.focusCarry >= 2) {
 		const splitBtn = actions.createEl('button', { cls: 'sbm-decision-btn mod-cta', text: 'La découper en petites étapes' });
@@ -110,12 +111,12 @@ export function renderPlan(parent: HTMLElement, plan: DayPlan, ctx: PlanCardsCon
 	if (toPlan.length) {
 		const planBtn = header.createEl('button', { cls: 'sbm-plan-header-btn', text: 'Inscrire à aujourd’hui' });
 		planBtn.title = `Mettre la date d'aujourd'hui sur : ${toPlan.map(t => t.title).join(', ')}`;
-		planBtn.addEventListener('click', async () => {
+		planBtn.addEventListener('click', asyncHandler(async () => {
 			const count = await MorningBriefingService.planTasksForToday(ctx.app, ctx.plugin, toPlan, ctx.today);
 			new Notice(`${count} tâche(s) inscrite(s) à aujourd’hui.`);
 			planBtn.setText('✓ Inscrit');
 			planBtn.disabled = true;
-		});
+		}));
 	}
 
 	tasks.forEach((t, i) => {
@@ -205,7 +206,7 @@ export class DecisionList {
 		actions.createSpan({ cls: 'sbm-decision-result', text });
 		if (undo && restore) {
 			const undoBtn = actions.createEl('button', { cls: 'sbm-decision-undo', text: 'Annuler' });
-			undoBtn.addEventListener('click', async () => {
+			undoBtn.addEventListener('click', asyncHandler(async () => {
 				if (await undo()) {
 					handle.resolved = false;
 					handle.el.removeClass('is-resolved');
@@ -214,7 +215,7 @@ export class DecisionList {
 				} else {
 					new Notice('Impossible d’annuler : la ligne a été modifiée entre-temps.');
 				}
-			});
+			}));
 		}
 		this.refresh();
 	}
@@ -239,14 +240,14 @@ export class DecisionList {
 			actions.empty();
 			const keepBtn = actions.createEl('button', { cls: 'sbm-decision-btn mod-cta', text: isOverdue ? 'Aujourd’hui' : 'Garder' });
 			keepBtn.title = isOverdue ? 'La faire aujourd’hui (la date passe à aujourd’hui)' : 'La garder pour aujourd’hui';
-			keepBtn.addEventListener('click', async () => {
+			keepBtn.addEventListener('click', asyncHandler(async () => {
 				if (!isOverdue) {
 					this.resolve(handle, actions, '✓ Gardée pour aujourd’hui');
 					return;
 				}
 				const change = await apply(line => rescheduleLine(line, task, today, today, plugin.settings));
 				if (change) this.resolve(handle, actions, '✓ Pour aujourd’hui', change.undo, buildButtons);
-			});
+			}));
 
 			const deferBtn = actions.createEl('button', { cls: 'sbm-decision-btn', text: 'Reporter ▾' });
 			deferBtn.addEventListener('click', (evt) => {
@@ -262,10 +263,10 @@ export class DecisionList {
 
 			const dropBtn = actions.createEl('button', { cls: 'sbm-decision-btn is-quiet', text: 'Abandonner' });
 			dropBtn.title = 'Marquer la tâche comme annulée';
-			dropBtn.addEventListener('click', async () => {
+			dropBtn.addEventListener('click', asyncHandler(async () => {
 				const change = await apply(line => TaskMutator.setStatus(line, 'cancelled', plugin.settings));
 				if (change) this.resolve(handle, actions, '✕ Abandonnée', change.undo, buildButtons);
-			});
+			}));
 		};
 		buildButtons();
 	}
@@ -281,17 +282,17 @@ export class DecisionList {
 		if (proposal.description) main.createDiv({ cls: 'sbm-decision-reason', text: proposal.description });
 
 		const fileBtn = actions.createEl('button', { cls: 'sbm-decision-btn mod-cta', text: 'Ranger' });
-		fileBtn.addEventListener('click', async () => {
+		fileBtn.addEventListener('click', asyncHandler(async () => {
 			const [result] = await new ActionExecutor(app, plugin.settings).executeProposals([{ ...proposal, selected: true }]);
 			if (result?.success) this.resolve(handle, actions, `✓ Rangée dans ${proposal.destinationFolder}`);
 			else new Notice(result?.message || 'La note n’a pas pu être rangée.');
-		});
+		}));
 		const laterBtn = actions.createEl('button', { cls: 'sbm-decision-btn', text: 'Plus tard' });
 		laterBtn.title = 'Ne plus la proposer pendant une semaine';
-		laterBtn.addEventListener('click', async () => {
+		laterBtn.addEventListener('click', asyncHandler(async () => {
 			await MorningBriefingService.dismissForDays(plugin, noteKey(proposal.targetPath), 7, today);
 			this.resolve(handle, actions, 'Mise de côté pour une semaine');
-		});
+		}));
 	}
 }
 

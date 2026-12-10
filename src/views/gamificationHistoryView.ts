@@ -3,7 +3,8 @@ import { GamificationService } from '../services/gamificationService';
 import { DomUtils } from '../utils/domUtils';
 import { BADGE_CATEGORY_LABELS, BadgeDefinition, RewardPurchase, getActiveBadgeDefinitions } from '../models/gamification';
 import SecondBrainPlugin from '../main';
-
+
+import { asyncHandler } from '../utils/asyncHandler';
 export const VIEW_TYPE_GAMIFICATION_HISTORY = 'sbm-gamification-history-view';
 
 export class GamificationHistoryView extends ItemView {
@@ -70,7 +71,7 @@ export class GamificationHistoryView extends ItemView {
 		});
 		historyTabBtn.addEventListener('click', () => {
 			this.currentTab = 'history';
-			this.render();
+			void this.render();
 		});
 
 		const badgesTabBtn = tabNav.createEl('button', {
@@ -79,7 +80,7 @@ export class GamificationHistoryView extends ItemView {
 		});
 		badgesTabBtn.addEventListener('click', () => {
 			this.currentTab = 'badges';
-			this.render();
+			void this.render();
 		});
 
 		const shopTabBtn = tabNav.createEl('button', {
@@ -88,7 +89,7 @@ export class GamificationHistoryView extends ItemView {
 		});
 		shopTabBtn.addEventListener('click', () => {
 			this.currentTab = 'shop';
-			this.render();
+			void this.render();
 		});
 
 		const statsTabBtn = tabNav.createEl('button', {
@@ -97,7 +98,7 @@ export class GamificationHistoryView extends ItemView {
 		});
 		statsTabBtn.addEventListener('click', () => {
 			this.currentTab = 'stats';
-			this.render();
+			void this.render();
 		});
 
 		// Résumé du portefeuille & Série
@@ -261,7 +262,7 @@ export class GamificationHistoryView extends ItemView {
 					text: pending ? `Confirmer (−${reward.cost} 🪙)` : canBuy ? 'Échanger' : 'Pas encore'
 				});
 				buyBtn.disabled = !canBuy;
-				buyBtn.addEventListener('click', () => this.onBuyClick(reward.id));
+				buyBtn.addEventListener('click', asyncHandler(() => this.onBuyClick(reward.id)));
 			});
 		}
 
@@ -286,13 +287,13 @@ export class GamificationHistoryView extends ItemView {
 			const undo = row.createEl('button', { cls: 'sbm-shop-undo-btn clickable-icon' });
 			setIcon(undo, 'undo-2');
 			undo.title = 'Annuler cet échange (les pièces sont rendues)';
-			undo.addEventListener('click', async () => {
+			undo.addEventListener('click', asyncHandler(async () => {
 				if (GamificationService.refundPurchase(this.plugin.pluginData, p.id)) {
 					await this.plugin.savePluginData();
 					new Notice(`↩️ Échange annulé : +${p.cost} 🪙 rendues`);
 					await this.render();
 				}
-			});
+			}));
 		});
 	}
 
@@ -402,7 +403,7 @@ export class GamificationHistoryView extends ItemView {
 				text: 'Annuler'
 			});
 			refundBtn.title = 'Annuler cette complétion et rembourser les pièces';
-			refundBtn.addEventListener('click', async () => {
+			refundBtn.addEventListener('click', asyncHandler(async () => {
 				const res = GamificationService.removeCompletion(item.taskId, this.plugin.pluginData);
 				if (res.success) {
 					await this.plugin.savePluginData();
@@ -410,7 +411,7 @@ export class GamificationHistoryView extends ItemView {
 					new Notice(`Complétion annulée. Solde mis à jour : ${this.plugin.pluginData.wallet.balance} 🪙`);
 					await this.render();
 				}
-			});
+			}));
 		});
 	}
 
@@ -431,13 +432,13 @@ export class GamificationHistoryView extends ItemView {
 		rightWrap.createSpan({ cls: 'sbm-history-coins is-spent', text: `−${p.cost} 🪙` });
 		const undoBtn = rightWrap.createEl('button', { cls: 'sbm-revoke-btn', text: 'Annuler' });
 		undoBtn.title = 'Annuler cet échange et récupérer les pièces';
-		undoBtn.addEventListener('click', async () => {
+		undoBtn.addEventListener('click', asyncHandler(async () => {
 			if (GamificationService.refundPurchase(this.plugin.pluginData, p.id)) {
 				await this.plugin.savePluginData();
 				new Notice(`↩️ Échange annulé : +${p.cost} 🪙 rendues`);
 				await this.render();
 			}
-		});
+		}));
 	}
 
 	private renderAdvancedStatsTab(container: Element, events: Array<{ taskId: string; completedAt: string; coins: number; taskText: string; categoryTags?: string[] }>): void {
@@ -726,12 +727,12 @@ export class ResetGamificationModal extends Modal {
 			cls: 'mod-warning',
 			text: '💾 Confirmer l\'archivage et repartir à 0'
 		});
-		confirmBtn.addEventListener('click', async () => {
+		confirmBtn.addEventListener('click', asyncHandler(async () => {
 			confirmBtn.disabled = true;
 			confirmBtn.setText('Archivage en cours...');
 			this.close();
 			await this.onConfirmed();
-		});
+		}));
 	}
 
 	onClose(): void {

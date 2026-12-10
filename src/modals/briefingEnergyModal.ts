@@ -1,6 +1,7 @@
 import { App, Modal, Notice, setIcon } from 'obsidian';
 import SecondBrainPlugin from '../main';
-
+
+import { asyncHandler } from '../utils/asyncHandler';
 export class BriefingEnergyModal extends Modal {
 	private plugin: SecondBrainPlugin;
 	private onConfirm: (energy: number) => void;
@@ -41,12 +42,12 @@ export class BriefingEnergyModal extends Modal {
 			const modeLabel = i <= 3 ? '⚡ Éco' : i <= 7 ? '🌱 Équilibré' : '🔥 Plein';
 			btn.createSpan({ text: modeLabel, cls: 'sbm-energy-num-sub' });
 
-			btn.addEventListener('click', async () => {
+			btn.addEventListener('click', asyncHandler(async () => {
 				this.selectedEnergy = i;
 				buttons.forEach(b => b.removeClass('is-active'));
 				btn.addClass('is-active');
 				await this.applyAndLaunch(i);
-			});
+			}));
 
 			buttons.push(btn);
 		}
@@ -70,9 +71,9 @@ export class BriefingEnergyModal extends Modal {
 			text: `☀️ Lancer avec Énergie ${this.selectedEnergy}/10`
 		});
 
-		launchBtn.addEventListener('click', async () => {
+		launchBtn.addEventListener('click', asyncHandler(async () => {
 			await this.applyAndLaunch(this.selectedEnergy);
-		});
+		}));
 	}
 
 	private async applyAndLaunch(val: number): Promise<void> {

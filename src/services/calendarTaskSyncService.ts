@@ -331,7 +331,7 @@ export class CalendarTaskSyncService {
 			const taskTitle = TaskMutator.cleanTaskPrefix(rawTitle);
 
 			const prop: CreateTaskActionProposal = {
-				id: `cal-sync-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+				id: `cal-sync-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 				type: 'create_task',
 				description: `📅 Importer le RDV « ${taskTitle} » dans la note quotidienne`,
 				selected: true,

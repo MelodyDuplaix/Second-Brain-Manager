@@ -45,7 +45,8 @@ import {
 import type { CalendarFilterPreset } from './services/calendarFilters';
 import { DelegationFeature, DelegationSettings, DEFAULT_DELEGATION_SETTINGS } from './models/delegation';
 import { AUTO_LIMIT } from './services/llmLimits';
-
+
+import { asyncHandler } from './utils/asyncHandler';
 /** Clé globale de l'instance active (voir `retirePreviousInstance`). */
 const LIVE_INSTANCE_KEY = '__secondBrainManagerInstance';
 
@@ -426,7 +427,7 @@ export default class SecondBrainPlugin extends Plugin {
 		if (this.isSuperseded()) return;
 		MatrixFeature.setEnabled(this.settings.matrixEnabled !== false);
 		this.applyDelegationSettings();
-		this.touchActiveSession();
+		void this.touchActiveSession();
 		this.registerCustomPromptCommands();
 		await this.syncTasksPluginStatuses();
 		if (this.isSuperseded()) return;
@@ -486,7 +487,7 @@ export default class SecondBrainPlugin extends Plugin {
 
 		// Icônes dans le ruban latéral
 		this.addRibbonIcon('layout-dashboard', 'Tableau de bord', () => {
-			this.activateDashboardView();
+			void this.activateDashboardView();
 		});
 
 		// Icônes et commandes des fonctionnalités activables (calendrier, IA, briefings, gamification)
@@ -583,7 +584,7 @@ export default class SecondBrainPlugin extends Plugin {
 			id: 'ouvrir-dashboard',
 			name: 'Ouvrir le tableau de bord',
 			callback: () => {
-				this.activateDashboardView();
+				void this.activateDashboardView();
 			}
 		});
 
@@ -783,7 +784,7 @@ export default class SecondBrainPlugin extends Plugin {
 	}
 
 	/** Icônes du ruban qui dépendent d’une fonctionnalité. */
-	private featureRibbonDefs(): Array<{ feature: FeatureKey; icon: string; title: string; click: (evt: MouseEvent) => void }> {
+	private featureRibbonDefs(): Array<{ feature: FeatureKey; icon: string; title: string; click: (evt: MouseEvent) => unknown }> {
 		return [
 			{ feature: 'briefings', icon: 'sun', title: 'Briefing du matin (avec tri & reprise)', click: () => this.activateBriefingView() },
 			{ feature: 'briefings', icon: 'moon', title: 'Revue du soir', click: () => this.activateEveningReviewView() },
@@ -870,7 +871,7 @@ export default class SecondBrainPlugin extends Plugin {
 			const existing = this.featureRibbons.get(key);
 			const enabled = this.isFeatureEnabled(def.feature);
 			if (enabled && !existing) {
-				this.featureRibbons.set(key, this.addRibbonIcon(def.icon, def.title, def.click));
+				this.featureRibbons.set(key, this.addRibbonIcon(def.icon, def.title, asyncHandler(def.click)));
 			} else if (!enabled && existing) {
 				existing.remove();
 				this.featureRibbons.delete(key);
@@ -1217,7 +1218,7 @@ export default class SecondBrainPlugin extends Plugin {
 		}
 
 		if (leaf) {
-			workspace.revealLeaf(leaf);
+			void workspace.revealLeaf(leaf);
 		}
 	}
 
@@ -1241,7 +1242,7 @@ export default class SecondBrainPlugin extends Plugin {
 		}
 
 		if (leaf) {
-			workspace.revealLeaf(leaf);
+			void workspace.revealLeaf(leaf);
 		}
 	}
 
@@ -1400,7 +1401,7 @@ export default class SecondBrainPlugin extends Plugin {
 		}
 
 		if (leaf) {
-			workspace.revealLeaf(leaf);
+			void workspace.revealLeaf(leaf);
 		}
 	}
 

@@ -156,8 +156,8 @@ export class RecoveryService {
 		const results = await Promise.all(
 			files.map(async (file) => {
 				try {
-					const content = (typeof (app.vault as any).cachedRead === 'function')
-						? await (app.vault as any).cachedRead(file)
+					const content = (typeof app.vault.cachedRead === 'function')
+						? await app.vault.cachedRead(file)
 						: await app.vault.read(file);
 					if (filterService.isFileExcluded(file, content)) {
 						return [];
@@ -198,8 +198,8 @@ export class RecoveryService {
 				let preview = '';
 				if (file instanceof TFile) {
 					try {
-						const raw = (typeof (app.vault as any).cachedRead === 'function')
-							? await (app.vault as any).cachedRead(file)
+						const raw = (typeof app.vault.cachedRead === 'function')
+							? await app.vault.cachedRead(file)
 							: await app.vault.read(file);
 						if (filterService.isFileExcluded(file, raw)) {
 							return null;
@@ -704,8 +704,8 @@ Prépare-moi un plan de reprise réaliste : quelques décisions nettes pour all�
 		const results = await Promise.all(
 			files.map(async (file) => {
 				try {
-					const content = (typeof (app.vault as any).cachedRead === 'function')
-						? await (app.vault as any).cachedRead(file)
+					const content = (typeof app.vault.cachedRead === 'function')
+						? await app.vault.cachedRead(file)
 						: await app.vault.read(file);
 					return TaskParser.parseAllTasks(content, file.path, plugin.settings);
 				} catch {

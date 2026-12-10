@@ -19,7 +19,8 @@ import { ContextPickerModal } from '../../modals/contextPickerModal';
 import { askText } from '../../modals/promptPickers';
 import { defaultDestinationLabel, runPrompt } from '../../services/prompts/promptRunner';
 import { referenceLabel } from '../../services/prompts/promptContext';
-
+
+import { asyncHandler } from '../../utils/asyncHandler';
 /** Choix proposés pour le texte traité (chaînes de repli courantes). */
 const TARGET_PRESETS: Array<{ label: string; chain: TargetKind[] }> = [
 	{ label: 'Sélection, sinon la note', chain: ['selection', 'body'] },
@@ -253,10 +254,10 @@ export class PromptsPage extends BaseSettingsPage {
 			chip.createSpan({ text: referenceLabel(ref) });
 			const remove = chip.createEl('button', { cls: 'sbm-prompt-ref-chip-remove', attr: { 'aria-label': 'Retirer' } });
 			setIcon(remove, 'x');
-			remove.addEventListener('click', async () => {
+			remove.addEventListener('click', asyncHandler(async () => {
 				prompt.references?.splice(index, 1);
 				await this.save({ rerender: true });
-			});
+			}));
 		});
 		const addRef = chips.createEl('button', { cls: 'sbm-prompt-ref-add', text: '+ Ajouter' });
 		addRef.addEventListener('click', (evt) => this.openAddReferenceMenu(evt, prompt));
@@ -267,15 +268,15 @@ export class PromptsPage extends BaseSettingsPage {
 		textarea.value = prompt.systemInstruction;
 		textarea.rows = 6;
 		textarea.placeholder = 'Ex : Traduis le texte en anglais britannique, ton professionnel.';
-		textarea.addEventListener('change', async () => {
+		textarea.addEventListener('change', asyncHandler(async () => {
 			prompt.systemInstruction = textarea.value.trim();
 			await this.save();
-		});
+		}));
 		const vars = instruction.createDiv({ cls: 'sbm-prompt-vars' });
 		vars.createSpan({ cls: 'sbm-prompt-vars-label', text: 'Variables :' });
 		for (const v of VARIABLES) {
 			const btn = vars.createEl('button', { cls: 'sbm-prompt-var', text: `{{${v.name}}}`, attr: { title: v.desc } });
-			btn.addEventListener('click', async () => {
+			btn.addEventListener('click', asyncHandler(async () => {
 				const start = textarea.selectionStart ?? textarea.value.length;
 				const end = textarea.selectionEnd ?? start;
 				const token = `{{${v.name}}}`;
@@ -284,7 +285,7 @@ export class PromptsPage extends BaseSettingsPage {
 				textarea.setSelectionRange(start + token.length, start + token.length);
 				prompt.systemInstruction = textarea.value.trim();
 				await this.save();
-			});
+			}));
 		}
 		instruction.createDiv({ cls: 'sbm-prompt-section-hint', text: 'Sans {{texte}}, le texte traité est envoyé à la suite de la consigne.' });
 
@@ -325,32 +326,32 @@ export class PromptsPage extends BaseSettingsPage {
 		const footer = details.createDiv({ cls: 'sbm-prompt-actions-footer' });
 		this.addTestButton(footer, prompt);
 		const duplicate = footer.createEl('button', { text: 'Dupliquer' });
-		duplicate.addEventListener('click', async () => {
+		duplicate.addEventListener('click', asyncHandler(async () => {
 			const copy: ConfiguredPrompt = { ...JSON.parse(JSON.stringify(prompt)) as ConfiguredPrompt, id: `custom-${Date.now()}`, name: `${prompt.name} (copie)`, actionType: 'custom', builtinType: undefined };
 			this.plugin.settings.configuredPrompts?.push(copy);
 			this.expandedPromptIds.add(copy.id);
 			await this.save({ commands: true, rerender: true });
-		});
+		}));
 		if (prompt.actionType === 'builtin') {
 			const reset = footer.createEl('button', { cls: 'sbm-prompt-footer-end', text: 'Réinitialiser' });
-			reset.addEventListener('click', async () => {
+			reset.addEventListener('click', asyncHandler(async () => {
 				const def = DEFAULT_CONFIGURED_PROMPTS.find(d => d.id === prompt.id);
 				if (!def) return;
 				Object.assign(prompt, JSON.parse(JSON.stringify(def)) as ConfiguredPrompt);
 				resetBuiltinPipeline(prompt);
 				await this.save({ commands: true, rerender: true });
 				new Notice(`« ${prompt.name} » réinitialisé.`);
-			});
+			}));
 		} else {
 			const del = footer.createEl('button', { cls: 'mod-warning sbm-prompt-footer-end', text: 'Supprimer' });
-			del.addEventListener('click', async () => {
+			del.addEventListener('click', asyncHandler(async () => {
 				const list = this.plugin.settings.configuredPrompts ?? [];
 				const idx = list.indexOf(prompt);
 				if (idx !== -1) list.splice(idx, 1);
 				this.expandedPromptIds.delete(prompt.id);
 				await this.save({ commands: true, rerender: true });
 				new Notice(`« ${prompt.name} » supprimé.`);
-			});
+			}));
 		}
 	}
 
@@ -372,13 +373,13 @@ export class PromptsPage extends BaseSettingsPage {
 		}
 		menu.addSeparator();
 		menu.addItem(item => item.setTitle('Note, dossier ou tag…').setIcon('search').onClick(() => {
-			new ContextPickerModal(this.plugin.app, async picked => {
+			new ContextPickerModal(this.plugin.app, asyncHandler(async picked => {
 				if (picked.type === 'folder') refs.push({ kind: 'folder', value: picked.path });
 				else if (picked.type === 'tag') refs.push({ kind: 'tag', value: picked.path.replace(/^#/, '') });
 				else if (picked.type === 'active-note') refs.push({ kind: 'note' });
 				else refs.push({ kind: 'file', value: picked.path });
 				await this.save({ rerender: true });
-			}, this.plugin.settings).open();
+			}), this.plugin.settings).open();
 		}));
 		menu.showAtMouseEvent(evt);
 	}

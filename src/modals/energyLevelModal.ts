@@ -2,7 +2,8 @@ import { App, Modal, Notice, setIcon } from 'obsidian';
 import SecondBrainPlugin from '../main';
 import { VIEW_TYPE_BRIEFING, BriefingView } from '../views/briefingView';
 import { VIEW_TYPE_DASHBOARD, DashboardView } from '../views/dashboardView';
-
+
+import { asyncHandler } from '../utils/asyncHandler';
 export class EnergyLevelModal extends Modal {
 	private plugin: SecondBrainPlugin;
 	private onSelected?: (energy: number) => void;
@@ -41,22 +42,22 @@ export class EnergyLevelModal extends Modal {
 			const modeLabel = i <= 3 ? '⚡ Éco' : i <= 7 ? '🌱 Équilibré' : '🔥 Plein';
 			btn.createSpan({ text: modeLabel, cls: 'sbm-energy-num-sub' });
 
-			btn.addEventListener('click', async () => {
+			btn.addEventListener('click', asyncHandler(async () => {
 				await this.applyEnergy(i);
-			});
+			}));
 		}
 
 		// Raccourcis clavier : 1 à 9 et 0 pour 10
-		this.scope.register([], '1', () => { this.applyEnergy(1); return false; });
-		this.scope.register([], '2', () => { this.applyEnergy(2); return false; });
-		this.scope.register([], '3', () => { this.applyEnergy(3); return false; });
-		this.scope.register([], '4', () => { this.applyEnergy(4); return false; });
-		this.scope.register([], '5', () => { this.applyEnergy(5); return false; });
-		this.scope.register([], '6', () => { this.applyEnergy(6); return false; });
-		this.scope.register([], '7', () => { this.applyEnergy(7); return false; });
-		this.scope.register([], '8', () => { this.applyEnergy(8); return false; });
-		this.scope.register([], '9', () => { this.applyEnergy(9); return false; });
-		this.scope.register([], '0', () => { this.applyEnergy(10); return false; });
+		this.scope.register([], '1', () => { void this.applyEnergy(1); return false; });
+		this.scope.register([], '2', () => { void this.applyEnergy(2); return false; });
+		this.scope.register([], '3', () => { void this.applyEnergy(3); return false; });
+		this.scope.register([], '4', () => { void this.applyEnergy(4); return false; });
+		this.scope.register([], '5', () => { void this.applyEnergy(5); return false; });
+		this.scope.register([], '6', () => { void this.applyEnergy(6); return false; });
+		this.scope.register([], '7', () => { void this.applyEnergy(7); return false; });
+		this.scope.register([], '8', () => { void this.applyEnergy(8); return false; });
+		this.scope.register([], '9', () => { void this.applyEnergy(9); return false; });
+		this.scope.register([], '0', () => { void this.applyEnergy(10); return false; });
 	}
 
 	private async applyEnergy(val: number): Promise<void> {

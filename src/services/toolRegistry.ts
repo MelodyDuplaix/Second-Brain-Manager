@@ -3,9 +3,25 @@ import { MatrixFeature } from '../adapters/matrixAdapter';
 import { ToolDefinition, ActionProposal } from '../models/actions';
 import { TaskMutator } from '../mutators/taskMutator';
 import { GoogleCalendarService } from './googleCalendarService';
+import type { GoogleCalendarEvent } from '../models/googleCalendar';
 import { CalendarTaskSyncService } from './calendarTaskSyncService';
 import { normalizePath } from 'obsidian';
 import { locateEdit } from './noteEdit';
+import type { SecondBrainSettings } from '../main';
+
+/** Argument texte d'un outil : chaîne, nombre ou booléen convertis, le reste ignoré. */
+function str(value: unknown, fallback = ''): string {
+	if (typeof value === 'string') return value;
+	if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+	return fallback;
+}
+
+/** Argument texte facultatif : undefined s'il est absent ou vide. */
+function optStr(value: unknown): string | undefined {
+	const s = str(value);
+	return s ? s : undefined;
+}
+
 
 export interface ToolCallRequest {
 	name: string;
@@ -399,9 +415,9 @@ export class ToolRegistry {
 		}
 	];
 
-	private settings?: any;
+	private settings?: SecondBrainSettings;
 
-	constructor(vaultContext: VaultContextService, settings?: any) {
+	constructor(vaultContext: VaultContextService, settings?: SecondBrainSettings) {
 		this.vaultContext = vaultContext;
 		this.settings = settings;
 	}
@@ -480,9 +496,9 @@ export class ToolRegistry {
 		switch (name) {
 			// --- Outils de Lecture & RAG ---
 			case 'search_vault': {
-				const query = String(args.query || '');
-				const folder = args.folder ? String(args.folder) : undefined;
-				const tags = args.tags ? String(args.tags) : undefined;
+				const query = str(args.query);
+				const folder = optStr(args.folder);
+				const tags = optStr(args.tags);
 				const limit = typeof args.limit === 'number' ? args.limit : 5;
 				const res = await this.vaultContext.searchNotes(query, limit, folder, tags);
 				return { output: JSON.stringify(res, null, 2) };
@@ -490,13 +506,13 @@ export class ToolRegistry {
 
 			case 'search_tasks': {
 				const res = await this.vaultContext.searchTasks({
-					query: args.query ? String(args.query) : undefined,
+					query: optStr(args.query),
 					status: args.status as 'todo' | 'done' | 'in-progress' | 'cancelled' | 'paused' | 'all',
 					isPaused: typeof args.isPaused === 'boolean' ? args.isPaused : undefined,
-					dueBefore: args.dueBefore ? String(args.dueBefore) : undefined,
-					quadrant: args.quadrant ? String(args.quadrant) : undefined,
+					dueBefore: optStr(args.dueBefore),
+					quadrant: optStr(args.quadrant),
 					energyMax: typeof args.energyMax === 'number' ? args.energyMax : undefined,
-					folder: args.folder ? String(args.folder) : undefined,
+					folder: optStr(args.folder),
 					limit: typeof args.limit === 'number' ? args.limit : 20
 				});
 				return { output: JSON.stringify(res.map(t => ({
@@ -515,7 +531,7 @@ export class ToolRegistry {
 			}
 
 			case 'read_note': {
-				const filePath = String(args.filePath || '');
+				const filePath = str(args.filePath);
 				const offset = Number(args.offset) || 0;
 				const res = await this.vaultContext.readNote(filePath, undefined, offset);
 				if (!res) return { output: `Erreur: Note introuvable ou protégée par vos règles de confidentialité à l'emplacement "${filePath}".` };
@@ -527,14 +543,14 @@ export class ToolRegistry {
 			}
 
 			case 'get_note_connections': {
-				const filePath = String(args.filePath || '');
+				const filePath = str(args.filePath);
 				const res = await this.vaultContext.getNoteConnections(filePath);
 				if (!res) return { output: `Erreur: Note introuvable ou protégée par vos règles de confidentialité pour "${filePath}".` };
 				return { output: JSON.stringify(res, null, 2) };
 			}
 
 			case 'get_daily_note': {
-				const date = args.date ? String(args.date) : undefined;
+				const date = optStr(args.date);
 				const res = await this.vaultContext.getDailyNote(date);
 				return { output: JSON.stringify(res, null, 2) };
 			}
@@ -545,7 +561,7 @@ export class ToolRegistry {
 			}
 
 			case 'list_templates': {
-				const query = args.query ? String(args.query) : undefined;
+				const query = optStr(args.query);
 				const templates = this.vaultContext.listTemplates(query);
 				if (templates.length === 0) {
 					return { output: `Aucun modèle/template trouvé${query ? ` pour "${query}"` : ''} dans le coffre.` };
@@ -555,7 +571,7 @@ export class ToolRegistry {
 			}
 
 			case 'read_template': {
-				const templateName = String(args.templateName || args.name || '');
+				const templateName = str(args.templateName) || str(args.name);
 				if (!templateName) return { output: 'Erreur: Veuillez spécifier le nom ou le chemin du modèle à lire.' };
 				const tpl = await this.vaultContext.readTemplate(templateName);
 				if (!tpl) {
@@ -595,12 +611,12 @@ export class ToolRegistry {
 					};
 				}
 				try {
-					const startDate = args.startDate ? String(args.startDate) : undefined;
-					const endDate = args.endDate ? String(args.endDate) : undefined;
-					const query = args.query ? String(args.query) : undefined;
-					const location = args.location ? String(args.location) : undefined;
-					const attendee = args.attendee ? String(args.attendee) : undefined;
-					const calendarId = args.calendarId ? String(args.calendarId) : undefined;
+					const startDate = optStr(args.startDate);
+					const endDate = optStr(args.endDate);
+					const query = optStr(args.query);
+					const location = optStr(args.location);
+					const attendee = optStr(args.attendee);
+					const calendarId = optStr(args.calendarId);
 					const includePast = typeof args.includePast === 'boolean' ? args.includePast : undefined;
 					const maxResults = typeof args.maxResults === 'number' ? args.maxResults : undefined;
 
@@ -739,9 +755,9 @@ export class ToolRegistry {
 					};
 				}
 
-				const date = args.date ? String(args.date) : undefined;
-				const calendarId = args.calendarId ? String(args.calendarId) : undefined;
-				const tag = args.tag !== undefined ? String(args.tag) : undefined;
+				const date = optStr(args.date);
+				const calendarId = optStr(args.calendarId);
+				const tag = optStr(args.tag);
 				const includeOtherCalendars = typeof args.includeOtherCalendars === 'boolean' ? args.includeOtherCalendars : undefined;
 
 				const res = await CalendarTaskSyncService.syncCalendarEventsToDailyNote(app, settings, {
@@ -772,19 +788,19 @@ export class ToolRegistry {
 
 			// --- Outils d'Écriture (Propositions) ---
 			case 'propose_create_note': {
-				const folder = normalizePath(String(args.folder || '00 - Inbox'));
-				const rawName = String(args.fileName || 'Sans titre');
+				const folder = normalizePath(str(args.folder) || '00 - Inbox');
+				const rawName = str(args.fileName) || 'Sans titre';
 				const fileName = rawName.endsWith('.md') ? rawName : `${rawName}.md`;
 				const targetPath = normalizePath(`${folder}/${fileName}`);
-				const content = String(args.content || '');
-				const templateName = args.templateName ? String(args.templateName) : undefined;
+				const content = str(args.content);
+				const templateName = optStr(args.templateName);
 				const variables = (args.variables && typeof args.variables === 'object') ? args.variables as Record<string, string> : undefined;
 				const tags = Array.isArray(args.tags) ? args.tags.map(String) : undefined;
 
 				const templateLabel = templateName ? ` (Modèle: ${templateName})` : '';
 
 				const proposal: ActionProposal = {
-					id: `action-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'create_note',
 					description: `📄 Créer la note "${fileName}" dans "${folder}"${templateLabel}`,
 					selected: true,
@@ -804,10 +820,10 @@ export class ToolRegistry {
 			}
 
 			case 'propose_edit_note': {
-				const targetPath = normalizePath(String(args.filePath || ''));
-				const replacement = String(args.replacement ?? args.content ?? args.entryText ?? '');
-				const section = args.section ? String(args.section) : undefined;
-				const find = args.find ? String(args.find) : undefined;
+				const targetPath = normalizePath(str(args.filePath));
+				const replacement = str(args.replacement) || str(args.content) || str(args.entryText);
+				const section = optStr(args.section);
+				const find = optStr(args.find);
 				const note = await this.vaultContext.readRawNote(targetPath);
 				if (!note) return { output: `Erreur : note introuvable ou protégée par vos règles de confidentialité à l'emplacement "${targetPath}".` };
 				const located = locateEdit(note.content, { section, find });
@@ -815,7 +831,7 @@ export class ToolRegistry {
 
 				const where = find ? 'un passage' : section ? `la section « ${section} »` : 'le contenu';
 				const proposal: ActionProposal = {
-					id: `action-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'edit_note',
 					description: `✏️ Modifier ${where} de "${note.file.basename}"`,
 					selected: true,
@@ -832,12 +848,12 @@ export class ToolRegistry {
 			}
 
 			case 'propose_append_to_note': {
-				const targetPath = normalizePath(String(args.filePath || ''));
-				const entryText = String(args.entryText || '');
-				const section = args.section ? String(args.section) : undefined;
+				const targetPath = normalizePath(str(args.filePath));
+				const entryText = str(args.entryText);
+				const section = optStr(args.section);
 
 				const proposal: ActionProposal = {
-					id: `action-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'append_to_note',
 					description: `📝 Ajouter du contenu dans "${targetPath}"${section ? ` (Section ${section})` : ''}`,
 					selected: true,
@@ -853,11 +869,11 @@ export class ToolRegistry {
 			}
 
 			case 'propose_create_task': {
-				const targetPath = normalizePath(String(args.filePath || ''));
-				const rawTitle = String(args.taskTitle || '');
+				const targetPath = normalizePath(str(args.filePath));
+				const rawTitle = str(args.taskTitle);
 				const taskTitle = TaskMutator.cleanTaskPrefix(rawTitle);
-				const dueDate = args.dueDate ? String(args.dueDate) : undefined;
-				const startDate = args.startDate ? String(args.startDate) : undefined;
+				const dueDate = optStr(args.dueDate);
+				const startDate = optStr(args.startDate);
 				const priority = args.priority as 'highest' | 'high' | 'medium' | 'normal' | 'low' | 'lowest' | undefined;
 				const energy = typeof args.energy === 'number' ? args.energy : undefined;
 				const pieces = typeof args.pieces === 'number' ? args.pieces : undefined;
@@ -866,7 +882,7 @@ export class ToolRegistry {
 				const linkedNotes = Array.isArray(args.linkedNotes) ? args.linkedNotes.map(String) : undefined;
 
 				const proposal: ActionProposal = {
-					id: `action-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'create_task',
 					description: `⏰ Créer la tâche « ${taskTitle} » dans "${targetPath}"`,
 					selected: true,
@@ -889,18 +905,18 @@ export class ToolRegistry {
 			}
 
 			case 'propose_update_task': {
-				const targetPath = normalizePath(String(args.filePath || ''));
+				const targetPath = normalizePath(str(args.filePath));
 				const lineNumber = Number(args.lineNumber || 1);
 
 				const proposal: ActionProposal = {
-					id: `action-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'update_task',
 					description: `✏️ Modifier la tâche à la ligne ${lineNumber} dans "${targetPath}"`,
 					selected: true,
 					targetPath,
 					lineNumber,
-					newStatus: args.newStatus ? String(args.newStatus) : undefined,
-					newDueDate: args.newDueDate ? String(args.newDueDate) : undefined,
+					newStatus: optStr(args.newStatus),
+					newDueDate: optStr(args.newDueDate),
 					newPriority: args.newPriority as 'highest' | 'high' | 'medium' | 'normal' | 'low' | 'lowest' | undefined,
 					newEnergy: typeof args.newEnergy === 'number' ? args.newEnergy : undefined,
 					newMatrixQuadrant: args.newMatrixQuadrant as 'q1' | 'q2' | 'q3' | 'q4' | undefined
@@ -913,7 +929,7 @@ export class ToolRegistry {
 			}
 
 			case 'propose_decompose_task': {
-				const targetPath = normalizePath(String(args.filePath || ''));
+				const targetPath = normalizePath(str(args.filePath));
 				const parentLineNumber = Number(args.parentLineNumber || 1);
 				const subtaskStrings = Array.isArray(args.subtasks) ? args.subtasks.map(String) : [];
 
@@ -922,7 +938,7 @@ export class ToolRegistry {
 					.filter(st => st.title.length > 0);
 
 				const proposal: ActionProposal = {
-					id: `action-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'decompose_task',
 					description: `🧩 Décomposer la tâche (ligne ${parentLineNumber}) en ${subtasks.length} sous-tâches`,
 					selected: true,
@@ -938,12 +954,12 @@ export class ToolRegistry {
 			}
 
 			case 'propose_link_notes': {
-				const targetPath = normalizePath(String(args.sourceFilePath || ''));
-				const targetNoteName = String(args.targetNoteName || '');
-				const contextExplanation = args.contextExplanation ? String(args.contextExplanation) : undefined;
+				const targetPath = normalizePath(str(args.sourceFilePath));
+				const targetNoteName = str(args.targetNoteName);
+				const contextExplanation = optStr(args.contextExplanation);
 
 				const proposal: ActionProposal = {
-					id: `action-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'link_notes',
 					description: `🔗 Lier "${targetPath}" avec [[${targetNoteName}]]`,
 					selected: true,
@@ -959,11 +975,11 @@ export class ToolRegistry {
 			}
 
 			case 'propose_move_note': {
-				const targetPath = normalizePath(String(args.sourceFilePath || ''));
-				const destinationFolder = normalizePath(String(args.destinationFolder || ''));
+				const targetPath = normalizePath(str(args.sourceFilePath));
+				const destinationFolder = normalizePath(str(args.destinationFolder));
 
 				const proposal: ActionProposal = {
-					id: `action-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'move_note',
 					description: `📁 Déplacer "${targetPath}" vers "${destinationFolder}"`,
 					selected: true,
@@ -978,18 +994,18 @@ export class ToolRegistry {
 			}
 
 			case 'propose_create_calendar_event': {
-				const title = String(args.title || 'Nouvel événement');
-				const startDate = String(args.startDate || new Date().toISOString().split('T')[0]);
-				const startTime = args.startTime ? String(args.startTime) : undefined;
-				const endDate = args.endDate ? String(args.endDate) : undefined;
-				const endTime = args.endTime ? String(args.endTime) : undefined;
-				const description = args.description ? String(args.description) : undefined;
-				const location = args.location ? String(args.location) : undefined;
-				const calendarId = args.calendarId ? String(args.calendarId) : (this.settings?.defaultCalendarId || 'primary');
+				const title = str(args.title) || 'Nouvel événement';
+				const startDate = str(args.startDate) || new Date().toISOString().split('T')[0];
+				const startTime = optStr(args.startTime);
+				const endDate = optStr(args.endDate);
+				const endTime = optStr(args.endTime);
+				const description = optStr(args.description);
+				const location = optStr(args.location);
+				const calendarId = optStr(args.calendarId) ?? (this.settings?.defaultCalendarId || 'primary');
 
 				const timeLabel = startTime ? ` à ${startTime}${endTime ? `-${endTime}` : ''}` : ' (toute la journée)';
 				const proposal: ActionProposal = {
-					id: `action-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'create_calendar_event',
 					description: `📅 Agenda Google : Créer "${title}" le ${startDate}${timeLabel}`,
 					selected: true,
@@ -1011,18 +1027,18 @@ export class ToolRegistry {
 			}
 
 			case 'propose_update_calendar_event': {
-				const eventId = String(args.eventId || '');
-				const title = args.title ? String(args.title) : undefined;
-				const startDate = args.startDate ? String(args.startDate) : undefined;
-				const startTime = args.startTime ? String(args.startTime) : undefined;
-				const endDate = args.endDate ? String(args.endDate) : undefined;
-				const endTime = args.endTime ? String(args.endTime) : undefined;
-				const description = args.description ? String(args.description) : undefined;
-				const location = args.location ? String(args.location) : undefined;
-				const calendarId = args.calendarId ? String(args.calendarId) : (this.settings?.defaultCalendarId || 'primary');
+				const eventId = str(args.eventId);
+				const title = optStr(args.title);
+				const startDate = optStr(args.startDate);
+				const startTime = optStr(args.startTime);
+				const endDate = optStr(args.endDate);
+				const endTime = optStr(args.endTime);
+				const description = optStr(args.description);
+				const location = optStr(args.location);
+				const calendarId = optStr(args.calendarId) ?? (this.settings?.defaultCalendarId || 'primary');
 
 				const proposal: ActionProposal = {
-					id: `action-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'update_calendar_event',
 					description: `📅 Agenda Google : Mettre à jour l'événement "${title || eventId}"`,
 					selected: true,
@@ -1046,7 +1062,7 @@ export class ToolRegistry {
 
 			// --- Outils d'Interaction Workspace & Commandes Obsidian ---
 			case 'open_note': {
-				const filePath = String(args.filePath || '');
+				const filePath = str(args.filePath);
 				const newLeaf = Boolean(args.newLeaf);
 				const lineNumber = typeof args.lineNumber === 'number' ? args.lineNumber : undefined;
 
@@ -1063,7 +1079,7 @@ export class ToolRegistry {
 			}
 
 			case 'search_commands': {
-				const query = args.query ? String(args.query) : undefined;
+				const query = optStr(args.query);
 				const limit = typeof args.limit === 'number' ? args.limit : 30;
 
 				const cmds = this.vaultContext.searchObsidianCommands(query, limit);
@@ -1079,7 +1095,7 @@ export class ToolRegistry {
 			}
 
 			case 'execute_command': {
-				const commandId = String(args.commandId || '');
+				const commandId = str(args.commandId);
 				if (!commandId) {
 					return { output: 'Erreur: Identifiant ou nom de commande non spécifié.' };
 				}
@@ -1097,12 +1113,12 @@ export class ToolRegistry {
 			}
 
 			case 'propose_open_note': {
-				const filePath = String(args.filePath || '');
+				const filePath = str(args.filePath);
 				const newLeaf = Boolean(args.newLeaf);
 				const lineNumber = typeof args.lineNumber === 'number' ? args.lineNumber : undefined;
 
 				const proposal: ActionProposal = {
-					id: `action-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'open_note',
 					description: `📖 Ouvrir la note "[[${filePath}]]" dans l'éditeur${newLeaf ? ' (nouvel onglet)' : ''}`,
 					selected: true,
@@ -1118,10 +1134,10 @@ export class ToolRegistry {
 			}
 
 			case 'propose_execute_command': {
-				const commandId = String(args.commandId || '');
+				const commandId = str(args.commandId);
 
 				const proposal: ActionProposal = {
-					id: `action-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+					id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 					type: 'execute_command',
 					description: `⚡ Exécuter la commande Obsidian "${commandId}"`,
 					selected: true,

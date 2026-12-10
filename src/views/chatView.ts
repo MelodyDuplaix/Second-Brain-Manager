@@ -21,7 +21,8 @@ import { conversationFileName, conversationTitle, parseConversation, replaceConv
 import { ConversationPickerModal } from '../modals/conversationPickerModal';
 import { TaskMatchMode, isTaskMatch } from './chatTaskMatch';
 import { llmLimits } from '../services/llmLimits';
-
+
+import { asyncHandler } from '../utils/asyncHandler';
 export const VIEW_TYPE_CHAT = 'sbm-chat-view';
 
 export class ChatView extends ItemView {
@@ -199,7 +200,7 @@ export class ChatView extends ItemView {
 		}, { passive: true });
 
 		// Délégation globale de clics : résout les wikilinks cliquables sans bloquer la sélection de texte
-		this.messagesContainerEl.addEventListener('click', async (e: MouseEvent) => {
+		this.messagesContainerEl.addEventListener('click', asyncHandler(async (e: MouseEvent) => {
 			// Si l'utilisateur est en train de sélectionner du texte avec la souris, ne rien faire
 			const selection = window.getSelection();
 			if (selection && selection.toString().trim().length > 0) {
@@ -222,7 +223,7 @@ export class ChatView extends ItemView {
 					await this.app.workspace.openLinkText(cleanPath, '', false);
 				}
 			}
-		});
+		}));
 
 		this.renderFullMessages();
 
@@ -277,7 +278,7 @@ export class ChatView extends ItemView {
 		setIcon(voiceBtn, 'mic');
 		voiceBtn.title = 'Parler à l\'assistant (Dictée vocale)';
 		voiceBtn.addEventListener('click', () => {
-			this.toggleVoiceRecording(voiceBtn, inputCard);
+			void this.toggleVoiceRecording(voiceBtn, inputCard);
 		});
 
 		// Pastille de progression vocale in-situ (à côté du micro)
@@ -290,7 +291,7 @@ export class ChatView extends ItemView {
 		setIcon(this.sendBtnEl, 'arrow-up');
 		this.sendBtnEl.title = 'Envoyer (Entrée)';
 
-		this.sendBtnEl.addEventListener('click', () => this.handleSendMessage());
+		this.sendBtnEl.addEventListener('click', asyncHandler(() => this.handleSendMessage()));
 
 		this.textareaEl.addEventListener('keydown', (e: KeyboardEvent) => {
 			if (this.slashSuggest?.handleKey(e)) return;
@@ -306,7 +307,7 @@ export class ChatView extends ItemView {
 					return;
 				}
 				e.preventDefault();
-				this.handleSendMessage();
+				void this.handleSendMessage();
 			} else if (e.key === '@') {
 				window.setTimeout(() => {
 					new ContextPickerModal(this.app, (item) => {
@@ -543,7 +544,7 @@ export class ChatView extends ItemView {
 			card.addEventListener('click', () => {
 				if (this.textareaEl) {
 					this.textareaEl.value = p.prompt;
-					this.handleSendMessage();
+					void this.handleSendMessage();
 				}
 			});
 		});
@@ -581,7 +582,7 @@ export class ChatView extends ItemView {
 				text: 'Annuler'
 			});
 
-			saveBtn.addEventListener('click', async () => {
+			saveBtn.addEventListener('click', asyncHandler(async () => {
 				const newText = editTextarea.value.trim();
 				if (!newText) return;
 
@@ -595,7 +596,7 @@ export class ChatView extends ItemView {
 
 				// Relance la génération de l'assistant à partir de cette modification
 				await this.triggerAssistantGeneration();
-			});
+			}));
 
 			cancelBtn.addEventListener('click', () => {
 
@@ -612,14 +613,14 @@ export class ChatView extends ItemView {
 		const textContentEl = bubbleEl.createDiv({ cls: 'sbm-msg-text-content' });
 		if (msg.content) {
 			const cleanedContent = this.cleanWikilinkSyntax(msg.content);
-			MarkdownRenderer.render(this.app, cleanedContent, textContentEl, '', this);
+			void MarkdownRenderer.render(this.app, cleanedContent, textContentEl, '', this);
 
 			// Intégration in-place des widgets de tâches au cœur du message
 			const promptSession = this.promptSessions.get(msg);
 			if (promptSession) {
 				this.renderApplyBar(bubbleEl, msg, promptSession);
 			} else if (msg.role === 'assistant') {
-				this.upgradeTaskElementsInPlace(textContentEl, msg.content, msg.tasks);
+				void this.upgradeTaskElementsInPlace(textContentEl, msg.content, msg.tasks);
 
 				if (msg.proposals && msg.proposals.length > 0) {
 					ActionPreviewWidget.render(bubbleEl, msg.proposals, this.actionExecutor, this.app);
@@ -636,9 +637,9 @@ export class ChatView extends ItemView {
 								text: `📄 Ouvrir la note : ${cleanName}`
 							});
 							btn.title = `Ouvrir ${targetPath} directement dans l'éditeur`;
-							btn.addEventListener('click', async () => {
+							btn.addEventListener('click', asyncHandler(async () => {
 								await ActionPreviewWidget.openNote(this.app, targetPath);
-							});
+							}));
 						});
 					}
 				}
@@ -659,12 +660,12 @@ export class ChatView extends ItemView {
 		const copyBtn = actionsGroup.createEl('button', { cls: 'sbm-msg-action-icon-btn' });
 		setIcon(copyBtn, 'copy');
 		copyBtn.title = 'Copier le message';
-		copyBtn.addEventListener('click', async () => {
+		copyBtn.addEventListener('click', asyncHandler(async () => {
 			await navigator.clipboard.writeText(msg.content);
 			new Notice('Message copié dans le presse-papier !');
 			setIcon(copyBtn, 'check');
 			window.setTimeout(() => setIcon(copyBtn, 'copy'), 1500);
-		});
+		}));
 
 		// 2. Bouton Éditer (pour messages utilisateur -> édition in-place)
 		if (msg.role === 'user') {
@@ -682,7 +683,7 @@ export class ChatView extends ItemView {
 			const retryBtn = actionsGroup.createEl('button', { cls: 'sbm-msg-action-icon-btn sbm-msg-retry-btn' });
 			setIcon(retryBtn, 'rotate-cw');
 			retryBtn.title = 'Réessayer / Régénérer la réponse';
-			retryBtn.addEventListener('click', async () => {
+			retryBtn.addEventListener('click', asyncHandler(async () => {
 				const session = this.promptSessions.get(msg);
 				if (session) {
 					this.messages.splice(msgIndex);
@@ -692,7 +693,7 @@ export class ChatView extends ItemView {
 				this.messages.splice(msgIndex); // Retire cette réponse et les suivantes
 				this.renderFullMessages(true);
 				await this.triggerAssistantGeneration();
-			});
+			}));
 		}
 
 		// 4. Bouton Supprimer (Actif sur TOUS les messages : utilisateur ET assistant)
@@ -1250,9 +1251,9 @@ export class ChatView extends ItemView {
 							text: `📄 Ouvrir la note : ${cleanName}`
 						});
 						btn.title = `Ouvrir ${targetPath} directement dans l'éditeur`;
-						btn.addEventListener('click', async () => {
+						btn.addEventListener('click', asyncHandler(async () => {
 							await ActionPreviewWidget.openNote(this.app, targetPath);
-						});
+						}));
 					});
 				}
 			}
@@ -1266,24 +1267,24 @@ export class ChatView extends ItemView {
 			const copyBtn = actionsGroup.createEl('button', { cls: 'sbm-msg-action-icon-btn' });
 			setIcon(copyBtn, 'copy');
 			copyBtn.title = 'Copier la réponse';
-			copyBtn.addEventListener('click', async () => {
+			copyBtn.addEventListener('click', asyncHandler(async () => {
 				await navigator.clipboard.writeText(agentResponse.text);
 				new Notice('Réponse copiée dans le presse-papier !');
 				setIcon(copyBtn, 'check');
 				window.setTimeout(() => setIcon(copyBtn, 'copy'), 1500);
-			});
+			}));
 
 			const retryBtn = actionsGroup.createEl('button', { cls: 'sbm-msg-action-icon-btn sbm-msg-retry-btn' });
 			setIcon(retryBtn, 'rotate-cw');
 			retryBtn.title = 'Réessayer / Régénérer la réponse';
-			retryBtn.addEventListener('click', async () => {
+			retryBtn.addEventListener('click', asyncHandler(async () => {
 				const idx = this.messages.indexOf(assistantMsg);
 				if (idx !== -1) {
 					this.messages.splice(idx);
 				}
 				this.renderFullMessages();
 				await this.triggerAssistantGeneration();
-			});
+			}));
 
 			const delBtn = actionsGroup.createEl('button', { cls: 'sbm-msg-action-icon-btn' });
 			setIcon(delBtn, 'trash');
@@ -1350,10 +1351,10 @@ export class ChatView extends ItemView {
 					text: '🔄 Réessayer'
 				});
 				retryBtn.title = 'Relancer la génération de la réponse';
-				retryBtn.addEventListener('click', async () => {
+				retryBtn.addEventListener('click', asyncHandler(async () => {
 					msgEl.remove();
 					await this.triggerAssistantGeneration();
-				});
+				}));
 
 				// Bouton Gérer les clés d'API
 				const secretsBtn = actionsBar.createEl('button', {
@@ -1375,12 +1376,12 @@ export class ChatView extends ItemView {
 					text: '📋 Copier l\'erreur'
 				});
 				copyErrorBtn.title = 'Copier le message d\'erreur dans le presse-papier';
-				copyErrorBtn.addEventListener('click', async () => {
+				copyErrorBtn.addEventListener('click', asyncHandler(async () => {
 					await navigator.clipboard.writeText(errorMsg);
 					new Notice('Erreur copiée dans le presse-papier !');
 					copyErrorBtn.setText('✓ Copié !');
 					window.setTimeout(() => copyErrorBtn.setText('📋 Copier l\'erreur'), 2000);
-				});
+				}));
 
 				new Notice(`Erreur IA : ${errorMsg.slice(0, 80)}...`);
 			}
@@ -1564,7 +1565,7 @@ export class ChatView extends ItemView {
 			text: 'Terminer'
 		});
 		stopBtn.addEventListener('click', () => {
-			this.stopVoiceRecording(voiceBtn);
+			void this.stopVoiceRecording(voiceBtn);
 		});
 	}
 }

@@ -12,6 +12,7 @@ import { GamificationService } from '../services/gamificationService';
 import { DomUtils } from '../utils/domUtils';
 import SecondBrainPlugin from '../main';
 
+import { asyncHandler } from '../utils/asyncHandler';
 export const VIEW_TYPE_DASHBOARD = 'sbm-dashboard-view';
 
 export class DashboardView extends ItemView {
@@ -141,10 +142,10 @@ export class DashboardView extends ItemView {
 				text: `⏸️ ${pausedTasks.length} en pause`
 			});
 			pausedBadge.title = 'Cliquer pour filtrer uniquement les tâches en pause';
-			pausedBadge.addEventListener('click', async () => {
+			pausedBadge.addEventListener('click', asyncHandler(async () => {
 				this.taskFilterMode = this.taskFilterMode === 'paused' ? 'active' : 'paused';
 				await this.render();
-			});
+			}));
 		}
 		const dueCount = activeTasks.filter(t => !!t.dueDate || !!t.scheduledDate).length;
 		if (dueCount > 0) {
@@ -180,10 +181,10 @@ export class DashboardView extends ItemView {
 				cls: `sbm-filter-chip ${this.taskFilterMode === c.key ? 'is-active' : ''}`,
 				text: c.label
 			});
-			chip.addEventListener('click', async () => {
+			chip.addEventListener('click', asyncHandler(async () => {
 				this.taskFilterMode = c.key;
 				await this.render();
-			});
+			}));
 		});
 
 		const sectionsContainer = container.createDiv({ cls: 'sbm-sections-wrapper' });
@@ -256,7 +257,7 @@ export class DashboardView extends ItemView {
 			const historyLink = statsCard.createDiv({ cls: 'sbm-history-link-row' });
 			const linkBtn = historyLink.createEl('button', { cls: 'sbm-history-btn', text: '📜 Consulter l\'historique des pièces (annuler un missclick)' });
 			linkBtn.addEventListener('click', () => {
-				this.plugin.activateHistoryView();
+				void this.plugin.activateHistoryView();
 			});
 
 			// Répartition par catégorie
@@ -359,9 +360,9 @@ export class DashboardView extends ItemView {
 			const titleRow = infoEl.createDiv({ cls: 'sbm-task-title-row' });
 			const titleEl = titleRow.createSpan({ cls: 'sbm-task-title sbm-clickable-link', text: task.title });
 			titleEl.title = `Cliquer pour ouvrir ${task.filePath} L:${task.lineNumber}`;
-			titleEl.addEventListener('click', async () => {
+			titleEl.addEventListener('click', asyncHandler(async () => {
 				await this.openTaskLocation(task);
-			});
+			}));
 
 			if (isPaused) {
 				const pauseBadge = titleRow.createSpan({ cls: 'sbm-task-pause-indicator', text: '⏸️ En pause' });
@@ -369,9 +370,9 @@ export class DashboardView extends ItemView {
 			}
 
 			const fileEl = infoEl.createSpan({ cls: 'sbm-task-file sbm-clickable-link', text: `📄 ${task.filePath.split('/').pop()}:${task.lineNumber}` });
-			fileEl.addEventListener('click', async () => {
+			fileEl.addEventListener('click', asyncHandler(async () => {
 				await this.openTaskLocation(task);
-			});
+			}));
 
 			const metaEl = infoEl.createDiv({ cls: 'sbm-task-meta' });
 
@@ -401,7 +402,7 @@ export class DashboardView extends ItemView {
 			const currentQuad = matrixAdapter.getQuadrant(task);
 			const matrixLabel = currentQuad ? `#${currentQuad.toUpperCase()}` : '+ Quadrant';
 			const matrixTag = metaEl.createSpan({ cls: 'sbm-meta-tag matrix sbm-editable-tag', text: task.matrixTag || matrixLabel });
-			matrixTag.addEventListener('click', () => this.editMatrixInline(task));
+			matrixTag.addEventListener('click', asyncHandler(() => this.editMatrixInline(task)));
 			if (!MatrixFeature.isEnabled()) matrixTag.hide();
 
 			const actionGroup = cardEl.createDiv({ cls: 'sbm-action-group' });
@@ -411,32 +412,32 @@ export class DashboardView extends ItemView {
 				text: isPaused ? '▶️ Reprendre' : '⏸️ Mettre en pause'
 			});
 			pauseBtn.title = isPaused ? 'Reprendre la tâche' : 'Mettre cette tâche en pause';
-			pauseBtn.addEventListener('click', async () => {
+			pauseBtn.addEventListener('click', asyncHandler(async () => {
 				await this.togglePauseTask(task);
-			});
+			}));
 
 			const completeBtn = actionGroup.createEl('button', { cls: 'sbm-action-btn complete', text: '✅ Terminer' });
 			completeBtn.title = 'Terminer la tâche et réclamer les pièces';
-			completeBtn.addEventListener('click', async () => {
+			completeBtn.addEventListener('click', asyncHandler(async () => {
 				await this.completeTask(task);
 				await this.render();
-			});
+			}));
 
 			const deferBtn = actionGroup.createEl('button', { cls: 'sbm-action-btn defer', text: '⏩ Reporter' });
 			deferBtn.title = 'Reporter l\'échéance à demain';
-			deferBtn.addEventListener('click', async () => {
+			deferBtn.addEventListener('click', asyncHandler(async () => {
 				await this.deferTaskDate(task);
 				new Notice(`Tâche reportée au lendemain : ${task.title}`);
 				await this.render();
-			});
+			}));
 
 			const decomposeBtn = actionGroup.createEl('button', { cls: 'sbm-action-btn decompose', text: '🧩 Décomposer' });
 			decomposeBtn.title = 'Insérer une nouvelle sous-tâche';
-			decomposeBtn.addEventListener('click', async () => {
+			decomposeBtn.addEventListener('click', asyncHandler(async () => {
 				await this.decomposeTask(task);
 				new Notice(`Sous-tâche ajoutée à : ${task.title}`);
 				await this.render();
-			});
+			}));
 
 			const deleteBtn = actionGroup.createEl('button', { cls: 'sbm-action-btn delete' });
 			setIcon(deleteBtn, 'trash-2');
@@ -449,7 +450,7 @@ export class DashboardView extends ItemView {
 				deleteBtn.title = 'Supprimer cette tâche de la note';
 				armTimer = null;
 			};
-			deleteBtn.addEventListener('click', async () => {
+			deleteBtn.addEventListener('click', asyncHandler(async () => {
 				if (armTimer === null) {
 					deleteBtn.addClass('is-armed');
 					deleteBtn.setText('Confirmer ?');
@@ -467,7 +468,7 @@ export class DashboardView extends ItemView {
 					new Notice(`Impossible de retrouver la tâche : ${task.title}`);
 					disarm();
 				}
-			});
+			}));
 		});
 
 		if (allowExpand && tasks.length > 30) {
@@ -476,10 +477,10 @@ export class DashboardView extends ItemView {
 				cls: 'sbm-expand-btn',
 				text: this.showAllTodoTasks ? `🔼 Réduire l'affichage (30/${tasks.length})` : `🔽 Afficher toutes les tâches (${tasks.length})`
 			});
-			toggleBtn.addEventListener('click', async () => {
+			toggleBtn.addEventListener('click', asyncHandler(async () => {
 				this.showAllTodoTasks = !this.showAllTodoTasks;
 				await this.render();
-			});
+			}));
 		}
 	}
 
@@ -604,8 +605,8 @@ export class DashboardView extends ItemView {
 		const results = await Promise.all(
 			files.map(async (file) => {
 				try {
-					const content = (typeof (this.app.vault as any).cachedRead === 'function')
-						? await (this.app.vault as any).cachedRead(file)
+					const content = (typeof this.app.vault.cachedRead === 'function')
+						? await this.app.vault.cachedRead(file)
 						: await this.app.vault.read(file);
 					return TaskParser.parseAllTasks(content, file.path, this.plugin.settings);
 				} catch {

@@ -4,7 +4,8 @@ import { ModelPickerModal } from './modelPickerModal';
 import type { LLMProvider } from '../models/llm';
 import { REFERENCE_ICONS, REFERENCE_LABELS, ReferenceKind } from '../models/prompt';
 import type { DestinationChoice, PromptSessionUI } from '../services/prompts/promptRunner';
-
+
+import { asyncHandler } from '../utils/asyncHandler';
 /** Sources proposées par le bouton « + » de la barre de contexte. */
 const ADDABLE_REFERENCES: ReferenceKind[] = ['title', 'properties', 'note', 'open-notes', 'outlinks', 'backlinks', 'daily-note', 'clipboard', 'input'];
 
@@ -104,7 +105,7 @@ export class NoteActionModal extends Modal {
 			if (!instruction || this.isLoading) return;
 			await this.executeFollowUp(instruction);
 		};
-		this.followupBtnEl.addEventListener('click', triggerFollowup);
+		this.followupBtnEl.addEventListener('click', asyncHandler(triggerFollowup));
 		this.followupInputEl.addEventListener('keydown', (e) => {
 			if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
 				e.preventDefault();

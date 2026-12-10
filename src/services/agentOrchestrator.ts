@@ -1,4 +1,4 @@
-import { App, normalizePath, TFile } from 'obsidian';
+import { App, normalizePath, TFile, moment } from 'obsidian';
 import { ChatMessage, LLMConfig } from '../models/llm';
 import { LLMService } from './llmService';
 import { VaultContextService } from './vaultContextService';
@@ -115,9 +115,8 @@ export class AgentOrchestrator {
 		
 		let chosenName = today;
 		try {
-			if (typeof (this.app as any).moment === 'function' || typeof (window as any).moment === 'function') {
-				const momentFn = (this.app as any).moment || (window as any).moment;
-				const m = momentFn(today, 'YYYY-MM-DD');
+			if (typeof moment === 'function') {
+								const m = moment(today, 'YYYY-MM-DD');
 				if (m.isValid() && dailyConfig.format) {
 					chosenName = m.format(dailyConfig.format);
 				}

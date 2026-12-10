@@ -5,7 +5,8 @@ import { MatrixAdapterFactory, MatrixQuadrant, MatrixFeature } from '../adapters
 import { InlineMetaPopover } from './inlineMetaPopover';
 import SecondBrainPlugin from '../main';
 import { colorTaskCard } from '../services/ruleStyling';
-
+
+import { asyncHandler } from '../utils/asyncHandler';
 export class TaskCardWidget {
 	private static popover = new InlineMetaPopover();
 
@@ -30,18 +31,18 @@ export class TaskCardWidget {
 
 		// Clic sur le titre pour ouvrir la note à la ligne exacte
 		titleEl.title = `Ouvrir ${task.filePath} à la ligne ${task.lineNumber}`;
-		titleEl.addEventListener('click', async () => {
+		titleEl.addEventListener('click', asyncHandler(async () => {
 			await TaskCardWidget.openTaskLocation(plugin.app, task);
-		});
+		}));
 
 		const filePill = topRow.createSpan({
 			cls: 'sbm-chat-task-file-pill',
 			text: `📄 ${task.filePath.split('/').pop()}:${task.lineNumber}`
 		});
 		filePill.title = `Ouvrir ${task.filePath}`;
-		filePill.addEventListener('click', async () => {
+		filePill.addEventListener('click', asyncHandler(async () => {
 			await TaskCardWidget.openTaskLocation(plugin.app, task);
-		});
+		}));
 
 		// 2. Ligne des badges modifiables (Échéance, Énergie, Priorité, Matrice, Pièces)
 		const badgesRow = cardEl.createDiv({ cls: 'sbm-chat-task-badges' });
@@ -121,7 +122,7 @@ export class TaskCardWidget {
 		});
 		matrixBadge.title = 'Cliquer pour changer le quadrant de matrice Eisenhower';
 		if (!MatrixFeature.isEnabled()) matrixBadge.hide();
-		matrixBadge.addEventListener('click', async () => {
+		matrixBadge.addEventListener('click', asyncHandler(async () => {
 			const order: MatrixQuadrant[] = ['q1', 'q2', 'q3', 'q4'];
 			const nextQuad = order[(order.indexOf(currentQuad || 'q4') + 1) % order.length];
 			const nextTag = matrixAdapter.formatTag(nextQuad);
@@ -133,7 +134,7 @@ export class TaskCardWidget {
 			matrixBadge.setText(nextTag);
 			newNotice(`Quadrant mis à jour : ${nextTag}`);
 			if (onTaskUpdated) onTaskUpdated();
-		});
+		}));
 
 		// Pièces modifiables
 		const piecesText = task.pieces ? `🪙 ${task.pieces}` : '+ 🪙 Pièces';
@@ -211,7 +212,7 @@ export class TaskCardWidget {
 			cardEl.addClass('is-paused');
 		}
 		pauseBtn.title = 'Mettre cette tâche en pause ou la reprendre';
-		pauseBtn.addEventListener('click', async () => {
+		pauseBtn.addEventListener('click', asyncHandler(async () => {
 			const currentlyPaused = Boolean(task.isPaused || task.status === 'paused');
 			const newPaused = !currentlyPaused;
 
@@ -235,24 +236,24 @@ export class TaskCardWidget {
 				newNotice(`▶️ Tâche reprise : ${task.title}`);
 			}
 			if (onTaskUpdated) onTaskUpdated();
-		});
+		}));
 
 		// Bouton Terminer & Réclamer
 		const completeBtn = actionsRow.createEl('button', { cls: 'sbm-chat-task-btn complete', text: '✅ Terminer' });
 		completeBtn.title = 'Terminer la tâche et réclamer les pièces';
-		completeBtn.addEventListener('click', async () => {
+		completeBtn.addEventListener('click', asyncHandler(async () => {
 			await TaskCardWidget.setTaskCompleted(plugin, task, true);
 			checkbox.checked = true;
 			checkbox.indeterminate = false;
 			cardEl.addClass('is-completed');
 			cardEl.removeClass('is-in-progress');
 			if (onTaskUpdated) onTaskUpdated();
-		});
+		}));
 
 		// Bouton Reporter à demain (+1 jour)
 		const deferBtn = actionsRow.createEl('button', { cls: 'sbm-chat-task-btn defer', text: '⏩ Reporter' });
 		deferBtn.title = 'Reporter l\'échéance à demain';
-		deferBtn.addEventListener('click', async () => {
+		deferBtn.addEventListener('click', asyncHandler(async () => {
 			const tomorrow = new Date();
 			tomorrow.setDate(tomorrow.getDate() + 1);
 			const tomorrowStr = tomorrow.toISOString().split('T')[0];
@@ -265,15 +266,15 @@ export class TaskCardWidget {
 			dueBadge.removeClass('is-overdue');
 			newNotice(`Tâche reportée au ${tomorrowStr} : ${task.title}`);
 			if (onTaskUpdated) onTaskUpdated();
-		});
+		}));
 
 		// Bouton Ouvrir
 		const openBtn = actionsRow.createEl('button', { cls: 'sbm-chat-task-btn open' });
 		setIcon(openBtn, 'external-link');
 		openBtn.title = 'Aller à la tâche dans la note';
-		openBtn.addEventListener('click', async () => {
+		openBtn.addEventListener('click', asyncHandler(async () => {
 			await TaskCardWidget.openTaskLocation(plugin.app, task);
-		});
+		}));
 
 		// Bouton Supprimer (confirmation en deux clics)
 		const deleteBtn = actionsRow.createEl('button', { cls: 'sbm-chat-task-btn delete' });
@@ -287,7 +288,7 @@ export class TaskCardWidget {
 			deleteBtn.title = 'Supprimer cette tâche de la note';
 			deleteArmTimer = null;
 		};
-		deleteBtn.addEventListener('click', async () => {
+		deleteBtn.addEventListener('click', asyncHandler(async () => {
 			if (deleteArmTimer === null) {
 				deleteBtn.addClass('is-armed');
 				deleteBtn.setText('Confirmer ?');
@@ -306,10 +307,10 @@ export class TaskCardWidget {
 				newNotice(`Impossible de retrouver la tâche : ${task.title}`);
 				disarmDelete();
 			}
-		});
+		}));
 
 		// Interaction avec la checkbox pour terminer la tâche
-		checkbox.addEventListener('change', async () => {
+		checkbox.addEventListener('change', asyncHandler(async () => {
 			const isDone = checkbox.checked;
 			await TaskCardWidget.setTaskCompleted(plugin, task, isDone);
 			cardEl.toggleClass('is-completed', isDone);
@@ -318,7 +319,7 @@ export class TaskCardWidget {
 				checkbox.indeterminate = false;
 			}
 			if (onTaskUpdated) onTaskUpdated();
-		});
+		}));
 
 		if (task.completed || task.status === 'done') {
 			cardEl.addClass('is-completed');

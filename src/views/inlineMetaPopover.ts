@@ -1,3 +1,5 @@
+import { asyncHandler } from '../utils/asyncHandler';
+
 export interface PopoverFieldConfig {
 	title: string;
 	type: 'date' | 'number' | 'priority-select' | 'text';
@@ -6,7 +8,8 @@ export interface PopoverFieldConfig {
 	min?: number;
 	max?: number;
 	options?: { label: string; value: string }[];
-	onSubmit: (value: string) => void;
+	/** Valeur choisie ; peut être asynchrone (l'erreur éventuelle est journalisée). */
+	onSubmit: (value: string) => unknown;
 	/** Champ texte : branche une autocomplétion (ex. liens et tags) ; isBusy() vrai quand Entrée/Échap lui reviennent */
 	attachSuggest?: (input: HTMLInputElement) => { isBusy(): boolean; close(): void };
 }
@@ -46,7 +49,7 @@ export class InlineMetaPopover {
 				const btn = optionsList.createEl('button', { cls: 'sbm-priority-btn', text: p.label });
 				btn.addEventListener('click', () => {
 					this.close();
-					config.onSubmit(p.value);
+					asyncHandler(config.onSubmit)(p.value);
 				});
 			});
 		} else {
@@ -68,7 +71,7 @@ export class InlineMetaPopover {
 					btn.addEventListener('click', (e) => {
 						e.preventDefault();
 						this.close();
-						config.onSubmit(val);
+						asyncHandler(config.onSubmit)(val);
 					});
 				};
 
@@ -106,7 +109,7 @@ export class InlineMetaPopover {
 				clearBtn.addEventListener('click', (e) => {
 					e.preventDefault();
 					this.close();
-					config.onSubmit('');
+					asyncHandler(config.onSubmit)('');
 				});
 			}
 
@@ -114,7 +117,7 @@ export class InlineMetaPopover {
 				e.preventDefault();
 				if (this.suggest?.isBusy()) return;
 				this.close();
-				config.onSubmit(input.value);
+				asyncHandler(config.onSubmit)(input.value);
 			});
 
 			window.setTimeout(() => input.focus(), 50);

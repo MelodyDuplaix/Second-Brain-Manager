@@ -52,8 +52,8 @@ export class ActionExecutor {
 			console.error(`[Second Brain Manager] Échec lors de la modification de "${file.path}" via vault.modify:`, vaultErr);
 			// Fallback process si read/modify a rencontré un souci
 			try {
-				if (typeof (this.app.vault as any).process === 'function') {
-					await (this.app.vault as any).process(file, (content: string) => {
+				if (typeof this.app.vault.process === 'function') {
+					await this.app.vault.process(file, (content: string) => {
 						const updated = updater(content);
 						if (updated !== content) {
 							modified = true;
@@ -1181,7 +1181,7 @@ export class ActionExecutor {
 		if (!normalized || normalized === '/' || normalized === '.') return;
 
 		try {
-			const folder = (this.app.vault as any).getFolderByPath ? (this.app.vault as any).getFolderByPath(normalized) : this.app.vault.getAbstractFileByPath(normalized);
+			const folder = this.app.vault.getFolderByPath ? this.app.vault.getFolderByPath(normalized) : this.app.vault.getAbstractFileByPath(normalized);
 			if (folder instanceof TFolder) return;
 		} catch {
 			// continue
@@ -1193,7 +1193,7 @@ export class ActionExecutor {
 		for (const part of parts) {
 			current = current ? `${current}/${part}` : part;
 			try {
-				const existing = (this.app.vault as any).getFolderByPath ? (this.app.vault as any).getFolderByPath(current) : this.app.vault.getAbstractFileByPath(current);
+				const existing = this.app.vault.getFolderByPath ? this.app.vault.getFolderByPath(current) : this.app.vault.getAbstractFileByPath(current);
 				if (!existing) {
 					await this.app.vault.createFolder(current);
 				}

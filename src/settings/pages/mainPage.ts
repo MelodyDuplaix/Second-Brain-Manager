@@ -35,7 +35,8 @@ import {
 	parseClock
 } from '../../models/briefingPreferences';
 import { AUTO_LIMIT, MAX_CONTEXT_WINDOW, MAX_MAX_OUTPUT_TOKENS, MIN_CONTEXT_WINDOW, MIN_MAX_OUTPUT_TOKENS, autoLimits } from '../../services/llmLimits';
-
+
+import { asyncHandler } from '../../utils/asyncHandler';
 export class MainPage extends BaseSettingsPage {
 	private discoveredCalendars: GoogleCalendarListEntry[] | null = null;
 	private entrySample = '- 11:30 - 12:00 Dentiste #santé\n- 13:16 [[Projet]]\n- [ ] 18:45 - 19:45 Cours de danse';
@@ -2039,14 +2040,14 @@ export class MainPage extends BaseSettingsPage {
 					btn.setAttr('aria-pressed', String(on));
 				};
 				sync();
-				btn.addEventListener('click', async () => {
+				btn.addEventListener('click', asyncHandler(async () => {
 					const days = new Set(prefs().workDays);
 					if (days.has(day)) days.delete(day);
 					else days.add(day);
 					prefs().workDays = [...days].sort();
 					sync();
 					await this.plugin.saveSettings();
-				});
+				}));
 			}
 		});
 		group.addSetting((setting: Setting) => {

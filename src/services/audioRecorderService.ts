@@ -180,7 +180,7 @@ export class AudioRecorderService {
 
 		if (this.audioContext && this.audioContext.state !== 'closed') {
 			try {
-				this.audioContext.close();
+				void this.audioContext.close();
 			} catch {
 				// Ignorer
 			}

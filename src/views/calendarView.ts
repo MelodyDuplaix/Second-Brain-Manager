@@ -3,7 +3,8 @@ import { GoogleCalendarEvent, CalendarViewType } from '../models/googleCalendar'
 import { GoogleCalendarService } from '../services/googleCalendarService';
 import { addMinutesToClock, resolveEventEnd } from '../services/calendarEventsService';
 import SecondBrainPlugin from '../main';
-
+
+import { asyncHandler } from '../utils/asyncHandler';
 export const VIEW_TYPE_CALENDAR = 'sbm-calendar-view';
 
 export class CalendarView extends ItemView {
@@ -137,24 +138,24 @@ export class CalendarView extends ItemView {
 		// Boutons de navigation temporelle
 		const prevBtn = controlsGroup.createEl('button', { cls: 'sbm-cal-nav-btn', title: 'Précédent' });
 		setIcon(prevBtn, 'chevron-left');
-		prevBtn.addEventListener('click', async () => {
+		prevBtn.addEventListener('click', asyncHandler(async () => {
 			this.navigateTime(-1);
 			await this.refreshEvents();
-		});
+		}));
 
 		const todayBtn = controlsGroup.createEl('button', { cls: 'sbm-cal-nav-btn sbm-cal-today-btn', text: 'Aujourd\'hui' });
-		todayBtn.addEventListener('click', async () => {
+		todayBtn.addEventListener('click', asyncHandler(async () => {
 			this.currentDate = new Date();
 			this.miniCalMonth = new Date(this.currentDate.getFullYear(), this.currentDate.getMonth(), 1);
 			await this.refreshEvents();
-		});
+		}));
 
 		const nextBtn = controlsGroup.createEl('button', { cls: 'sbm-cal-nav-btn', title: 'Suivant' });
 		setIcon(nextBtn, 'chevron-right');
-		nextBtn.addEventListener('click', async () => {
+		nextBtn.addEventListener('click', asyncHandler(async () => {
 			this.navigateTime(1);
 			await this.refreshEvents();
-		});
+		}));
 
 		// Sélecteur de mode de vue (Jour / Semaine / Planning)
 		const modeGroup = controlsGroup.createDiv({ cls: 'sbm-cal-mode-selector' });
@@ -169,10 +170,10 @@ export class CalendarView extends ItemView {
 				cls: `sbm-cal-mode-btn ${this.currentViewMode === m.id ? 'is-active' : ''}`,
 				text: m.label
 			});
-			btn.addEventListener('click', async () => {
+			btn.addEventListener('click', asyncHandler(async () => {
 				this.currentViewMode = m.id;
 				await this.refreshEvents();
-			});
+			}));
 		});
 
 		// Bouton Ajouter Événement
@@ -190,9 +191,9 @@ export class CalendarView extends ItemView {
 		const refreshBtn = controlsGroup.createEl('button', { cls: 'sbm-cal-action-btn', title: 'Actualiser l\'agenda' });
 		setIcon(refreshBtn, 'rotate-cw');
 		if (this.isLoading) refreshBtn.addClass('is-loading');
-		refreshBtn.addEventListener('click', async () => {
+		refreshBtn.addEventListener('click', asyncHandler(async () => {
 			await this.refreshEvents();
-		});
+		}));
 
 		// 2. Corps de la vue
 		const bodyEl = container.createDiv({ cls: 'sbm-calendar-body' });
@@ -263,26 +264,26 @@ export class CalendarView extends ItemView {
 
 		const prevMonthBtn = miniHeader.createEl('button', { cls: 'sbm-mini-cal-nav-btn', title: 'Mois précédent' });
 		setIcon(prevMonthBtn, 'chevron-left');
-		prevMonthBtn.addEventListener('click', async () => {
+		prevMonthBtn.addEventListener('click', asyncHandler(async () => {
 			this.miniCalMonth.setMonth(this.miniCalMonth.getMonth() - 1);
 			await this.refreshEvents();
-		});
+		}));
 
 		const monthLabel = miniHeader.createSpan({ cls: 'sbm-mini-cal-month-label' });
 		const monthName = this.miniCalMonth.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
 		monthLabel.setText(monthName.charAt(0).toUpperCase() + monthName.slice(1));
-		monthLabel.addEventListener('click', async () => {
+		monthLabel.addEventListener('click', asyncHandler(async () => {
 			this.currentDate = new Date();
 			this.miniCalMonth = new Date(this.currentDate.getFullYear(), this.currentDate.getMonth(), 1);
 			await this.refreshEvents();
-		});
+		}));
 
 		const nextMonthBtn = miniHeader.createEl('button', { cls: 'sbm-mini-cal-nav-btn', title: 'Mois suivant' });
 		setIcon(nextMonthBtn, 'chevron-right');
-		nextMonthBtn.addEventListener('click', async () => {
+		nextMonthBtn.addEventListener('click', asyncHandler(async () => {
 			this.miniCalMonth.setMonth(this.miniCalMonth.getMonth() + 1);
 			await this.refreshEvents();
-		});
+		}));
 
 		// Grille des jours
 		const grid = miniCalWrap.createDiv({ cls: 'sbm-mini-cal-grid' });
@@ -361,11 +362,11 @@ export class CalendarView extends ItemView {
 		}
 
 		// Clic sur la date -> Déplace la sélection sur ce jour et bascule en mode Jour
-		cell.addEventListener('click', async () => {
+		cell.addEventListener('click', asyncHandler(async () => {
 			this.currentDate = new Date(date);
 			this.currentViewMode = 'day';
 			await this.refreshEvents();
-		});
+		}));
 	}
 
 	/**
@@ -436,11 +437,11 @@ export class CalendarView extends ItemView {
 			}
 
 			// Clic sur l'en-tête pour zoomer sur la vue Jour
-			dayHeader.addEventListener('click', async () => {
+			dayHeader.addEventListener('click', asyncHandler(async () => {
 				this.currentDate = new Date(dayDate);
 				this.currentViewMode = 'day';
 				await this.refreshEvents();
-			});
+			}));
 		}
 	}
 
@@ -556,13 +557,13 @@ export class CalendarView extends ItemView {
 			loginBtn.addEventListener('click', async () => {
 				loginBtn.disabled = true;
 				loginBtn.setText('⏳ Connexion en cours...');
-				await GoogleCalendarService.startGoogleLogin(this.plugin, async (success) => {
+				await GoogleCalendarService.startGoogleLogin(this.plugin, asyncHandler(async (success) => {
 					loginBtn.disabled = false;
 					loginBtn.setText('🔗 Se connecter à Google Calendar');
 					if (success) {
 						await this.refreshEvents();
 					}
-				});
+				}));
 			});
 		}
 
@@ -620,7 +621,7 @@ export class CalendarView extends ItemView {
 
 		const deleteBtn = actionsWrap.createEl('button', { cls: 'sbm-cal-item-action-btn is-delete', title: 'Supprimer' });
 		setIcon(deleteBtn, 'trash-2');
-		deleteBtn.addEventListener('click', async (e) => {
+		deleteBtn.addEventListener('click', asyncHandler(async (e) => {
 			e.stopPropagation();
 			if (window.confirm(`Voulez-vous supprimer l'événement "${ev.summary}" de Google Calendar ?`)) {
 				try {
@@ -632,7 +633,7 @@ export class CalendarView extends ItemView {
 					new Notice(`Erreur lors de la suppression: ${msg}`);
 				}
 			}
-		});
+		}));
 
 		if (ev.htmlLink) {
 			const linkBtn = actionsWrap.createEl('a', { cls: 'sbm-cal-item-action-btn', href: ev.htmlLink, title: 'Ouvrir dans Google Calendar' });
@@ -807,7 +808,7 @@ export class CalendarEventModal extends Modal {
 
 		const saveBtn = actionsRow.createEl('button', { type: 'submit', cls: 'mod-cta', text: isEdit ? '💾 Enregistrer les modifications' : '➕ Créer l\'événement' });
 
-		form.addEventListener('submit', async (e) => {
+		form.addEventListener('submit', asyncHandler(async (e) => {
 			e.preventDefault();
 			const summary = this.titleInput.value.trim();
 			if (!summary) {
@@ -865,7 +866,7 @@ export class CalendarEventModal extends Modal {
 				const msg = err instanceof Error ? err.message : String(err);
 				new Notice(`Erreur: ${msg}`);
 			}
-		});
+		}));
 	}
 
 	onClose(): void {

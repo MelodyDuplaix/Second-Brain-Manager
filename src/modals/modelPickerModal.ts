@@ -19,7 +19,7 @@ export class ModelPickerModal extends FuzzySuggestModal<ModelOption> {
 	}
 
 	async onOpen(): Promise<void> {
-		super.onOpen();
+		void super.onOpen();
 
 		// Chargement dynamique uniquement pour les fournisseurs possédant une clé API valide
 		try {
@@ -104,7 +104,11 @@ export class ModelPickerModal extends FuzzySuggestModal<ModelOption> {
 		row.createDiv({ text: item.item.desc, cls: 'sbm-model-desc' });
 	}
 
-	async onChooseItem(item: ModelOption): Promise<void> {
+	onChooseItem(item: ModelOption): void {
+		void this.chooseModel(item);
+	}
+
+	private async chooseModel(item: ModelOption): Promise<void> {
 		if (item.id === '__configure_secrets__') {
 			new SecretsManagementModal(this.app, this.plugin).open();
 			return;

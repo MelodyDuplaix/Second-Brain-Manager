@@ -11,7 +11,8 @@ import { ChatMessage } from '../models/llm';
 import SecondBrainPlugin from '../main';
 import { renderBriefingTuneBar } from './briefingTuneBar';
 import { normalizeBriefingMemory, setFocusOutcome } from '../models/briefingMemory';
-
+
+import { asyncHandler } from '../utils/asyncHandler';
 export const VIEW_TYPE_EVENING_REVIEW = 'sbm-evening-review-view';
 
 export class EveningReviewView extends ItemView {
@@ -98,9 +99,9 @@ export class EveningReviewView extends ItemView {
 		setIcon(this.regenBtnEl, 'rotate-cw');
 		this.regenBtnEl.createSpan({ text: 'Actualiser' });
 		this.regenBtnEl.title = 'Relancer la génération de la revue';
-		this.regenBtnEl.addEventListener('click', async () => {
+		this.regenBtnEl.addEventListener('click', asyncHandler(async () => {
 			await this.triggerReviewGeneration();
-		});
+		}));
 
 		// 2. Corps central scrollable
 		const scrollBody = container.createDiv({ cls: 'sbm-briefing-scroll-body' });
@@ -111,7 +112,7 @@ export class EveningReviewView extends ItemView {
 		}
 
 		// Délégation globale de clics : résout les wikilinks dans la revue
-		scrollBody.addEventListener('click', async (e: MouseEvent) => {
+		scrollBody.addEventListener('click', asyncHandler(async (e: MouseEvent) => {
 			const target = e.target as HTMLElement;
 			const linkEl = target.closest('a.internal-link, .sbm-clickable-link, a, code') as HTMLElement | null;
 
@@ -128,7 +129,7 @@ export class EveningReviewView extends ItemView {
 					await this.app.workspace.openLinkText(cleanPath, '', false);
 				}
 			}
-		});
+		}));
 
 		// 3. Footer fixe en bas pour la transition vers le Chat
 		this.responseAreaEl = container.createDiv({ cls: 'sbm-briefing-footer-dock' });
@@ -202,9 +203,9 @@ export class EveningReviewView extends ItemView {
 			cls: 'sbm-preflight-start-btn sbm-evening-start-btn',
 			text: '🌙 Lancer la Revue du Soir'
 		});
-		startBtn.addEventListener('click', async () => {
+		startBtn.addEventListener('click', asyncHandler(async () => {
 			await this.triggerReviewGeneration();
-		});
+		}));
 	}
 
 	private renderHeaderBadges(): void {
@@ -295,7 +296,7 @@ export class EveningReviewView extends ItemView {
 				text: '📝 Enregistrer dans ma Daily Note'
 			});
 			saveDailyBtn.title = 'Inscrire le bilan de la soirée dans la note quotidienne du jour';
-			saveDailyBtn.addEventListener('click', async () => {
+			saveDailyBtn.addEventListener('click', asyncHandler(async () => {
 				const path = await EveningReviewService.saveReviewToDailyNote(
 					this.app,
 					this.plugin,
@@ -308,7 +309,7 @@ export class EveningReviewView extends ItemView {
 				saveDailyBtn.onclick = async () => {
 					await this.app.workspace.openLinkText(path, '', false);
 				};
-			});
+			}));
 
 			if (result.data.unfinishedTodayTasks.length > 0) {
 				const deferAllBtn = reviewActionBar.createEl('button', {
@@ -316,14 +317,14 @@ export class EveningReviewView extends ItemView {
 					text: '⏩ Reporter les tâches restantes à demain'
 				});
 				deferAllBtn.title = 'Appliquer la date de demain aux tâches non terminées d\'aujourd\'hui';
-				deferAllBtn.addEventListener('click', async () => {
+				deferAllBtn.addEventListener('click', asyncHandler(async () => {
 					const count = await EveningReviewService.deferUnfinishedTasksToTomorrow(
 						this.app,
 						this.plugin,
 						result.data.unfinishedTodayTasks
 					);
 					new Notice(`${count} tâche(s) reportée(s) à demain !`);
-				});
+				}));
 			}
 
 			// 2. Rendu du corps Markdown
@@ -363,16 +364,16 @@ export class EveningReviewView extends ItemView {
 			const actionsBar = errorCard.createDiv({ cls: 'sbm-error-actions-bar' });
 
 			const retryBtn = actionsBar.createEl('button', { cls: 'sbm-error-action-btn mod-cta', text: '🔄 Réessayer' });
-			retryBtn.addEventListener('click', async () => {
+			retryBtn.addEventListener('click', asyncHandler(async () => {
 				await this.triggerReviewGeneration();
-			});
+			}));
 
 			const secretsBtn = actionsBar.createEl('button', { cls: 'sbm-error-action-btn', text: '🔑 Gérer les clés d\'API' });
 			secretsBtn.addEventListener('click', () => {
 				new SecretsManagementModal(
 					this.app,
 					this.plugin,
-					() => this.triggerReviewGeneration(),
+					asyncHandler(() => this.triggerReviewGeneration()),
 					this.plugin.settings.llmProvider
 				).open();
 			});
@@ -448,9 +449,9 @@ export class EveningReviewView extends ItemView {
 
 		suggestions.forEach(s => {
 			const chipBtn = chipsRow.createEl('button', { cls: 'sbm-briefing-chip-btn', text: s.label });
-			chipBtn.addEventListener('click', async () => {
+			chipBtn.addEventListener('click', asyncHandler(async () => {
 				await this.continueInChat(s.prompt);
-			});
+			}));
 		});
 
 		// 2. Zone de texte qui s'agrandit avec le contenu
@@ -490,12 +491,12 @@ export class EveningReviewView extends ItemView {
 			await this.continueInChat(userText);
 		};
 
-		submitBtn.addEventListener('click', handleSubmit);
+		submitBtn.addEventListener('click', asyncHandler(handleSubmit));
 
 		textarea.addEventListener('keydown', (e: KeyboardEvent) => {
 			if (e.key === 'Enter' && !e.shiftKey) {
 				e.preventDefault();
-				handleSubmit();
+				void handleSubmit();
 			}
 		});
 	}

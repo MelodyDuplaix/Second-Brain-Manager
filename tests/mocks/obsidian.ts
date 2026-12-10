@@ -1,3 +1,8 @@
+import momentLib from 'moment';
+import 'moment/locale/fr';
+/** Obsidian expose moment : le mock fournit la vraie bibliothèque, en français comme le coffre de test. */
+momentLib.locale('fr');
+export const moment = momentLib;
 if (typeof window === 'undefined') {
 	(globalThis as unknown as { window: typeof globalThis }).window = globalThis;
 }
