@@ -26,7 +26,7 @@ export class TaskCardWidget {
 		checkbox.checked = task.completed || task.status === 'done';
 
 		const titleContainer = topRow.createDiv({ cls: 'sbm-chat-task-title-wrap' });
-		const titleEl = titleContainer.createEl('span', { cls: 'sbm-chat-task-title', text: task.title });
+		const titleEl = titleContainer.createSpan({ cls: 'sbm-chat-task-title', text: task.title });
 
 		// Clic sur le titre pour ouvrir la note à la ligne exacte
 		titleEl.title = `Ouvrir ${task.filePath} à la ligne ${task.lineNumber}`;
@@ -34,7 +34,7 @@ export class TaskCardWidget {
 			await TaskCardWidget.openTaskLocation(plugin.app, task);
 		});
 
-		const filePill = topRow.createEl('span', {
+		const filePill = topRow.createSpan({
 			cls: 'sbm-chat-task-file-pill',
 			text: `📄 ${task.filePath.split('/').pop()}:${task.lineNumber}`
 		});
@@ -188,7 +188,7 @@ export class TaskCardWidget {
 				initialValue: task.priority || 'normal',
 				onSubmit: async (val) => {
 					await TaskCardWidget.mutateTaskLine(plugin, task, (line) =>
-						TaskMutator.setPrioritySignifier(line, val as TaskPriority)
+						TaskMutator.setPrioritySignifier(line, val)
 					);
 					task.priority = val as TaskPriority;
 					priorityBadge.setText(priorityLabelMap[val] || val);

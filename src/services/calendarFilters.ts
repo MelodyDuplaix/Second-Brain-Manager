@@ -139,7 +139,7 @@ const strings = (v: unknown): string[] => Array.isArray(v) ? v.filter((x): x is 
 /** Filtre complet et valide à partir de données enregistrées (anciennes versions comprises). */
 export function normalizeFilter(raw: unknown): CalendarFilter {
 	const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-	const bool = (key: keyof CalendarFilter) => typeof r[key] === 'boolean' ? r[key] as boolean : DEFAULT_CALENDAR_FILTER[key] as boolean;
+	const bool = (key: keyof CalendarFilter) => typeof r[key] === 'boolean' ? r[key] : DEFAULT_CALENDAR_FILTER[key] as boolean;
 	return {
 		showTasks: bool('showTasks'),
 		showEvents: bool('showEvents'),

@@ -18,7 +18,7 @@ export class FileSuggest extends AbstractInputSuggest<TFile> {
 	}
 
 	renderSuggestion(file: TFile, el: HTMLElement): void {
-		el.createEl('div', { text: file.basename, cls: 'sbm-suggest-title' });
+		el.createDiv({ text: file.basename, cls: 'sbm-suggest-title' });
 		el.createEl('small', { text: file.path, cls: 'sbm-suggest-path' });
 	}
 

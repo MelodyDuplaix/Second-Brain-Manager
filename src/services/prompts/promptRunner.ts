@@ -169,7 +169,7 @@ export function availableDestinations(primary: OutputSpec, target: TargetKind, o
 		const options: OutputSpec[] = [primary, { kind: 'clipboard' }, { kind: 'chat' }];
 		return options.filter(s => destinationAllowed(s.kind, opts));
 	}
-	const generic = ALL_DESTINATIONS.filter(k => destinationAllowed(k, opts) && usefulForTarget(k, target)).map(kind => ({ kind } as OutputSpec));
+	const generic = ALL_DESTINATIONS.filter(k => destinationAllowed(k, opts) && usefulForTarget(k, target)).map(kind => ({ kind }));
 	const head = destinationAllowed(primary.kind, opts) ? [primary] : [];
 	return [...head, ...generic.filter(s => !sameSpec(s, primary))];
 }

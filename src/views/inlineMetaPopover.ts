@@ -22,17 +22,17 @@ export class InlineMetaPopover {
 
 		const rect = targetEl.getBoundingClientRect();
 
-		const popover = document.createElement('div');
+		const popover = createDiv();
 		popover.className = 'sbm-inline-popover';
 		popover.style.position = 'fixed';
 		popover.style.top = `${rect.bottom + window.scrollY + 6}px`;
 		popover.style.left = `${Math.min(rect.left + window.scrollX, window.innerWidth - 220)}px`;
 		popover.style.zIndex = '1000';
 
-		popover.createEl('div', { cls: 'sbm-popover-title', text: config.title });
+		popover.createDiv({ cls: 'sbm-popover-title', text: config.title });
 
 		if (config.type === 'priority-select') {
-			const optionsList = popover.createEl('div', { cls: 'sbm-priority-options' });
+			const optionsList = popover.createDiv({ cls: 'sbm-priority-options' });
 			const priorities = [
 				{ label: '🔺 Highest', value: 'highest' },
 				{ label: '⏫ High', value: 'high' },
@@ -53,7 +53,7 @@ export class InlineMetaPopover {
 			const form = popover.createEl('form', { cls: 'sbm-popover-form' });
 
 			if (config.type === 'date') {
-				const quickRow = form.createEl('div', { cls: 'sbm-popover-quick-dates' });
+				const quickRow = form.createDiv({ cls: 'sbm-popover-quick-dates' });
 				const todayStr = new Date().toISOString().split('T')[0];
 				const tomorrow = new Date();
 				tomorrow.setDate(tomorrow.getDate() + 1);
@@ -88,7 +88,7 @@ export class InlineMetaPopover {
 			if (config.min !== undefined) input.min = config.min.toString();
 			if (config.max !== undefined) input.max = config.max.toString();
 
-			const buttonsRow = form.createEl('div', { cls: 'sbm-popover-buttons-row' });
+			const buttonsRow = form.createDiv({ cls: 'sbm-popover-buttons-row' });
 
 			buttonsRow.createEl('button', {
 				type: 'submit',
@@ -117,7 +117,7 @@ export class InlineMetaPopover {
 				config.onSubmit(input.value);
 			});
 
-			setTimeout(() => input.focus(), 50);
+			window.setTimeout(() => input.focus(), 50);
 		}
 
 		document.body.appendChild(popover);

@@ -14,7 +14,7 @@ describe('InfomaniakService', () => {
 						{ id: 90065, status: 'active', name: 'My AI Tool' }
 					]
 				})
-			} as unknown as Response);
+			});
 
 			const productId = await InfomaniakService.fetchProductId('test-api-token');
 			expect(productId).toBe('90065');
@@ -43,7 +43,7 @@ describe('InfomaniakService', () => {
 					result: 'success',
 					data: { id: 57476, status: 'active' }
 				})
-			} as unknown as Response);
+			});
 
 			const productId = await InfomaniakService.fetchProductId('test-api-token');
 			expect(productId).toBe('57476');
@@ -69,7 +69,7 @@ describe('InfomaniakService', () => {
 						}
 					]
 				})
-			} as unknown as Response);
+			});
 
 			const result = await InfomaniakService.testConnection('test-api-token');
 			expect(result.success).toBe(true);
@@ -86,7 +86,7 @@ describe('InfomaniakService', () => {
 				ok: false,
 				status: 401,
 				text: async () => JSON.stringify({ error: { description: 'Invalid token or scope' } })
-			} as unknown as Response);
+			});
 
 			const result = await InfomaniakService.testConnection('invalid-token');
 			expect(result.success).toBe(false);

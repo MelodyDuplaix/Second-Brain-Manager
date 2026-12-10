@@ -817,7 +817,7 @@ export class ActionExecutor {
 			}
 
 			case 'create_calendar_event': {
-				const calProp = proposal as CreateCalendarEventActionProposal;
+				const calProp = proposal;
 				try {
 					await GoogleCalendarService.createEvent(this.settings, {
 						summary: calProp.title,
@@ -845,7 +845,7 @@ export class ActionExecutor {
 			}
 
 			case 'update_calendar_event': {
-				const calProp = proposal as UpdateCalendarEventActionProposal;
+				const calProp = proposal;
 				try {
 					await GoogleCalendarService.updateEvent(this.settings, calProp.eventId, {
 						summary: calProp.title,

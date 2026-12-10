@@ -281,7 +281,7 @@ export class ModelDiscoveryService {
 							return {
 								id: cleanName,
 								name: cleanName,
-								provider: 'gemini' as LLMProvider,
+								provider: 'gemini',
 								providerName: 'Google Gemini',
 								desc: m.description || m.displayName || 'Modèle officiel Google Gemini',
 								isLive: true
@@ -304,7 +304,7 @@ export class ModelDiscoveryService {
 						.map(m => ({
 							id: m.id,
 							name: m.id,
-							provider: 'openai' as LLMProvider,
+							provider: 'openai',
 							providerName: 'OpenAI',
 							desc: 'Modèle officiel OpenAI',
 							isLive: true
@@ -328,7 +328,7 @@ export class ModelDiscoveryService {
 						.map(m => ({
 							id: m.id,
 							name: m.id,
-							provider: 'openrouter' as LLMProvider,
+							provider: 'openrouter',
 							providerName: 'OpenRouter',
 							desc: m.description ? m.description.slice(0, 60) : (m.name || 'Modèle OpenRouter'),
 							isLive: true
@@ -374,7 +374,7 @@ export class ModelDiscoveryService {
 					return modelsList.map(m => ({
 						id: m.id,
 						name: m.id,
-						provider: 'infomaniak' as LLMProvider,
+						provider: 'infomaniak',
 						providerName: 'Infomaniak AI',
 						desc: m.owned_by ? `Modèle Infomaniak (${m.owned_by})` : 'Modèle disponible via Infomaniak AI Services',
 						isLive: true
@@ -391,7 +391,7 @@ export class ModelDiscoveryService {
 					return data.models.map(m => ({
 						id: m.name,
 						name: m.name,
-						provider: 'ollama' as LLMProvider,
+						provider: 'ollama',
 						providerName: 'Ollama (Local)',
 						desc: m.details?.parameter_size ? `Modèle local (${m.details.parameter_size})` : 'Modèle local installé',
 						isLive: true
@@ -409,7 +409,7 @@ export class ModelDiscoveryService {
 					return data.data.map(m => ({
 						id: m.id,
 						name: m.id,
-						provider: 'lmstudio' as LLMProvider,
+						provider: 'lmstudio',
 						providerName: 'LM Studio (Local)',
 						desc: 'Modèle chargé dans LM Studio',
 						isLive: true

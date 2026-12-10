@@ -35,11 +35,11 @@ export class SecretSelectModal extends Modal {
 
 		if (existingSecrets.length > 0) {
 			contentEl.createEl('h3', { text: 'Secrets existants disponibles' });
-			const listEl = contentEl.createEl('div', { cls: 'sbm-secret-list' });
+			const listEl = contentEl.createDiv({ cls: 'sbm-secret-list' });
 
 			existingSecrets.forEach(secretId => {
-				const item = listEl.createEl('div', { cls: 'sbm-secret-item' });
-				item.createEl('span', { cls: 'sbm-secret-id', text: secretId });
+				const item = listEl.createDiv({ cls: 'sbm-secret-item' });
+				item.createSpan({ cls: 'sbm-secret-id', text: secretId });
 				const chooseBtn = item.createEl('button', { cls: 'sbm-secret-choose-btn', text: 'Sélectionner' });
 				chooseBtn.addEventListener('click', async () => {
 					await this.onSelect(secretId);
@@ -51,7 +51,7 @@ export class SecretSelectModal extends Modal {
 
 		// Option pour créer / lier un nouvel identifiant de secret
 		contentEl.createEl('h3', { text: 'Enregistrer ou lier un nouveau secret' });
-		const formEl = contentEl.createEl('div', { cls: 'sbm-new-secret-form' });
+		const formEl = contentEl.createDiv({ cls: 'sbm-new-secret-form' });
 
 		let customSecretId = `${this.provider}-api-key`;
 		let secretValue = '';

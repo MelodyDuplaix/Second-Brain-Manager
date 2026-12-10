@@ -166,7 +166,7 @@ function noteTagsFromCache(app: App, filePath: string): string[] {
 	const cache = app.metadataCache.getFileCache(file);
 	if (!cache) return [];
 	const tags = (cache.tags || []).map(t => t.tag);
-	const fm = cache.frontmatter as Record<string, unknown> | undefined;
+	const fm = cache.frontmatter;
 	for (const key of ['tags', 'tag']) {
 		const value = fm?.[key];
 		const list = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,\s]+/) : [];

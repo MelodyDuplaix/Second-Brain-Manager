@@ -108,7 +108,7 @@ describe('LLMService length parameters', () => {
 
 	function mockFetch(body: string) {
 		const fetchMock = vi.fn().mockResolvedValue(new Response(body, { status: 200 }));
-		window.fetch = fetchMock as unknown as typeof window.fetch;
+		window.fetch = fetchMock;
 		return fetchMock;
 	}
 

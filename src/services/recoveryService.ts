@@ -351,7 +351,7 @@ export class RecoveryService {
 					newMatrixQuadrant: MatrixFeature.isEnabled() ? 'q1' : undefined,
 					diff,
 					reason: diff.reason
-				} as UpdateTaskActionProposal);
+				});
 
 			} else if (isVeryStale || isMeetingOrCall) {
 				// Annulation des tâches très anciennes (>14j) ou événements passés non critiques
@@ -383,7 +383,7 @@ export class RecoveryService {
 					newStatus: 'cancelled',
 					diff,
 					reason: diff.reason
-				} as UpdateTaskActionProposal);
+				});
 
 			} else if (currentQ === 'q1' && effectiveDate && effectiveDate <= sevenDaysAgo) {
 				// Rétrogradation de quadrant (Q1 -> Q2) pour soulager la reprise
@@ -416,7 +416,7 @@ export class RecoveryService {
 					newPriority: 'normal',
 					diff,
 					reason: diff.reason
-				} as UpdateTaskActionProposal);
+				});
 
 			} else {
 				// Report de date normal à aujourd'hui
@@ -446,7 +446,7 @@ export class RecoveryService {
 					newDueDate: data.dateStr,
 					diff,
 					reason: diff.reason
-				} as UpdateTaskActionProposal);
+				});
 			}
 		});
 

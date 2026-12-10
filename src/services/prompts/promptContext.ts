@@ -71,7 +71,7 @@ function pad(n: number): string {
 
 function frontmatterOf(env: PromptEnvironment): Record<string, unknown> | undefined {
 	if (!env.file) return undefined;
-	return env.app.metadataCache.getFileCache(env.file)?.frontmatter as Record<string, unknown> | undefined;
+	return env.app.metadataCache.getFileCache(env.file)?.frontmatter;
 }
 
 /** Valeur d'une variable `{{nom}}` de la consigne. */
@@ -114,7 +114,7 @@ class ReferenceReader {
 	}
 
 	private async readNotes(files: Array<TFile | null | undefined>): Promise<string> {
-		const unique = Array.from(new Map(files.filter(f => this.allowed(f)).map(f => [f!.path, f!])).values()).slice(0, MAX_NOTES);
+		const unique = Array.from(new Map(files.filter(f => this.allowed(f)).map(f => [f.path, f])).values()).slice(0, MAX_NOTES);
 		const texts: string[] = [];
 		for (const f of unique) texts.push(await this.env.app.vault.cachedRead(f));
 		// Les notes d'une même source se partagent son budget : les courtes restent entières

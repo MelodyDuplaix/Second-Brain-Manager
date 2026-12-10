@@ -86,7 +86,7 @@ describe('SpeechToTextService & AudioRecorderService (100% Local Whisper WASM)',
 			}
 		};
 
-		vi.spyOn(SpeechToTextService as any, 'getWhisperWorker').mockResolvedValue(mockWorker as any);
+		vi.spyOn(SpeechToTextService as any, 'getWhisperWorker').mockResolvedValue(mockWorker);
 
 		const progressUpdates: any[] = [];
 		const result = await service.transcribeAudio(samples, (update) => {
@@ -128,7 +128,7 @@ describe('SpeechToTextService & AudioRecorderService (100% Local Whisper WASM)',
 			}
 		};
 
-		vi.spyOn(SpeechToTextService as any, 'getWhisperWorker').mockResolvedValue(mockWorker as any);
+		vi.spyOn(SpeechToTextService as any, 'getWhisperWorker').mockResolvedValue(mockWorker);
 
 		await expect(service.transcribeAudio(samples)).rejects.toThrow('Modèle introuvable');
 	});

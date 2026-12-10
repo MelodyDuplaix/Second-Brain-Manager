@@ -1026,8 +1026,8 @@ export class VaultContextService {
 			if (typeof commandsService.executeCommandById === 'function') {
 				const res = commandsService.executeCommandById(targetCmd.id);
 				return { success: res !== false, commandName: targetCmd.name };
-			} else if (typeof (targetCmd as any).callback === 'function') {
-				(targetCmd as any).callback();
+			} else if (typeof (targetCmd).callback === 'function') {
+				(targetCmd).callback();
 				return { success: true, commandName: targetCmd.name };
 			}
 

@@ -159,17 +159,17 @@ export class AudioRecorderService {
 				this.volumeCallback(normalizedVolume);
 			}
 
-			this.animFrameId = requestAnimationFrame(monitor);
+			this.animFrameId = window.requestAnimationFrame(monitor);
 		};
 
-		this.animFrameId = requestAnimationFrame(monitor);
+		this.animFrameId = window.requestAnimationFrame(monitor);
 	}
 
 	private cleanup(): void {
 		this.isRecordingActive = false;
 
 		if (this.animFrameId !== null) {
-			cancelAnimationFrame(this.animFrameId);
+			window.cancelAnimationFrame(this.animFrameId);
 			this.animFrameId = null;
 		}
 

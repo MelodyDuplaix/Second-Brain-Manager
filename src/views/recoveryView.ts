@@ -83,20 +83,20 @@ export class RecoveryView extends ItemView {
 		const capDate = todayFormatted.charAt(0).toUpperCase() + todayFormatted.slice(1);
 
 		// 1. Header fixe en haut
-		const headerEl = container.createEl('div', { cls: 'sbm-briefing-view-header sbm-recovery-view-header' });
+		const headerEl = container.createDiv({ cls: 'sbm-briefing-view-header sbm-recovery-view-header' });
 
-		const titleRow = headerEl.createEl('div', { cls: 'sbm-briefing-title-row' });
-		const titleLeft = titleRow.createEl('div', { cls: 'sbm-briefing-title-left' });
+		const titleRow = headerEl.createDiv({ cls: 'sbm-briefing-title-row' });
+		const titleLeft = titleRow.createDiv({ cls: 'sbm-briefing-title-left' });
 
 		const titleIcon = titleLeft.createSpan({ cls: 'sbm-briefing-header-icon sbm-recovery-header-icon' });
 		setIcon(titleIcon, 'coffee');
 
 		const titleTextGroup = titleLeft.createDiv({ cls: 'sbm-briefing-title-group' });
 		titleTextGroup.createEl('h2', { text: 'Reprise en douceur', cls: 'sbm-briefing-main-title' });
-		titleTextGroup.createEl('span', { text: `📅 ${capDate}`, cls: 'sbm-briefing-date-sub' });
+		titleTextGroup.createSpan({ text: `📅 ${capDate}`, cls: 'sbm-briefing-date-sub' });
 
 		// Actions & Badges en haut à droite
-		const headerActions = titleRow.createEl('div', { cls: 'sbm-briefing-header-actions' });
+		const headerActions = titleRow.createDiv({ cls: 'sbm-briefing-header-actions' });
 
 		this.badgesContainerEl = headerActions.createDiv({ cls: 'sbm-evening-stats-badges' });
 		this.renderHeaderBadges();
@@ -110,13 +110,13 @@ export class RecoveryView extends ItemView {
 		});
 
 		// Barre de réglages rapides (Énergie)
-		const controlsBar = headerEl.createEl('div', { cls: 'sbm-briefing-controls-bar' });
-		this.energyContainerEl = controlsBar.createEl('div', { cls: 'sbm-briefing-energy-box' });
+		const controlsBar = headerEl.createDiv({ cls: 'sbm-briefing-controls-bar' });
+		this.energyContainerEl = controlsBar.createDiv({ cls: 'sbm-briefing-energy-box' });
 		this.renderEnergySelector();
 
 		// 2. Corps central scrollable
-		const scrollBody = container.createEl('div', { cls: 'sbm-briefing-scroll-body' });
-		this.contentElWrapper = scrollBody.createEl('div', { cls: 'sbm-briefing-content-flow' });
+		const scrollBody = container.createDiv({ cls: 'sbm-briefing-scroll-body' });
+		this.contentElWrapper = scrollBody.createDiv({ cls: 'sbm-briefing-content-flow' });
 
 		// Délégation globale de clics : résout les wikilinks dans le plan de reprise
 		scrollBody.addEventListener('click', async (e: MouseEvent) => {
@@ -169,7 +169,7 @@ export class RecoveryView extends ItemView {
 		if (!this.energyContainerEl) return;
 		this.energyContainerEl.empty();
 
-		const label = this.energyContainerEl.createEl('span', {
+		const label = this.energyContainerEl.createSpan({
 			cls: 'sbm-briefing-energy-label',
 			text: `Énergie actuelle : ${this.plugin.settings.energyLevel}/10`
 		});
@@ -197,7 +197,7 @@ export class RecoveryView extends ItemView {
 		if (!this.contentElWrapper) return;
 		this.contentElWrapper.empty();
 
-		this.responseAreaEl = this.contentElWrapper.createEl('div', { cls: 'sbm-briefing-ai-response' });
+		this.responseAreaEl = this.contentElWrapper.createDiv({ cls: 'sbm-briefing-ai-response' });
 
 		if (this.generatedRecoveryText) {
 			this.renderRenderedResponse(this.generatedRecoveryText);
@@ -419,7 +419,7 @@ export class RecoveryView extends ItemView {
 			const titleLeft = errorHeader.createDiv({ cls: 'sbm-error-title-left' });
 			const warnIcon = titleLeft.createSpan({ cls: 'sbm-error-warn-icon' });
 			setIcon(warnIcon, 'alert-triangle');
-			titleLeft.createEl('span', { text: `Erreur IA (${this.plugin.settings.llmProvider.toUpperCase()})` });
+			titleLeft.createSpan({ text: `Erreur IA (${this.plugin.settings.llmProvider.toUpperCase()})` });
 
 			const errorBody = errorCard.createDiv({ cls: 'sbm-error-message-box' });
 			errorBody.setText(errorMsg);
@@ -521,7 +521,7 @@ export class RecoveryView extends ItemView {
 			});
 
 			if (taskLines.length > 0 && taskLines.length === lines.length) {
-				const container = document.createElement('div');
+				const container = createDiv();
 				container.addClass('sbm-chat-tasks-container');
 				taskLines.forEach(task => {
 					const widget = new TaskCardWidget(task, this.plugin);
@@ -562,7 +562,7 @@ export class RecoveryView extends ItemView {
 			});
 
 			if (taskLines.length > 0 && taskLines.length >= totalDataRows * 0.7) {
-				const container = document.createElement('div');
+				const container = createDiv();
 				container.addClass('sbm-chat-tasks-container');
 				taskLines.forEach(task => {
 					const widget = new TaskCardWidget(task, this.plugin);
@@ -594,7 +594,7 @@ export class RecoveryView extends ItemView {
 			if (matched) {
 				usedTaskIds.add(`${matched.filePath}:${matched.lineNumber}`);
 				const widget = new TaskCardWidget(matched, this.plugin);
-				const wrapper = document.createElement('div');
+				const wrapper = createDiv();
 				wrapper.addClass('sbm-inline-task-wrapper');
 				wrapper.appendChild(widget.render());
 				el.replaceWith(wrapper);
@@ -603,7 +603,7 @@ export class RecoveryView extends ItemView {
 				const parsed = TaskParser.parseLine(`- [ ] ${cleanLine}`, 'Coffre', 1, this.plugin.settings);
 				if (parsed) {
 					const widget = new TaskCardWidget(parsed, this.plugin);
-					const wrapper = document.createElement('div');
+					const wrapper = createDiv();
 					wrapper.addClass('sbm-inline-task-wrapper');
 					wrapper.appendChild(widget.render());
 					el.replaceWith(wrapper);

@@ -76,20 +76,20 @@ export class EveningReviewView extends ItemView {
 		const capDate = todayFormatted.charAt(0).toUpperCase() + todayFormatted.slice(1);
 
 		// 1. Header fixe en haut
-		const headerEl = container.createEl('div', { cls: 'sbm-briefing-view-header sbm-evening-view-header' });
+		const headerEl = container.createDiv({ cls: 'sbm-briefing-view-header sbm-evening-view-header' });
 		
-		const titleRow = headerEl.createEl('div', { cls: 'sbm-briefing-title-row' });
-		const titleLeft = titleRow.createEl('div', { cls: 'sbm-briefing-title-left' });
+		const titleRow = headerEl.createDiv({ cls: 'sbm-briefing-title-row' });
+		const titleLeft = titleRow.createDiv({ cls: 'sbm-briefing-title-left' });
 		
 		const titleIcon = titleLeft.createSpan({ cls: 'sbm-briefing-header-icon sbm-evening-header-icon' });
 		setIcon(titleIcon, 'moon');
 		
 		const titleTextGroup = titleLeft.createDiv({ cls: 'sbm-briefing-title-group' });
 		titleTextGroup.createEl('h2', { text: 'Revue du soir', cls: 'sbm-briefing-main-title' });
-		titleTextGroup.createEl('span', { text: `📅 ${capDate}`, cls: 'sbm-briefing-date-sub' });
+		titleTextGroup.createSpan({ text: `📅 ${capDate}`, cls: 'sbm-briefing-date-sub' });
 
 		// Actions & Badges de synthèse en haut à droite
-		const headerActions = titleRow.createEl('div', { cls: 'sbm-briefing-header-actions' });
+		const headerActions = titleRow.createDiv({ cls: 'sbm-briefing-header-actions' });
 
 		this.badgesContainerEl = headerActions.createDiv({ cls: 'sbm-evening-stats-badges' });
 		this.renderHeaderBadges();
@@ -103,8 +103,8 @@ export class EveningReviewView extends ItemView {
 		});
 
 		// 2. Corps central scrollable
-		const scrollBody = container.createEl('div', { cls: 'sbm-briefing-scroll-body' });
-		this.contentElWrapper = scrollBody.createEl('div', { cls: 'sbm-briefing-content-flow' });
+		const scrollBody = container.createDiv({ cls: 'sbm-briefing-scroll-body' });
+		this.contentElWrapper = scrollBody.createDiv({ cls: 'sbm-briefing-content-flow' });
 
 		if (!this.generatedReviewText) {
 			void this.renderPreflightCard();
@@ -131,7 +131,7 @@ export class EveningReviewView extends ItemView {
 		});
 
 		// 3. Footer fixe en bas pour la transition vers le Chat
-		this.responseAreaEl = container.createEl('div', { cls: 'sbm-briefing-footer-dock' });
+		this.responseAreaEl = container.createDiv({ cls: 'sbm-briefing-footer-dock' });
 		this.renderResponseArea();
 	}
 
@@ -146,7 +146,7 @@ export class EveningReviewView extends ItemView {
 		const heroTitleRow = heroSection.createDiv({ cls: 'sbm-preflight-hero-title-row' });
 		const heroIcon = heroTitleRow.createSpan({ cls: 'sbm-preflight-hero-icon sbm-evening-hero-icon' });
 		setIcon(heroIcon, 'moon');
-		heroTitleRow.createEl('span', { text: 'Revue du Soir', cls: 'sbm-preflight-hero-title' });
+		heroTitleRow.createSpan({ text: 'Revue du Soir', cls: 'sbm-preflight-hero-title' });
 
 		// Récupération des statistiques du jour pour l'aperçu
 		let data = this.eveningVaultData;
@@ -165,7 +165,7 @@ export class EveningReviewView extends ItemView {
 		const statsHeader = statsSection.createDiv({ cls: 'sbm-preflight-section-header' });
 		const statsIcon = statsHeader.createSpan({ cls: 'sbm-preflight-icon' });
 		setIcon(statsIcon, 'bar-chart-2');
-		statsHeader.createEl('span', { text: 'Activité du jour', cls: 'sbm-preflight-section-title' });
+		statsHeader.createSpan({ text: 'Activité du jour', cls: 'sbm-preflight-section-title' });
 
 		const statsGrid = statsSection.createDiv({ cls: 'sbm-evening-preflight-grid' });
 
@@ -246,13 +246,13 @@ export class EveningReviewView extends ItemView {
 		this.contentElWrapper.empty();
 
 		// Indicateur de chargement / réflexion
-		const thinkingBox = this.contentElWrapper.createEl('div', { cls: 'sbm-thinking-box sbm-briefing-loading' });
-		const spinnerIcon = thinkingBox.createEl('div', { cls: 'sbm-thinking-spinner' });
+		const thinkingBox = this.contentElWrapper.createDiv({ cls: 'sbm-thinking-box sbm-briefing-loading' });
+		const spinnerIcon = thinkingBox.createDiv({ cls: 'sbm-thinking-spinner' });
 		spinnerIcon.createSpan({ cls: 'sbm-dot' });
 		spinnerIcon.createSpan({ cls: 'sbm-dot' });
 		spinnerIcon.createSpan({ cls: 'sbm-dot' });
 
-		thinkingBox.createEl('span', {
+		thinkingBox.createSpan({
 			cls: 'sbm-thinking-label',
 			text: '🌙 Synthèse des accomplissements et préparation du bilan de soirée...'
 		});
@@ -261,7 +261,7 @@ export class EveningReviewView extends ItemView {
 		const focusHost = this.contentElWrapper.createDiv();
 		if (this.eveningVaultData) this.renderMorningFocus(focusHost, this.eveningVaultData);
 
-		const textDisplayEl = this.contentElWrapper.createEl('div', { cls: 'sbm-briefing-text-display sbm-msg-streaming' });
+		const textDisplayEl = this.contentElWrapper.createDiv({ cls: 'sbm-briefing-text-display sbm-msg-streaming' });
 
 		this.currentAbortController = new AbortController();
 
@@ -355,7 +355,7 @@ export class EveningReviewView extends ItemView {
 			const titleLeft = errorHeader.createDiv({ cls: 'sbm-error-title-left' });
 			const warnIcon = titleLeft.createSpan({ cls: 'sbm-error-warn-icon' });
 			setIcon(warnIcon, 'alert-triangle');
-			titleLeft.createEl('span', { text: `Erreur IA (${this.plugin.settings.llmProvider.toUpperCase()})` });
+			titleLeft.createSpan({ text: `Erreur IA (${this.plugin.settings.llmProvider.toUpperCase()})` });
 
 			const errorBody = errorCard.createDiv({ cls: 'sbm-error-message-box' });
 			errorBody.setText(errorMsg);
@@ -599,7 +599,7 @@ export class EveningReviewView extends ItemView {
 			});
 
 			if (taskLines.length > 0) {
-				const tasksContainer = document.createElement('div');
+				const tasksContainer = createDiv();
 				tasksContainer.className = 'sbm-chat-tasks-container';
 				// Ordre et masquage selon les règles de priorité des réglages
 				prioritizeTasks(taskLines, this.plugin.settings.priorityRules).forEach(t => {
@@ -635,7 +635,7 @@ export class EveningReviewView extends ItemView {
 			});
 
 			if (rowTasks.length > 0) {
-				const tasksContainer = document.createElement('div');
+				const tasksContainer = createDiv();
 				tasksContainer.className = 'sbm-chat-tasks-container';
 				prioritizeTasks(rowTasks, this.plugin.settings.priorityRules).forEach(t => {
 					TaskCardWidget.render(tasksContainer, t, this.plugin, () => {});
@@ -675,7 +675,7 @@ export class EveningReviewView extends ItemView {
 				const taskId = `${matched.filePath}:${matched.lineNumber}`;
 				usedTaskIds.add(taskId);
 
-				const wrapper = document.createElement('div');
+				const wrapper = createDiv();
 				wrapper.className = 'sbm-inline-task-wrapper';
 				TaskCardWidget.render(wrapper, matched, this.plugin, () => {});
 				
@@ -693,7 +693,7 @@ export class EveningReviewView extends ItemView {
 				const cleanLine = TaskMutator.cleanTaskPrefix(text);
 				const parsed = TaskParser.parseLine(`- [ ] ${cleanLine}`, 'Coffre', 1, this.plugin.settings);
 				if (parsed) {
-					const wrapper = document.createElement('div');
+					const wrapper = createDiv();
 					wrapper.className = 'sbm-inline-task-wrapper';
 					TaskCardWidget.render(wrapper, parsed, this.plugin, () => {});
 					

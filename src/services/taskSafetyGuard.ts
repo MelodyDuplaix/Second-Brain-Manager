@@ -38,7 +38,7 @@ export class TaskSafetyGuard {
 			return proposal;
 		}
 
-		const upProp = proposal as UpdateTaskActionProposal;
+		const upProp = proposal;
 		const today = todayStr || new Date().toISOString().split('T')[0];
 
 		const isCritical = task ? this.isExplicitlyCritical(task) : false;

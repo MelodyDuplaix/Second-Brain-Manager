@@ -93,11 +93,11 @@ export class ActionPreviewWidget {
 				let title = '';
 				let line = 0;
 				if (prop.type === 'update_task') {
-					const upProp = prop as UpdateTaskActionProposal;
+					const upProp = prop;
 					title = upProp.taskTitle || upProp.diff?.taskTitle || prop.description;
 					line = upProp.lineNumber;
 				} else if (prop.type === 'create_task') {
-					title = (prop as CreateTaskActionProposal).taskTitle;
+					title = (prop).taskTitle;
 				} else if (prop.type === 'move_note' || prop.type === 'rename_note') {
 					const fn = prop.targetPath.split('/').pop()?.replace(/\.md$/, '') || prop.targetPath;
 					title = prop.description || `Note : ${fn}`;
@@ -247,7 +247,7 @@ export class ActionPreviewWidget {
 		parentEl.empty();
 
 		if (prop.type === 'update_task') {
-			const up = prop as UpdateTaskActionProposal;
+			const up = prop;
 			let hasAny = false;
 
 			// Statut
@@ -314,7 +314,7 @@ export class ActionPreviewWidget {
 				badge.setText('📝 Modifier tâche');
 			}
 		} else if (prop.type === 'create_task') {
-			const cr = prop as CreateTaskActionProposal;
+			const cr = prop;
 			const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-create' });
 			badge.setText('➕ Créer tâche');
 			if (cr.dueDate) {
@@ -360,7 +360,7 @@ export class ActionPreviewWidget {
 				badge.setText('📁 Note');
 			}
 		} else if (prop.type === 'link_notes') {
-			const link = prop as LinkNotesActionProposal;
+			const link = prop;
 			const dirIcon = link.linkDirection === 'backward' ? '⬅️' : link.linkDirection === 'both' ? '⇄' : '➔';
 			const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-link' });
 			badge.setText(`🔗 ${dirIcon} [[${link.targetNoteName}]]`);
@@ -393,7 +393,7 @@ export class ActionPreviewWidget {
 		const fileBasename = prop.targetPath.replace(/\.md$/, '').split('/').pop() || prop.targetPath;
 
 		if (prop.type === 'update_task') {
-			const upProp = prop as UpdateTaskActionProposal;
+			const upProp = prop;
 			const diff = upProp.diff;
 
 			// 1. Échéance
@@ -492,7 +492,7 @@ export class ActionPreviewWidget {
 				appendPill.createSpan({ text: '📌 Texte inséré', cls: 'sbm-diff-new' });
 			}
 		} else if (prop.type === 'create_task') {
-			const crProp = prop as CreateTaskActionProposal;
+			const crProp = prop;
 			const dueDiffPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
 			dueDiffPill.createSpan({ text: '📅 ' });
 			if (crProp.dueDate) {
@@ -516,12 +516,12 @@ export class ActionPreviewWidget {
 				prioPill.createSpan({ text: crProp.priority, cls: 'sbm-diff-new' });
 			}
 		} else if (prop.type === 'link_notes') {
-			const linkProp = prop as LinkNotesActionProposal;
+			const linkProp = prop;
 			const linkPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
 			linkPill.createSpan({ text: '🔗 Lier avec : ' });
 			linkPill.createSpan({ text: `[[${linkProp.targetNoteName}]]`, cls: 'sbm-diff-new' });
 		} else if (prop.type === 'create_note') {
-			const createProp = prop as CreateNoteActionProposal;
+			const createProp = prop;
 			const notePill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
 			notePill.createSpan({ text: '📝 Création : ' });
 			notePill.createSpan({ text: `${createProp.folder || 'Inbox'}/${createProp.fileName || 'Note.md'}`, cls: 'sbm-diff-new' });
@@ -639,9 +639,9 @@ export class ActionPreviewWidget {
 			deferBtn.addEventListener('click', (e) => {
 				e.preventDefault();
 				if (prop.type === 'create_task') {
-					(prop as CreateTaskActionProposal).dueDate = tomorrowStr;
+					(prop).dueDate = tomorrowStr;
 				} else if (prop.type === 'update_task') {
-					const up = prop as UpdateTaskActionProposal;
+					const up = prop;
 					up.newDueDate = tomorrowStr;
 					if (up.newStatus === 'cancelled') up.newStatus = undefined;
 				}
@@ -657,9 +657,9 @@ export class ActionPreviewWidget {
 			todayBtn.addEventListener('click', (e) => {
 				e.preventDefault();
 				if (prop.type === 'create_task') {
-					(prop as CreateTaskActionProposal).dueDate = todayStr;
+					(prop).dueDate = todayStr;
 				} else if (prop.type === 'update_task') {
-					const up = prop as UpdateTaskActionProposal;
+					const up = prop;
 					up.newDueDate = todayStr;
 					if (up.newStatus === 'cancelled') up.newStatus = undefined;
 				}
@@ -675,12 +675,12 @@ export class ActionPreviewWidget {
 			removeDueBtn.addEventListener('click', (e) => {
 				e.preventDefault();
 				if (prop.type === 'create_task') {
-					const cr = prop as CreateTaskActionProposal;
+					const cr = prop;
 					cr.dueDate = undefined;
 					(cr as any).scheduledDate = null;
 					cr.startDate = undefined;
 				} else if (prop.type === 'update_task') {
-					const up = prop as UpdateTaskActionProposal;
+					const up = prop;
 					up.newDueDate = null;
 					(up as any).newScheduledDate = null;
 					up.newStartDate = null;
@@ -690,7 +690,7 @@ export class ActionPreviewWidget {
 
 			// Bouton Annuler / Obsolète (uniquement pertinent pour tâche existante)
 			if (prop.type === 'update_task') {
-				const up = prop as UpdateTaskActionProposal;
+				const up = prop;
 				const cancelTaskBtn = quickBar.createEl('button', {
 					cls: 'sbm-preview-quick-btn btn-danger',
 					text: '❌ Annuler'
@@ -777,10 +777,10 @@ export class ActionPreviewWidget {
 			q1Btn.addEventListener('click', (e) => {
 				e.preventDefault();
 				if (prop.type === 'create_task') {
-					const cr = prop as CreateTaskActionProposal;
+					const cr = prop;
 					cr.matrixQuadrant = cr.matrixQuadrant === 'q1' ? undefined : 'q1';
 				} else if (prop.type === 'update_task') {
-					const up = prop as UpdateTaskActionProposal;
+					const up = prop;
 					up.newMatrixQuadrant = up.newMatrixQuadrant === 'q1' ? undefined : 'q1';
 				}
 				updateUI();
@@ -832,7 +832,7 @@ export class ActionPreviewWidget {
 		const drawerBody = drawerEl.createDiv({ cls: 'sbm-edit-drawer-body' });
 
 		if (prop.type === 'create_task') {
-			const crProp = prop as CreateTaskActionProposal;
+			const crProp = prop;
 			const grid = drawerBody.createDiv({ cls: 'sbm-multi-action-grid' });
 
 			// 1. Action Échéance
@@ -991,7 +991,7 @@ export class ActionPreviewWidget {
 			});
 
 		} else if (prop.type === 'update_task') {
-			const upProp = prop as UpdateTaskActionProposal;
+			const upProp = prop;
 
 			// Grille des actions simultanées pour tâche
 			const grid = drawerBody.createDiv({ cls: 'sbm-multi-action-grid' });
@@ -1146,7 +1146,7 @@ export class ActionPreviewWidget {
 
 		} else if (prop.type === 'create_note') {
 			// Pour la création de note : personnalisation du dossier, nom de fichier et contenu
-			const createProp = prop as CreateNoteActionProposal;
+			const createProp = prop;
 			const grid = drawerBody.createDiv({ cls: 'sbm-multi-action-grid' });
 
 			// 1. Dossier cible
@@ -1421,7 +1421,7 @@ export class ActionPreviewWidget {
 			errBox.createSpan({ text: `⚠️ ${errorResults.length} action(s) n'ont pas pu aboutir :` });
 			const errList = errBox.createDiv({ cls: 'sbm-results-error-list' });
 			errorResults.forEach(r => {
-				errList.createEl('div', { cls: 'sbm-result-error-msg', text: `• ${r.message}` });
+				errList.createDiv({ cls: 'sbm-result-error-msg', text: `• ${r.message}` });
 			});
 		}
 
@@ -1434,7 +1434,7 @@ export class ActionPreviewWidget {
 
 		if (successfulPaths.length > 0 && app) {
 			const notesSection = widgetEl.createDiv({ cls: 'sbm-results-notes-section' });
-			notesSection.createEl('span', { cls: 'sbm-results-notes-label', text: '📄 Notes créées ou modifiées :' });
+			notesSection.createSpan({ cls: 'sbm-results-notes-label', text: '📄 Notes créées ou modifiées :' });
 
 			const notesList = notesSection.createDiv({ cls: 'sbm-results-notes-list' });
 

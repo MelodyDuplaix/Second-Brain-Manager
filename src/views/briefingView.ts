@@ -101,20 +101,20 @@ export class BriefingView extends ItemView {
 		const capDate = todayFormatted.charAt(0).toUpperCase() + todayFormatted.slice(1);
 
 		// 1. Header fixe en haut
-		const headerEl = container.createEl('div', { cls: 'sbm-briefing-view-header' });
+		const headerEl = container.createDiv({ cls: 'sbm-briefing-view-header' });
 		
-		const titleRow = headerEl.createEl('div', { cls: 'sbm-briefing-title-row' });
-		const titleLeft = titleRow.createEl('div', { cls: 'sbm-briefing-title-left' });
+		const titleRow = headerEl.createDiv({ cls: 'sbm-briefing-title-row' });
+		const titleLeft = titleRow.createDiv({ cls: 'sbm-briefing-title-left' });
 		
 		const titleIcon = titleLeft.createSpan({ cls: 'sbm-briefing-header-icon' });
 		setIcon(titleIcon, 'sun');
 		
 		const titleTextGroup = titleLeft.createDiv({ cls: 'sbm-briefing-title-group' });
 		titleTextGroup.createEl('h2', { text: 'Briefing du matin', cls: 'sbm-briefing-main-title' });
-		titleTextGroup.createEl('span', { text: `📅 ${capDate}`, cls: 'sbm-briefing-date-sub' });
+		titleTextGroup.createSpan({ text: `📅 ${capDate}`, cls: 'sbm-briefing-date-sub' });
 
 		// Actions en haut à droite : Focus Projet + Énergie compacte + Bouton actualiser
-		const headerActions = titleRow.createEl('div', { cls: 'sbm-briefing-header-actions' });
+		const headerActions = titleRow.createDiv({ cls: 'sbm-briefing-header-actions' });
 
 		// Sélecteur de Projet Prioritaire du Jour
 		const projectGroup = headerActions.createDiv({ cls: 'sbm-briefing-project-compact' });
@@ -191,8 +191,8 @@ export class BriefingView extends ItemView {
 		});
 
 		// 2. Corps central scrollable du Briefing (Document fluide et aéré)
-		const scrollBody = container.createEl('div', { cls: 'sbm-briefing-scroll-body' });
-		this.contentElWrapper = scrollBody.createEl('div', { cls: 'sbm-briefing-content-flow' });
+		const scrollBody = container.createDiv({ cls: 'sbm-briefing-scroll-body' });
+		this.contentElWrapper = scrollBody.createDiv({ cls: 'sbm-briefing-content-flow' });
 
 		if (!this.generatedBriefingText) {
 			this.renderPreflightCard();
@@ -219,7 +219,7 @@ export class BriefingView extends ItemView {
 		});
 
 		// 3. Footer fixe en bas pour la transition fluide vers le Chat
-		this.responseAreaEl = container.createEl('div', { cls: 'sbm-briefing-footer-dock' });
+		this.responseAreaEl = container.createDiv({ cls: 'sbm-briefing-footer-dock' });
 		this.renderResponseArea();
 	}
 
@@ -234,7 +234,7 @@ export class BriefingView extends ItemView {
 		const heroTitleRow = heroSection.createDiv({ cls: 'sbm-preflight-hero-title-row' });
 		const heroIcon = heroTitleRow.createSpan({ cls: 'sbm-preflight-hero-icon' });
 		setIcon(heroIcon, 'sun');
-		heroTitleRow.createEl('span', { text: 'Préparation du Briefing', cls: 'sbm-preflight-hero-title' });
+		heroTitleRow.createSpan({ text: 'Préparation du Briefing', cls: 'sbm-preflight-hero-title' });
 
 		// 2. Section Niveau d'Énergie Compact
 		const energySection = preflightCard.createDiv({ cls: 'sbm-preflight-section' });
@@ -243,7 +243,7 @@ export class BriefingView extends ItemView {
 		const energyLeft = energyHeader.createDiv({ cls: 'sbm-preflight-section-header-left' });
 		const energyIcon = energyLeft.createSpan({ cls: 'sbm-preflight-icon' });
 		setIcon(energyIcon, 'zap');
-		energyLeft.createEl('span', { text: 'Énergie', cls: 'sbm-preflight-section-title' });
+		energyLeft.createSpan({ text: 'Énergie', cls: 'sbm-preflight-section-title' });
 
 		const modeBadgeSpan = energyHeader.createSpan({
 			cls: `sbm-mode-badge ${this.selectedEnergy <= 3 ? 'economy' : this.selectedEnergy <= 7 ? 'balanced' : 'full'}`,
@@ -291,7 +291,7 @@ export class BriefingView extends ItemView {
 		const priorityLeft = priorityHeader.createDiv({ cls: 'sbm-preflight-section-header-left' });
 		const priorityIcon = priorityLeft.createSpan({ cls: 'sbm-preflight-icon' });
 		setIcon(priorityIcon, 'target');
-		priorityLeft.createEl('span', { text: 'Focus & Priorités (Dossiers, Fichiers, Tags)', cls: 'sbm-preflight-section-title' });
+		priorityLeft.createSpan({ text: 'Focus & Priorités (Dossiers, Fichiers, Tags)', cls: 'sbm-preflight-section-title' });
 
 		const addContextBtn = priorityHeader.createEl('button', {
 			cls: 'sbm-preflight-add-btn',
@@ -377,7 +377,7 @@ export class BriefingView extends ItemView {
 		const adhocLeft = adhocHeader.createDiv({ cls: 'sbm-preflight-section-header-left' });
 		const adhocIcon = adhocLeft.createSpan({ cls: 'sbm-preflight-icon' });
 		setIcon(adhocIcon, 'sparkles');
-		adhocLeft.createEl('span', { text: 'Priorité ou consigne spécifique (hors note)', cls: 'sbm-preflight-section-title' });
+		adhocLeft.createSpan({ text: 'Priorité ou consigne spécifique (hors note)', cls: 'sbm-preflight-section-title' });
 
 		const adhocInputWrapper = adhocSection.createDiv({ cls: 'sbm-preflight-adhoc-wrapper' });
 		const adhocInput = adhocInputWrapper.createEl('textarea', {
@@ -416,13 +416,13 @@ export class BriefingView extends ItemView {
 		this.contentElWrapper.empty();
 
 		// Indicateur de chargement pendant la lecture du coffre
-		const thinkingBox = this.contentElWrapper.createEl('div', { cls: 'sbm-thinking-box sbm-briefing-loading' });
-		const spinnerIcon = thinkingBox.createEl('div', { cls: 'sbm-thinking-spinner' });
+		const thinkingBox = this.contentElWrapper.createDiv({ cls: 'sbm-thinking-box sbm-briefing-loading' });
+		const spinnerIcon = thinkingBox.createDiv({ cls: 'sbm-thinking-spinner' });
 		spinnerIcon.createSpan({ cls: 'sbm-dot' });
 		spinnerIcon.createSpan({ cls: 'sbm-dot' });
 		spinnerIcon.createSpan({ cls: 'sbm-dot' });
 		const focusText = this.selectedProject !== 'all' ? ` (Focus : ${this.selectedProject})` : '';
-		thinkingBox.createEl('span', { cls: 'sbm-thinking-label', text: `Préparation du plan du jour${focusText}…` });
+		thinkingBox.createSpan({ cls: 'sbm-thinking-label', text: `Préparation du plan du jour${focusText}…` });
 
 		// Ouverture et création immédiate de la note quotidienne du jour si configurée
 		if (this.plugin.settings.autoOpenDailyNoteOnBriefing !== false) {
@@ -458,7 +458,7 @@ export class BriefingView extends ItemView {
 			void MorningBriefingService.rememberPlan(this.plugin, plan, data.dateStr);
 
 			thinkingBox.remove();
-			const display = this.contentElWrapper.createEl('div', { cls: 'sbm-briefing-text-display sbm-briefing-plan-layout' });
+			const display = this.contentElWrapper.createDiv({ cls: 'sbm-briefing-text-display sbm-briefing-plan-layout' });
 			const ctx: PlanCardsContext = {
 				app: this.app,
 				plugin: this.plugin,
@@ -555,7 +555,7 @@ export class BriefingView extends ItemView {
 			const titleLeft = errorHeader.createDiv({ cls: 'sbm-error-title-left' });
 			const warnIcon = titleLeft.createSpan({ cls: 'sbm-error-warn-icon' });
 			setIcon(warnIcon, 'alert-triangle');
-			titleLeft.createEl('span', { text: 'Lecture du coffre impossible' });
+			titleLeft.createSpan({ text: 'Lecture du coffre impossible' });
 			errorCard.createDiv({ cls: 'sbm-error-message-box', text: errorMsg });
 			const actionsBar = errorCard.createDiv({ cls: 'sbm-error-actions-bar' });
 			const retryBtn = actionsBar.createEl('button', { cls: 'sbm-error-action-btn mod-cta', text: '🔄 Réessayer' });

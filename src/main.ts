@@ -1022,7 +1022,7 @@ export default class SecondBrainPlugin extends Plugin {
 	 * On la décharge avant de s'installer.
 	 */
 	private retirePreviousInstance(): void {
-		const registry = globalThis as unknown as Record<string, SecondBrainPlugin | undefined>;
+		const registry = window as unknown as Record<string, SecondBrainPlugin | undefined>;
 		const previous = registry[LIVE_INSTANCE_KEY];
 		if (previous && previous !== this) {
 			try {
@@ -1161,7 +1161,7 @@ export default class SecondBrainPlugin extends Plugin {
 			await workspace.revealLeaf(leaf);
 			await this.loadLeafIfDeferred(leaf);
 			if (leaf.view instanceof DashboardView) {
-				await (leaf.view as DashboardView).render();
+				await (leaf.view).render();
 			}
 		}
 	}
@@ -1184,7 +1184,7 @@ export default class SecondBrainPlugin extends Plugin {
 			await this.loadLeafIfDeferred(leaf);
 			if (leaf.view instanceof BriefingView) {
 				if (requestedEnergy !== undefined) {
-					await (leaf.view as BriefingView).launchBriefingWithEnergy(requestedEnergy);
+					await (leaf.view).launchBriefingWithEnergy(requestedEnergy);
 				}
 			}
 		}
@@ -1411,7 +1411,7 @@ export default class SecondBrainPlugin extends Plugin {
 		await this.activateChatView();
 		const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_CHAT)[0];
 		if (leaf && leaf.view instanceof ChatView) {
-			await (leaf.view as ChatView).setConversation(messages, autoTrigger);
+			await (leaf.view).setConversation(messages, autoTrigger);
 		}
 	}
 
@@ -1563,9 +1563,9 @@ export default class SecondBrainPlugin extends Plugin {
 			const onDisk = (await this.loadData()) as StoredData | null;
 			if (onDisk && JSON.stringify(onDisk) !== this.lastWrittenData) {
 				dataToStore = PluginDataSyncService.merge(
-					dataToStore as SyncableData<SecondBrainSettings>,
-					Object.assign({}, DEFAULT_STORED_DATA, onDisk) as SyncableData<SecondBrainSettings>
-				) as StoredData;
+					dataToStore,
+					Object.assign({}, DEFAULT_STORED_DATA, onDisk)
+				);
 				GamificationService.pruneHistoricalSyncEvents(dataToStore as unknown as PluginData);
 				PluginDataSyncService.recomputeWallet(dataToStore);
 				this.applyStoredData(dataToStore);
@@ -1602,8 +1602,8 @@ export default class SecondBrainPlugin extends Plugin {
 
 		const local = this.buildStoredData();
 		const merged = PluginDataSyncService.merge(
-			local as SyncableData<SecondBrainSettings>,
-			Object.assign({}, DEFAULT_STORED_DATA, onDisk) as SyncableData<SecondBrainSettings>
+			local,
+			Object.assign({}, DEFAULT_STORED_DATA, onDisk)
 		) as StoredData;
 		GamificationService.pruneHistoricalSyncEvents(merged as unknown as PluginData);
 		PluginDataSyncService.recomputeWallet(merged);

@@ -138,10 +138,10 @@ export class ChatView extends ItemView {
 		container.addClass('sbm-chat-container');
 
 		// Header avec titre et bouton d'effacement
-		const headerEl = container.createEl('div', { cls: 'sbm-chat-header' });
-		const titleRow = headerEl.createEl('div', { cls: 'sbm-chat-title-row' });
+		const headerEl = container.createDiv({ cls: 'sbm-chat-header' });
+		const titleRow = headerEl.createDiv({ cls: 'sbm-chat-title-row' });
 		
-		const titleLeft = titleRow.createEl('div', { cls: 'sbm-chat-title-left' });
+		const titleLeft = titleRow.createDiv({ cls: 'sbm-chat-title-left' });
 		titleLeft.createEl('h2', { text: 'Assistant IA' });
 
 		const headerActions = titleRow.createDiv({ cls: 'sbm-chat-header-actions' });
@@ -179,8 +179,8 @@ export class ChatView extends ItemView {
 		});
 
 		// Zone de messages scrollable (le bouton « revenir en bas » flotte au-dessus)
-		const messagesWrapEl = container.createEl('div', { cls: 'sbm-messages-wrap' });
-		this.messagesContainerEl = messagesWrapEl.createEl('div', { cls: 'sbm-messages-area' });
+		const messagesWrapEl = container.createDiv({ cls: 'sbm-messages-wrap' });
+		this.messagesContainerEl = messagesWrapEl.createDiv({ cls: 'sbm-messages-area' });
 		const messagesEl = this.messagesContainerEl;
 		this.jumpToBottomEl = messagesWrapEl.createEl('button', { cls: 'sbm-chat-jump-bottom' });
 		setIcon(this.jumpToBottomEl, 'arrow-down');
@@ -227,10 +227,10 @@ export class ChatView extends ItemView {
 		this.renderFullMessages();
 
 		// Conteneur de saisie unifié Copilot (cadre fluide et intégré)
-		const inputCard = container.createEl('div', { cls: 'sbm-chat-input-card' });
+		const inputCard = container.createDiv({ cls: 'sbm-chat-input-card' });
 
 		// 1. Barre de contexte intégrée DANS le cadre en haut
-		this.cardTopContextEl = inputCard.createEl('div', { cls: 'sbm-card-top-context' });
+		this.cardTopContextEl = inputCard.createDiv({ cls: 'sbm-card-top-context' });
 		this.renderContextInsideCard();
 
 		// 2. Zone de texte fluide avec auto-agrandissement dynamique
@@ -253,9 +253,9 @@ export class ChatView extends ItemView {
 		textarea.addEventListener('blur', () => window.setTimeout(() => this.slashSuggest?.close(), 150));
 
 		// 3. Barre d'outils inférieure intégrée DANS le cadre
-		const inputBottomBar = inputCard.createEl('div', { cls: 'sbm-input-bottom-bar' });
+		const inputBottomBar = inputCard.createDiv({ cls: 'sbm-input-bottom-bar' });
 
-		const inputLeftActions = inputBottomBar.createEl('div', { cls: 'sbm-input-left-actions' });
+		const inputLeftActions = inputBottomBar.createDiv({ cls: 'sbm-input-left-actions' });
 
 		const currentModelBtn = inputLeftActions.createEl('button', {
 			cls: 'sbm-input-model-btn',
@@ -281,7 +281,7 @@ export class ChatView extends ItemView {
 		});
 
 		// Pastille de progression vocale in-situ (à côté du micro)
-		this.voiceStatusPillEl = inputLeftActions.createEl('div', { cls: 'sbm-voice-inline-status' });
+		this.voiceStatusPillEl = inputLeftActions.createDiv({ cls: 'sbm-voice-inline-status' });
 		this.voiceStatusPillEl.hide();
 
 		this.sendBtnEl = inputBottomBar.createEl('button', {
@@ -308,7 +308,7 @@ export class ChatView extends ItemView {
 				e.preventDefault();
 				this.handleSendMessage();
 			} else if (e.key === '@') {
-				setTimeout(() => {
+				window.setTimeout(() => {
 					new ContextPickerModal(this.app, (item) => {
 						this.addContextItem(item);
 						if (this.textareaEl) {
@@ -321,7 +321,7 @@ export class ChatView extends ItemView {
 			}
 		});
 
-		setTimeout(() => {
+		window.setTimeout(() => {
 			if (this.textareaEl) {
 				this.adjustTextareaHeight();
 				this.textareaEl.focus();
@@ -333,7 +333,7 @@ export class ChatView extends ItemView {
 		if (!this.cardTopContextEl) return;
 		this.cardTopContextEl.empty();
 
-		const leftPills = this.cardTopContextEl.createEl('div', { cls: 'sbm-card-context-left' });
+		const leftPills = this.cardTopContextEl.createDiv({ cls: 'sbm-card-context-left' });
 		const filterService = this.orchestrator.getVaultContext().getFilterService();
 
 		// Bouton "+ @ Add context"
@@ -403,12 +403,12 @@ export class ChatView extends ItemView {
 
 		// Rendu des pilules des dossiers temporairement inclus
 		this.temporaryIncludedFolders.forEach((folder) => {
-			const pill = leftPills.createEl('span', { cls: 'sbm-context-pill sbm-context-pill-temp-included' });
+			const pill = leftPills.createSpan({ cls: 'sbm-context-pill sbm-context-pill-temp-included' });
 			const folderName = folder.split('/').pop() || folder;
 			pill.title = `Dossier exclu temporairement inclus dans la recherche : "${folder}" (Cliquer sur ✕ pour révoquer l'accès)`;
-			pill.createEl('span', { text: `📂 [Inclus] ${folderName}`, cls: 'sbm-pill-text' });
+			pill.createSpan({ text: `📂 [Inclus] ${folderName}`, cls: 'sbm-pill-text' });
 
-			const removeBtn = pill.createEl('span', { cls: 'sbm-pill-remove' });
+			const removeBtn = pill.createSpan({ cls: 'sbm-pill-remove' });
 			setIcon(removeBtn, 'x');
 			removeBtn.title = 'Exclure à nouveau ce dossier';
 			removeBtn.addEventListener('click', (e) => {
@@ -419,11 +419,11 @@ export class ChatView extends ItemView {
 
 		// Rendu des pilules de contexte sélectionnées
 		this.attachedContexts.forEach((ctx, index) => {
-			const pill = leftPills.createEl('span', { cls: 'sbm-context-pill' });
+			const pill = leftPills.createSpan({ cls: 'sbm-context-pill' });
 			const icon = ctx.type === 'folder' ? '📁' : ctx.type === 'active-note' ? '⚡' : '📄';
-			pill.createEl('span', { text: `${icon} ${ctx.title}`, cls: 'sbm-pill-text' });
+			pill.createSpan({ text: `${icon} ${ctx.title}`, cls: 'sbm-pill-text' });
 
-			const removeBtn = pill.createEl('span', { cls: 'sbm-pill-remove' });
+			const removeBtn = pill.createSpan({ cls: 'sbm-pill-remove' });
 			setIcon(removeBtn, 'x');
 			removeBtn.title = 'Retirer ce contexte';
 			removeBtn.addEventListener('click', (e) => {
@@ -509,8 +509,8 @@ export class ChatView extends ItemView {
 	}
 
 	private renderSuggestedPrompts(container: HTMLElement): void {
-		const suggestionsBox = container.createEl('div', { cls: 'sbm-suggested-prompts-box' });
-		suggestionsBox.createEl('div', { cls: 'sbm-suggested-title', text: 'Suggested Prompts' });
+		const suggestionsBox = container.createDiv({ cls: 'sbm-suggested-prompts-box' });
+		suggestionsBox.createDiv({ cls: 'sbm-suggested-title', text: 'Suggested Prompts' });
 
 		const prompts = [
 			{
@@ -530,15 +530,15 @@ export class ChatView extends ItemView {
 			}
 		];
 
-		const grid = suggestionsBox.createEl('div', { cls: 'sbm-suggested-grid' });
+		const grid = suggestionsBox.createDiv({ cls: 'sbm-suggested-grid' });
 		prompts.forEach(p => {
-			const card = grid.createEl('div', { cls: 'sbm-suggested-card' });
-			const topRow = card.createEl('div', { cls: 'sbm-suggested-card-header' });
-			topRow.createEl('div', { cls: 'sbm-suggested-card-title', text: p.title });
-			const iconSpan = topRow.createEl('span', { cls: 'sbm-suggested-card-icon' });
+			const card = grid.createDiv({ cls: 'sbm-suggested-card' });
+			const topRow = card.createDiv({ cls: 'sbm-suggested-card-header' });
+			topRow.createDiv({ cls: 'sbm-suggested-card-title', text: p.title });
+			const iconSpan = topRow.createSpan({ cls: 'sbm-suggested-card-icon' });
 			setIcon(iconSpan, 'plus-circle');
 
-			card.createEl('div', { cls: 'sbm-suggested-card-desc', text: p.desc });
+			card.createDiv({ cls: 'sbm-suggested-card-desc', text: p.desc });
 
 			card.addEventListener('click', () => {
 				if (this.textareaEl) {
@@ -555,13 +555,13 @@ export class ChatView extends ItemView {
 	}
 
 	private renderSingleMessageElement(msg: ChatMessage, msgIndex: number): HTMLElement {
-		if (!this.messagesContainerEl) return document.createElement('div');
+		if (!this.messagesContainerEl) return createDiv();
 
-		const msgEl = this.messagesContainerEl.createEl('div', {
+		const msgEl = this.messagesContainerEl.createDiv({
 			cls: `sbm-chat-msg ${msg.role}`
 		});
 
-		const bubbleEl = msgEl.createEl('div', { cls: 'sbm-msg-bubble' });
+		const bubbleEl = msgEl.createDiv({ cls: 'sbm-msg-bubble' });
 
 		// Mode Édition In-Place
 		if (this.editingMessageIndex === msgIndex) {
@@ -604,12 +604,12 @@ export class ChatView extends ItemView {
 				this.renderFullMessages();
 			});
 
-			setTimeout(() => editTextarea.focus(), 30);
+			window.setTimeout(() => editTextarea.focus(), 30);
 			return bubbleEl;
 		}
 
 		// Contenu Markdown normal (nettoyé de tout backtick parasite autour des liens)
-		const textContentEl = bubbleEl.createEl('div', { cls: 'sbm-msg-text-content' });
+		const textContentEl = bubbleEl.createDiv({ cls: 'sbm-msg-text-content' });
 		if (msg.content) {
 			const cleanedContent = this.cleanWikilinkSyntax(msg.content);
 			MarkdownRenderer.render(this.app, cleanedContent, textContentEl, '', this);
@@ -646,14 +646,14 @@ export class ChatView extends ItemView {
 		}
 
 		// Barre de métadonnées et actions (Copilot-like)
-		const metaBar = bubbleEl.createEl('div', { cls: 'sbm-msg-meta-bar' });
+		const metaBar = bubbleEl.createDiv({ cls: 'sbm-msg-meta-bar' });
 
 		const timeText = msg.timestamp
 			? new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 			: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-		metaBar.createEl('span', { cls: 'sbm-msg-time', text: timeText });
+		metaBar.createSpan({ cls: 'sbm-msg-time', text: timeText });
 
-		const actionsGroup = metaBar.createEl('div', { cls: 'sbm-msg-actions-group' });
+		const actionsGroup = metaBar.createDiv({ cls: 'sbm-msg-actions-group' });
 
 		// 1. Bouton Copier
 		const copyBtn = actionsGroup.createEl('button', { cls: 'sbm-msg-action-icon-btn' });
@@ -663,7 +663,7 @@ export class ChatView extends ItemView {
 			await navigator.clipboard.writeText(msg.content);
 			new Notice('Message copié dans le presse-papier !');
 			setIcon(copyBtn, 'check');
-			setTimeout(() => setIcon(copyBtn, 'copy'), 1500);
+			window.setTimeout(() => setIcon(copyBtn, 'copy'), 1500);
 		});
 
 		// 2. Bouton Éditer (pour messages utilisateur -> édition in-place)
@@ -765,7 +765,7 @@ export class ChatView extends ItemView {
 			});
 
 			if (taskLines.length > 0) {
-				const tasksContainer = document.createElement('div');
+				const tasksContainer = createDiv();
 				tasksContainer.className = 'sbm-chat-tasks-container';
 				taskLines.forEach(t => {
 					TaskCardWidget.render(tasksContainer, t, this.plugin, () => {
@@ -804,7 +804,7 @@ export class ChatView extends ItemView {
 
 			// Si au moins une ligne du tableau correspond à une tâche du coffre
 			if (rowTasks.length > 0) {
-				const tasksContainer = document.createElement('div');
+				const tasksContainer = createDiv();
 				tasksContainer.className = 'sbm-chat-tasks-container';
 				rowTasks.forEach(t => {
 					TaskCardWidget.render(tasksContainer, t, this.plugin, () => {
@@ -850,7 +850,7 @@ export class ChatView extends ItemView {
 				const taskId = `${matched.filePath}:${matched.lineNumber}`;
 				usedTaskIds.add(taskId);
 
-				const wrapper = document.createElement('div');
+				const wrapper = createDiv();
 				wrapper.className = 'sbm-inline-task-wrapper';
 				TaskCardWidget.render(wrapper, matched, this.plugin, () => {
 					this.renderFullMessages();
@@ -866,7 +866,7 @@ export class ChatView extends ItemView {
 				const cleanLine = TaskMutator.cleanTaskPrefix(text);
 				const parsed = TaskParser.parseLine(`- [ ] ${cleanLine}`, 'Coffre', 1, this.plugin.settings);
 				if (parsed) {
-					const wrapper = document.createElement('div');
+					const wrapper = createDiv();
 					wrapper.className = 'sbm-inline-task-wrapper';
 					TaskCardWidget.render(wrapper, parsed, this.plugin, () => {
 						this.renderFullMessages();
@@ -1116,21 +1116,21 @@ export class ChatView extends ItemView {
 		this.messages.push(assistantMsg);
 
 		if (!this.messagesContainerEl) return;
-		const msgEl = this.messagesContainerEl.createEl('div', { cls: 'sbm-chat-msg assistant' });
-		const bubbleEl = msgEl.createEl('div', { cls: 'sbm-msg-bubble sbm-msg-streaming' });
+		const msgEl = this.messagesContainerEl.createDiv({ cls: 'sbm-chat-msg assistant' });
+		const bubbleEl = msgEl.createDiv({ cls: 'sbm-msg-bubble sbm-msg-streaming' });
 
-		const thinkingBox = bubbleEl.createEl('div', { cls: 'sbm-thinking-box' });
-		const spinnerIcon = thinkingBox.createEl('div', { cls: 'sbm-thinking-spinner' });
+		const thinkingBox = bubbleEl.createDiv({ cls: 'sbm-thinking-box' });
+		const spinnerIcon = thinkingBox.createDiv({ cls: 'sbm-thinking-spinner' });
 		spinnerIcon.createSpan({ cls: 'sbm-dot' });
 		spinnerIcon.createSpan({ cls: 'sbm-dot' });
 		spinnerIcon.createSpan({ cls: 'sbm-dot' });
 
-		const thinkingLabel = thinkingBox.createEl('span', {
+		const thinkingLabel = thinkingBox.createSpan({
 			cls: 'sbm-thinking-label',
 			text: 'Réflexion en cours...'
 		});
 
-		const textContentEl = bubbleEl.createEl('div', { cls: 'sbm-msg-text-content' });
+		const textContentEl = bubbleEl.createDiv({ cls: 'sbm-msg-text-content' });
 		this.scrollToBottom();
 
 		this.currentAbortController = new AbortController();
@@ -1209,8 +1209,8 @@ export class ChatView extends ItemView {
 			thinkingBox.remove();
 
 			if (agentResponse.executedTools && agentResponse.executedTools.length > 0) {
-				const toolBadge = bubbleEl.createEl('div', { cls: 'sbm-executed-tools-badge' });
-				toolBadge.createEl('span', { text: `🔍 ${agentResponse.executedTools.length} recherche(s) effectuée(s)` });
+				const toolBadge = bubbleEl.createDiv({ cls: 'sbm-executed-tools-badge' });
+				toolBadge.createSpan({ text: `🔍 ${agentResponse.executedTools.length} recherche(s) effectuée(s)` });
 				toolBadge.title = agentResponse.executedTools.join('\n');
 			}
 
@@ -1253,11 +1253,11 @@ export class ChatView extends ItemView {
 				}
 			}
 
-			const metaBar = bubbleEl.createEl('div', { cls: 'sbm-msg-meta-bar' });
+			const metaBar = bubbleEl.createDiv({ cls: 'sbm-msg-meta-bar' });
 			const timeText = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-			metaBar.createEl('span', { cls: 'sbm-msg-time', text: timeText });
+			metaBar.createSpan({ cls: 'sbm-msg-time', text: timeText });
 
-			const actionsGroup = metaBar.createEl('div', { cls: 'sbm-msg-actions-group' });
+			const actionsGroup = metaBar.createDiv({ cls: 'sbm-msg-actions-group' });
 
 			const copyBtn = actionsGroup.createEl('button', { cls: 'sbm-msg-action-icon-btn' });
 			setIcon(copyBtn, 'copy');
@@ -1266,7 +1266,7 @@ export class ChatView extends ItemView {
 				await navigator.clipboard.writeText(agentResponse.text);
 				new Notice('Réponse copiée dans le presse-papier !');
 				setIcon(copyBtn, 'check');
-				setTimeout(() => setIcon(copyBtn, 'copy'), 1500);
+				window.setTimeout(() => setIcon(copyBtn, 'copy'), 1500);
 			});
 
 			const retryBtn = actionsGroup.createEl('button', { cls: 'sbm-msg-action-icon-btn sbm-msg-retry-btn' });
@@ -1321,7 +1321,7 @@ export class ChatView extends ItemView {
 				const titleLeft = errorHeader.createDiv({ cls: 'sbm-error-title-left' });
 				const warnIcon = titleLeft.createSpan({ cls: 'sbm-error-warn-icon' });
 				setIcon(warnIcon, 'alert-triangle');
-				titleLeft.createEl('span', {
+				titleLeft.createSpan({
 					cls: 'sbm-error-title-text',
 					text: `Erreur (${this.plugin.settings.llmProvider.toUpperCase()})`
 				});
@@ -1375,7 +1375,7 @@ export class ChatView extends ItemView {
 					await navigator.clipboard.writeText(errorMsg);
 					new Notice('Erreur copiée dans le presse-papier !');
 					copyErrorBtn.setText('✓ Copié !');
-					setTimeout(() => copyErrorBtn.setText('📋 Copier l\'erreur'), 2000);
+					window.setTimeout(() => copyErrorBtn.setText('📋 Copier l\'erreur'), 2000);
 				});
 
 				new Notice(`Erreur IA : ${errorMsg.slice(0, 80)}...`);
@@ -1518,7 +1518,7 @@ export class ChatView extends ItemView {
 		} catch (err: unknown) {
 			const msg = err instanceof Error ? err.message : String(err);
 			this.updateVoiceInlineStatus({ text: '⚠️ Erreur transcription', isTranscribing: false });
-			setTimeout(() => this.updateVoiceInlineStatus(null), 3000);
+			window.setTimeout(() => this.updateVoiceInlineStatus(null), 3000);
 			new Notice(`Erreur transcription : ${msg}`);
 		} finally {
 			voiceBtn.removeClass('is-transcribing');
@@ -1534,7 +1534,7 @@ export class ChatView extends ItemView {
 
 	private stopRecordingTimer(): void {
 		if (this.recordingTimerInterval !== null) {
-			clearInterval(this.recordingTimerInterval);
+			window.clearInterval(this.recordingTimerInterval);
 			this.recordingTimerInterval = null;
 		}
 	}

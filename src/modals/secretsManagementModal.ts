@@ -114,7 +114,7 @@ export class SecretsManagementModal extends Modal {
 
 			const pTitleGroup = cardTitleLeft.createDiv();
 			pTitleGroup.createEl('h3', { text: provider.name, cls: 'sbm-provider-name' });
-			pTitleGroup.createEl('span', { text: provider.desc, cls: 'sbm-provider-desc' });
+			pTitleGroup.createSpan({ text: provider.desc, cls: 'sbm-provider-desc' });
 
 			// Badge de statut
 			cardHeader.createSpan({
@@ -242,7 +242,7 @@ export class SecretsManagementModal extends Modal {
 			// Menu déroulant pour lier un secret existant du trousseau Obsidian si disponible
 			if (keyringSecrets.length > 0) {
 				const keyringRow = formArea.createDiv({ cls: 'sbm-secret-keyring-row' });
-				keyringRow.createEl('span', { cls: 'sbm-keyring-label', text: 'Ou lier un secret existant du trousseau :' });
+				keyringRow.createSpan({ cls: 'sbm-keyring-label', text: 'Ou lier un secret existant du trousseau :' });
 				const keyringSelect = keyringRow.createEl('select', { cls: 'dropdown sbm-keyring-select' });
 				keyringSelect.createEl('option', { value: '', text: '-- Sélectionner dans le trousseau --' });
 				keyringSecrets.forEach(sec => {

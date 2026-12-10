@@ -483,7 +483,7 @@ export class LLMService {
 			if (Array.isArray(json.data)) {
 				return json.data.map(item => item.embedding);
 			} else if (json.data && 'embedding' in json.data) {
-				return [(json.data as { embedding: number[] }).embedding];
+				return [(json.data).embedding];
 			}
 			throw new Error('Format de réponse d\'embeddings inattendu');
 		} else if (config.provider === 'openai') {

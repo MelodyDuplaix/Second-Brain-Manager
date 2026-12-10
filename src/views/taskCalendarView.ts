@@ -136,10 +136,10 @@ export function splitGridRange<E extends number | null>(day: string, start: numb
 		return {
 			day: CalendarDate.addDays(day, 1),
 			start: start - 1440,
-			end: (end === null ? null : Math.min(1440, (end as number) - 1440)) as E
+			end: (end === null ? null : Math.min(1440, (end) - 1440)) as E
 		};
 	}
-	if (end !== null && (end as number) > 1440) return { day, start, end: ((end as number) - 1440) as E };
+	if (end !== null && (end) > 1440) return { day, start, end: ((end) - 1440) as E };
 	return { day, start, end };
 }
 
@@ -1731,7 +1731,7 @@ export class TaskCalendarView extends ItemView {
 		const focused = this.viewDoc().activeElement;
 		const hadFocus = this.rootEl.contains(focused);
 		const searchFocused = !!focused?.instanceOf(HTMLInputElement) && focused.classList.contains('sbm-tcal-search');
-		const caret = searchFocused ? (focused as HTMLInputElement).selectionStart : null;
+		const caret = searchFocused ? (focused).selectionStart : null;
 
 		this.hidePeek();
 		this.clearGridSelection();
@@ -2803,7 +2803,7 @@ export class TaskCalendarView extends ItemView {
 			// Mini-bouton du milieu : le bloc pousse devant lui, à durée constante
 			: resolveMovePush(blocks, d.item.key, start, end);
 
-		const col = d.el.parentElement as HTMLElement | null;
+		const col = d.el.parentElement;
 		const shifted = new Set<HTMLElement>();
 		for (const shift of d.shifts) {
 			const target = col?.querySelector<HTMLElement>(`.sbm-tcal-tg-item[data-key="${CSS.escape(shift.key)}"]`);
@@ -3258,7 +3258,7 @@ export class TaskCalendarView extends ItemView {
 			this.agendaPositioned = false;
 		}
 
-		const fragment = document.createDocumentFragment();
+		const fragment = createFragment();
 		for (let i = 0; i < this.agendaCount; i++) {
 			this.renderAgendaDay(fragment, CalendarDate.addDays(this.agendaStart, i), variant, buckets);
 		}
@@ -3413,7 +3413,7 @@ export class TaskCalendarView extends ItemView {
 		this.agendaExtending = true;
 		if (direction > 0) {
 			const from = CalendarDate.addDays(this.agendaStart, this.agendaCount);
-			const fragment = document.createDocumentFragment();
+			const fragment = createFragment();
 			for (let i = 0; i < chunk; i++) {
 				this.renderAgendaDay(fragment, CalendarDate.addDays(from, i), this.agendaVariant, this.taskBuckets);
 			}
@@ -3421,7 +3421,7 @@ export class TaskCalendarView extends ItemView {
 			this.agendaCount += chunk;
 		} else {
 			const newStart = CalendarDate.addDays(this.agendaStart, -chunk);
-			const fragment = document.createDocumentFragment();
+			const fragment = createFragment();
 			for (let i = 0; i < chunk; i++) {
 				this.renderAgendaDay(fragment, CalendarDate.addDays(newStart, i), this.agendaVariant, this.taskBuckets);
 			}
