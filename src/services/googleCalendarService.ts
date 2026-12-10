@@ -127,7 +127,7 @@ export class GoogleCalendarService {
 		}
 
 		if (!Platform.isDesktop) {
-			new Notice('L\'approbation OAuth2 via serveur local n\'est disponible que sur ordinateur (Desktop).');
+			new Notice(t('google.desktopOnly'));
 			if (onComplete) onComplete(false);
 			return;
 		}

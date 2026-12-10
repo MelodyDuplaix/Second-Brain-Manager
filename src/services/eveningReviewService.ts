@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { App, Notice, normalizePath, TFile } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import { TaskParser } from '../parsers/taskParser';
@@ -494,7 +495,7 @@ Ne crée pas de nouvelles tâches et n'ajoute pas de bloc json:actions : si un �
 			await plugin.savePluginData();
 			if (newlyUnlocked && newlyUnlocked.length > 0) {
 				for (const b of newlyUnlocked) {
-					new Notice(`🏆 NOUVEAU BADGE DÉBLOQUÉ : ${b.name} !\n${b.description}`, 7000);
+					new Notice(t('gam.newTrophy', { name: b.name, description: b.description }), 7000);
 				}
 			}
 		}

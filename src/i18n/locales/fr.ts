@@ -2138,6 +2138,14 @@ const fr: Record<TranslationKey, string> = {
 	"dr.inside": "dans",
 	"dr.calCond": "agenda {not}« {value} »",
 	"dr.or": " ou ",
+	"settings.page.main": "Paramètres généraux",
+	"settings.page.rewards": "Récompenses de boutique",
+	"settings.page.prompts": "Prompts & Actions IA",
+	"google.desktopOnly": "L'approbation OAuth2 via serveur local n'est disponible que sur ordinateur (Desktop).",
+	"pr.noTaskFound": "Aucune action concrète identifiée.",
+	"launcher.direct": "direct",
+	"guard.desc": "⚠️ Tâche prioritaire{q} : report sécurisé à aujourd'hui ({date})",
+	"guard.reason": "Tâche prioritaire{q} : maintien de l'échéance avec report sécurisé à aujourd'hui.",
 };
 
 export default fr;

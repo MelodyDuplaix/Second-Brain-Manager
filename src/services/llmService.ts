@@ -1,4 +1,4 @@
-import { t } from '../i18n';
+import { t, locale, languageName } from '../i18n';
 import { requestUrl } from 'obsidian';
 import { ChatMessage, LLMConfig } from '../models/llm';
 import { InfomaniakService } from './infomaniakService';
@@ -64,12 +64,27 @@ async function failure(response: Response, label: string, hint?: string): Promis
 	return new Error(t('llm.httpError', { provider: label, status: response.status, detail: detail || hint || t('llm.emptyResponse') }));
 }
 
+/**
+ * Les consignes système sont rédigées en français : hors interface française, on demande
+ * au modèle de s'adresser à l'utilisateur dans sa langue, sans traduire le contenu des notes.
+ */
+export function withLanguageDirective(messages: ChatMessage[]): ChatMessage[] {
+	if (locale() === 'fr') return messages;
+	const directive = `LANGUAGE: write every message addressed to the user in ${languageName()}, even though these instructions are in French. `
+		+ 'When you correct, rewrite, summarize or quote the content of a note, keep that content in its original language unless the user asks for a translation. '
+		+ 'Never translate note titles, tags, folder names, links or task syntax.';
+	const index = messages.findIndex(m => m.role === 'system');
+	if (index === -1) return [{ role: 'system', content: directive }, ...messages];
+	return messages.map((m, i) => (i === index ? { ...m, content: `${m.content}\n\n${directive}` } : m));
+}
+
 export class LLMService {
 	public static async generateStreamingResponse(
 		messages: ChatMessage[],
 		config: LLMConfig,
 		onChunk: (chunk: string, fullText: string) => void
 	): Promise<string> {
+		messages = withLanguageDirective(messages);
 		switch (config.provider) {
 			case 'gemini':
 				return this.streamGemini(messages, config, onChunk);

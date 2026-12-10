@@ -1003,7 +1003,7 @@ export class MainPage extends BaseSettingsPage {
 					dropdown
 						.addOption('gemini', 'Google Gemini (Gemini 3.5 / 2.5 / 1.5)')
 						.addOption('openai', 'OpenAI ChatGPT (GPT-4o, o3-mini, o1)')
-						.addOption('openrouter', 'OpenRouter (Claude 3.5, Llama 3.3, DeepSeek R1...)')
+						.addOption('openrouter', 'OpenRouter (Claude 3.5, Llama 3.3, DeepSeek R1)')
 						.addOption('infomaniak', t('settings.ai.provider.infomaniak'))
 						.addOption('ollama', t('settings.ai.provider.ollama'))
 						.addOption('lmstudio', t('settings.ai.provider.lmstudio'))
@@ -1423,7 +1423,7 @@ export class MainPage extends BaseSettingsPage {
 				.setDesc(t('settings.syntax.formatDesc'))
 				.addDropdown((dropdown) => {
 					dropdown
-						.addOption('emoji', 'Tasks Emojis (📅, ⏳, 🛫, ✅, 🔺)')
+						.addOption('emoji', 'Tasks emojis (📅, ⏳, 🛫, ✅, 🔺)')
 						.addOption('dataview', 'Tasks Dataview ([due:: ...], [scheduled:: ...], [completion:: ...])')
 						.addOption('tag', 'Tags (#due/..., #scheduled/..., #done/...)')
 						.setValue(this.plugin.settings.taskFormat || 'emoji')

@@ -482,7 +482,7 @@ export class PromptSession implements PromptSessionUI {
 
 	async apply(rawSpec: OutputSpec, result: string): Promise<boolean> {
 		if (this.prompt.postProcess === 'tasks' && result.trim() === NO_TASK_FOUND) {
-			new Notice(NO_TASK_FOUND);
+			new Notice(t('pr.noTaskFound'));
 			return false;
 		}
 		const spec = await this.complete(rawSpec);

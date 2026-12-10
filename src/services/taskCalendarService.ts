@@ -1,4 +1,4 @@
-import { dateLocale } from '../i18n';
+import { t, dateLocale } from '../i18n';
 import { App, TFile, normalizePath } from 'obsidian';
 import { ObsidianTask, TaskPriority } from '../models/task';
 import { TaskParser } from '../parsers/taskParser';
@@ -105,9 +105,9 @@ export class CalendarDate {
 	/** Libellé relatif court : "Aujourd'hui", "Demain", "Hier", sinon "mar. 12 nov.". */
 	public static relativeLabel(iso: string, today = this.today()): string {
 		const diff = this.diffDays(today, iso);
-		if (diff === 0) return 'Aujourd\'hui';
-		if (diff === 1) return 'Demain';
-		if (diff === -1) return 'Hier';
+		if (diff === 0) return t('date.today');
+		if (diff === 1) return t('date.tomorrow');
+		if (diff === -1) return t('date.yesterday');
 		const sameYear = iso.slice(0, 4) === today.slice(0, 4);
 		return this.format(iso, sameYear
 			? { weekday: 'short', day: 'numeric', month: 'short' }

@@ -42,7 +42,7 @@ export class PromptLauncherModal extends FuzzySuggestModal<ConfiguredPrompt> {
 		text.createDiv({ cls: 'sbm-launcher-name', text: prompt.name });
 		const meta = text.createDiv({ cls: 'sbm-launcher-meta' });
 		meta.createSpan({ text: `→ ${defaultDestinationLabel(prompt, this.editor)}` });
-		if (prompt.applyMode === 'direct') meta.createSpan({ cls: 'sbm-launcher-direct', text: 'direct' });
+		if (prompt.applyMode === 'direct') meta.createSpan({ cls: 'sbm-launcher-direct', text: t('launcher.direct') });
 	}
 
 	onChooseItem(item: ConfiguredPrompt, evt: MouseEvent | KeyboardEvent): void {
