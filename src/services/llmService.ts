@@ -2,11 +2,14 @@ import { requestUrl } from 'obsidian';
 import { ChatMessage, LLMConfig } from '../models/llm';
 import { InfomaniakService } from './infomaniakService';
 import { HttpStreamService } from './httpStreamService';
+import { isBlockedStop, isLengthStop, parseGeminiPayload, parseOllamaLine, parseOpenAIPayload, readLines, sseData } from './streamParsing';
 
 /** Marge laissée à la réflexion interne des modèles Gemini qui « pensent » : elle est décomptée de maxOutputTokens. */
 const GEMINI_THINKING_HEADROOM = 24576;
 const GEMINI_MAX_OUTPUT = 65536;
 const GEMINI_LEGACY_MAX_OUTPUT = 8192;
+/** Température par défaut : assez basse pour des appels d'outils JSON fiables. */
+const DEFAULT_TEMPERATURE = 0.4;
 
 /** Plafond de sortie à demander à Gemini, réflexion comprise pour les modèles 2.5 et suivants. */
 export function geminiMaxOutputTokens(model: string, maxOutputTokens: number): number {
@@ -21,10 +24,43 @@ function maxTokensField(config: LLMConfig, key: 'max_tokens' | 'max_completion_t
 	return config.maxOutputTokens ? { [key]: config.maxOutputTokens } : {};
 }
 
-function warnIfCut(provider: string, reason: unknown): void {
-	if (reason === 'length' || reason === 'MAX_TOKENS') {
-		console.warn(`[Second Brain Manager] Réponse ${provider} interrompue : limite de longueur atteinte. Augmentez « Longueur maximale des réponses » dans les réglages IA.`);
+/** Signale une fin anormale (limite de longueur, blocage) à l'appelant et dans la console. */
+function reportStop(config: LLMConfig, provider: string, reason?: string): void {
+	if (isLengthStop(reason)) {
+		console.warn(`[Second Brain Manager] Réponse ${provider} interrompue : limite de longueur atteinte.`);
+		config.onStop?.('length');
+	} else if (provider === 'Gemini' && isBlockedStop(reason)) {
+		config.onStop?.('blocked');
 	}
+}
+
+/** Messages Gemini : consignes système à part, rôles alternés (deux messages de même rôle sont réunis). */
+export function toGeminiRequest(messages: ChatMessage[]): { systemInstruction?: { parts: Array<{ text: string }> }; contents: Array<{ role: string; parts: Array<{ text: string }> }> } {
+	const system = messages.filter(m => m.role === 'system').map(m => m.content).filter(Boolean);
+	const contents: Array<{ role: string; parts: Array<{ text: string }> }> = [];
+	for (const m of messages) {
+		if (m.role === 'system') continue;
+		const role = m.role === 'assistant' ? 'model' : 'user';
+		const last = contents[contents.length - 1];
+		if (last && last.role === role) last.parts.push({ text: m.content });
+		else contents.push({ role, parts: [{ text: m.content }] });
+	}
+	// Gemini attend un premier message de l'utilisateur
+	if (contents.length === 0 || contents[0].role !== 'user') contents.unshift({ role: 'user', parts: [{ text: '…' }] });
+	return system.length ? { systemInstruction: { parts: [{ text: system.join('\n\n') }] }, contents } : { contents };
+}
+
+async function failure(response: Response, label: string, hint?: string): Promise<Error> {
+	let detail = '';
+	try {
+		detail = await response.text();
+		const parsed = JSON.parse(detail) as { error?: { message?: string } | string; message?: string };
+		const msg = typeof parsed.error === 'string' ? parsed.error : parsed.error?.message ?? parsed.message;
+		if (msg) detail = msg;
+	} catch {
+		// garder le texte brut
+	}
+	return new Error(`Erreur ${label} (${response.status}) : ${detail || hint || 'réponse vide'}`);
 }
 
 export class LLMService {
@@ -52,6 +88,29 @@ export class LLMService {
 		}
 	}
 
+	/** Lit un flux SSE compatible OpenAI jusqu'à [DONE] ou la fin, sans perdre le dernier fragment. */
+	private static async readOpenAIStream(
+		response: Response,
+		config: LLMConfig,
+		label: string,
+		onChunk: (chunk: string, fullText: string) => void
+	): Promise<string> {
+		let fullText = '';
+		await readLines(response.body!, line => {
+			const payload = sseData(line);
+			if (payload === null) return;
+			if (payload === '[DONE]') return true;
+			const piece = parseOpenAIPayload(payload);
+			if (!piece) return;
+			if (piece.text) {
+				fullText += piece.text;
+				onChunk(piece.text, fullText);
+			}
+			reportStop(config, label, piece.finishReason);
+		});
+		return fullText;
+	}
+
 	private static async streamGemini(
 		messages: ChatMessage[],
 		config: LLMConfig,
@@ -61,72 +120,35 @@ export class LLMService {
 			throw new Error('Clé API Gemini manquante. Liez un secret dans les réglages du plugin.');
 		}
 
-		const model = config.model || 'gemini-1.5-flash';
-		const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?key=${config.apiKey}&alt=sse`;
+		const model = config.model || 'gemini-2.5-flash';
+		const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
 
-		const contents = messages.map(m => ({
-			role: m.role === 'assistant' ? 'model' : 'user',
-			parts: [{ text: m.content }]
-		}));
-
-		const body: Record<string, unknown> = { contents };
-		if (config.maxOutputTokens) {
-			body.generationConfig = { maxOutputTokens: geminiMaxOutputTokens(model, config.maxOutputTokens) };
-		}
+		const generationConfig: Record<string, number> = { temperature: config.temperature ?? DEFAULT_TEMPERATURE };
+		if (config.maxOutputTokens) generationConfig.maxOutputTokens = geminiMaxOutputTokens(model, config.maxOutputTokens);
+		const body = { ...toGeminiRequest(messages), generationConfig };
 
 		const response = await window.fetch(url, {
 			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
+			// Clé dans l'en-tête plutôt que dans l'URL : elle n'apparaît pas dans les journaux d'erreur
+			headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.apiKey },
 			body: JSON.stringify(body),
 			signal: config.signal
 		});
 
-		if (!response.ok || !response.body) {
-			const errText = await response.text();
-			throw new Error(`Erreur Gemini (${response.status}) : ${errText}`);
-		}
+		if (!response.ok || !response.body) throw await failure(response, 'Gemini');
 
-		const reader = response.body.getReader();
-		const decoder = new TextDecoder('utf-8');
 		let fullText = '';
-		let buffer = '';
-		let isDone = false;
-
-		while (!isDone) {
-			const { done, value } = await reader.read();
-			if (done) {
-				isDone = true;
-				break;
+		await readLines(response.body, line => {
+			const payload = sseData(line);
+			if (!payload) return;
+			const piece = parseGeminiPayload(payload);
+			if (!piece) return;
+			if (piece.text) {
+				fullText += piece.text;
+				onChunk(piece.text, fullText);
 			}
-
-			buffer += decoder.decode(value, { stream: true });
-			const lines = buffer.split('\n');
-			buffer = lines.pop() || '';
-
-			for (const line of lines) {
-				const trimmed = line.trim();
-				if (trimmed.startsWith('data: ')) {
-					const jsonStr = trimmed.slice(6).trim();
-					if (jsonStr) {
-						try {
-							const parsed = JSON.parse(jsonStr);
-							const candidate = parsed.candidates?.[0];
-							// Un fragment peut porter plusieurs parties : toutes comptent, sauf la réflexion interne
-							const parts: Array<{ text?: string; thought?: boolean }> = candidate?.content?.parts ?? [];
-							const textPart = parts.filter(p => !p.thought && p.text).map(p => p.text).join('');
-							warnIfCut('Gemini', candidate?.finishReason);
-							if (textPart) {
-								fullText += textPart;
-								onChunk(textPart, fullText);
-							}
-						} catch {
-							// Ignorer les fragments partiels
-						}
-					}
-				}
-			}
-		}
-
+			reportStop(config, 'Gemini', piece.finishReason);
+		});
 		return fullText;
 	}
 
@@ -151,7 +173,7 @@ export class LLMService {
 			body: JSON.stringify({
 				model: config.model || 'gpt-4o-mini',
 				messages: messages.map(m => ({ role: m.role, content: m.content })),
-				temperature: config.temperature ?? 0.7,
+				temperature: config.temperature ?? DEFAULT_TEMPERATURE,
 				// L'API OpenAI officielle refuse max_tokens pour ses modèles récents ; les serveurs compatibles l'attendent
 				...maxTokensField(config, /^https?:\/\/(?:[^/]*\.)?openai\.com(?:[:/]|$)/i.test(url) ? 'max_completion_tokens' : 'max_tokens'),
 				stream: true
@@ -159,54 +181,8 @@ export class LLMService {
 			signal: config.signal
 		});
 
-		if (!response.ok || !response.body) {
-			const errText = await response.text();
-			throw new Error(`Erreur OpenAI (${response.status}) : ${errText}`);
-		}
-
-		const reader = response.body.getReader();
-		const decoder = new TextDecoder('utf-8');
-		let fullText = '';
-		let buffer = '';
-		let isDone = false;
-
-		while (!isDone) {
-			const { done, value } = await reader.read();
-			if (done) {
-				isDone = true;
-				break;
-			}
-
-			buffer += decoder.decode(value, { stream: true });
-			const lines = buffer.split('\n');
-			buffer = lines.pop() || '';
-
-			for (const line of lines) {
-				const trimmed = line.trim();
-				if (trimmed.startsWith('data: ')) {
-					const payload = trimmed.slice(6).trim();
-					if (payload === '[DONE]') {
-						isDone = true;
-						break;
-					}
-					if (payload) {
-						try {
-							const parsed = JSON.parse(payload);
-							warnIfCut(config.provider, parsed.choices?.[0]?.finish_reason);
-							const delta = parsed.choices?.[0]?.delta?.content;
-							if (delta) {
-								fullText += delta;
-								onChunk(delta, fullText);
-							}
-						} catch {
-							// Ignorer les fragments partiels
-						}
-					}
-				}
-			}
-		}
-
-		return fullText;
+		if (!response.ok || !response.body) throw await failure(response, 'OpenAI');
+		return this.readOpenAIStream(response, config, 'OpenAI', onChunk);
 	}
 
 	private static async streamOllama(
@@ -223,52 +199,28 @@ export class LLMService {
 			body: JSON.stringify({
 				model: config.model || 'llama3:latest',
 				messages: messages.map(m => ({ role: m.role, content: m.content })),
-				// Sans num_ctx, Ollama coupe tout ce qui dépasse sa petite fenêtre par défaut (2 048 à 4 096 tokens)
-				...(config.contextWindow ? { options: { num_ctx: config.contextWindow } } : {}),
+				options: {
+					temperature: config.temperature ?? DEFAULT_TEMPERATURE,
+					// Sans num_ctx, Ollama coupe tout ce qui dépasse sa petite fenêtre par défaut (2 048 à 4 096 tokens)
+					...(config.contextWindow ? { num_ctx: config.contextWindow } : {})
+				},
 				stream: true
 			}),
 			signal: config.signal
 		});
 
-		if (!response.ok || !response.body) {
-			throw new Error(`Erreur Ollama (${response.status}) : Vérifiez que Ollama est bien démarré.`);
-		}
+		if (!response.ok || !response.body) throw await failure(response, 'Ollama', 'vérifiez que Ollama est bien démarré');
 
-		const reader = response.body.getReader();
-		const decoder = new TextDecoder('utf-8');
 		let fullText = '';
-		let buffer = '';
-		let isDone = false;
-
-		while (!isDone) {
-			const { done, value } = await reader.read();
-			if (done) {
-				isDone = true;
-				break;
+		await readLines(response.body, line => {
+			const piece = parseOllamaLine(line);
+			if (!piece) return;
+			if (piece.text) {
+				fullText += piece.text;
+				onChunk(piece.text, fullText);
 			}
-
-			buffer += decoder.decode(value, { stream: true });
-			const lines = buffer.split('\n');
-			buffer = lines.pop() || '';
-
-			for (const line of lines) {
-				const trimmed = line.trim();
-				if (trimmed) {
-					try {
-						const parsed = JSON.parse(trimmed);
-						warnIfCut('Ollama', parsed.done_reason);
-						const delta = parsed.message?.content;
-						if (delta) {
-							fullText += delta;
-							onChunk(delta, fullText);
-						}
-					} catch {
-						// Ignorer les fragments partiels
-					}
-				}
-			}
-		}
-
+			reportStop(config, 'Ollama', piece.finishReason);
+		});
 		return fullText;
 	}
 
@@ -286,59 +238,14 @@ export class LLMService {
 			body: JSON.stringify({
 				model: config.model || 'local-model',
 				messages: messages.map(m => ({ role: m.role, content: m.content })),
-				temperature: config.temperature ?? 0.7,
+				temperature: config.temperature ?? DEFAULT_TEMPERATURE,
 				stream: true
 			}),
 			signal: config.signal
 		});
 
-		if (!response.ok || !response.body) {
-			throw new Error(`Erreur LM Studio (${response.status}) : Vérifiez que le serveur local LM Studio est actif.`);
-		}
-
-		const reader = response.body.getReader();
-		const decoder = new TextDecoder('utf-8');
-		let fullText = '';
-		let buffer = '';
-		let isDone = false;
-
-		while (!isDone) {
-			const { done, value } = await reader.read();
-			if (done) {
-				isDone = true;
-				break;
-			}
-
-			buffer += decoder.decode(value, { stream: true });
-			const lines = buffer.split('\n');
-			buffer = lines.pop() || '';
-
-			for (const line of lines) {
-				const trimmed = line.trim();
-				if (trimmed.startsWith('data: ')) {
-					const payload = trimmed.slice(6).trim();
-					if (payload === '[DONE]') {
-						isDone = true;
-						break;
-					}
-					if (payload) {
-						try {
-							const parsed = JSON.parse(payload);
-							warnIfCut(config.provider, parsed.choices?.[0]?.finish_reason);
-							const delta = parsed.choices?.[0]?.delta?.content;
-							if (delta) {
-								fullText += delta;
-								onChunk(delta, fullText);
-							}
-						} catch {
-							// Ignorer les fragments partiels
-						}
-					}
-				}
-			}
-		}
-
-		return fullText;
+		if (!response.ok || !response.body) throw await failure(response, 'LM Studio', 'vérifiez que le serveur local LM Studio est actif');
+		return this.readOpenAIStream(response, config, 'LM Studio', onChunk);
 	}
 
 	private static async streamInfomaniak(
@@ -399,12 +306,13 @@ export class LLMService {
 			body: JSON.stringify({
 				model: modelToUse,
 				messages: messages.map(m => ({ role: m.role, content: m.content })),
-				temperature: config.temperature ?? 0.7,
+				temperature: config.temperature ?? DEFAULT_TEMPERATURE,
 				...maxTokensField(config),
 				stream: true
 			}),
 			signal: config.signal,
-			onChunk
+			onChunk,
+			onFinish: reason => reportStop(config, 'Infomaniak', reason)
 		});
 	}
 
@@ -539,61 +447,15 @@ export class LLMService {
 			body: JSON.stringify({
 				model: config.model || 'anthropic/claude-3.5-sonnet',
 				messages: messages.map(m => ({ role: m.role, content: m.content })),
-				temperature: config.temperature ?? 0.7,
+				temperature: config.temperature ?? DEFAULT_TEMPERATURE,
 				...maxTokensField(config),
 				stream: true
 			}),
 			signal: config.signal
 		});
 
-		if (!response.ok || !response.body) {
-			const errText = await response.text();
-			throw new Error(`Erreur OpenRouter (${response.status}) : ${errText}`);
-		}
-
-		const reader = response.body.getReader();
-		const decoder = new TextDecoder('utf-8');
-		let fullText = '';
-		let buffer = '';
-		let isDone = false;
-
-		while (!isDone) {
-			const { done, value } = await reader.read();
-			if (done) {
-				isDone = true;
-				break;
-			}
-
-			buffer += decoder.decode(value, { stream: true });
-			const lines = buffer.split('\n');
-			buffer = lines.pop() || '';
-
-			for (const line of lines) {
-				const trimmed = line.trim();
-				if (trimmed.startsWith('data: ')) {
-					const payload = trimmed.slice(6).trim();
-					if (payload === '[DONE]') {
-						isDone = true;
-						break;
-					}
-					if (payload) {
-						try {
-							const parsed = JSON.parse(payload);
-							warnIfCut(config.provider, parsed.choices?.[0]?.finish_reason);
-							const delta = parsed.choices?.[0]?.delta?.content;
-							if (delta) {
-								fullText += delta;
-								onChunk(delta, fullText);
-							}
-						} catch {
-							// Ignorer les fragments partiels
-						}
-					}
-				}
-			}
-		}
-
-		return fullText;
+		if (!response.ok || !response.body) throw await failure(response, 'OpenRouter');
+		return this.readOpenAIStream(response, config, 'OpenRouter', onChunk);
 	}
 
 	/**

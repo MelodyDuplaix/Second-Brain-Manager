@@ -260,8 +260,12 @@ export class JsonUtils {
 
 	/**
 	 * Extrait les appels d'outils (tool calls) d'un texte et renvoie le texte nettoyé.
+	 * `inferName` reconnaît un objet d'arguments émis seul, sans le nom de l'outil.
 	 */
-	public static extractToolCallsFromText(text: string): { toolCalls: GenericToolCall[]; cleanText: string } {
+	public static extractToolCallsFromText(
+		text: string,
+		inferName?: (args: Record<string, unknown>) => string | undefined
+	): { toolCalls: GenericToolCall[]; cleanText: string } {
 		if (!text) return { toolCalls: [], cleanText: '' };
 
 		const blocks = JsonUtils.extractJsonBlocks(text);
@@ -278,8 +282,16 @@ export class JsonUtils {
 			for (const item of items) {
 				if (!item || typeof item !== 'object') continue;
 
-				const name = item.tool || item.name;
-				const args = item.arguments || item.args || item.parameters || {};
+				let name = item.tool || item.name;
+				let args = item.arguments || item.args || item.parameters || {};
+				if (!name && inferName) {
+					// Le modèle a omis l'enveloppe { tool, arguments } : l'objet entier sert d'arguments
+					const inferred = inferName(item);
+					if (inferred) {
+						name = inferred;
+						args = item;
+					}
+				}
 
 				if (name && typeof name === 'string') {
 					toolCalls.push({ name, arguments: args });

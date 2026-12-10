@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-	DEFAULT_CONTEXT_WINDOW,
-	DEFAULT_MAX_OUTPUT_TOKENS,
 	MIN_CONTEXT_WINDOW,
 	allocateBudget,
+	autoLimits,
+	compactForModel,
 	cutIndex,
 	llmLimits,
 	noteCharBudget,
@@ -17,11 +17,19 @@ import { ChatMessage, LLMConfig } from '../../src/models/llm';
 import { TFile } from '../mocks/obsidian';
 
 describe('llmLimits', () => {
-	it('falls back to defaults and clamps out-of-range values', () => {
-		expect(llmLimits(undefined)).toEqual({ contextWindow: DEFAULT_CONTEXT_WINDOW, maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS });
-		expect(llmLimits({ llmContextWindow: 10, llmMaxOutputTokens: Number.NaN }).contextWindow).toBe(MIN_CONTEXT_WINDOW);
-		// La réponse ne peut pas dépasser la moitié de la fenêtre
-		expect(llmLimits({ llmContextWindow: 8192, llmMaxOutputTokens: 100000 }).maxOutputTokens).toBe(4096);
+	it('picks provider defaults in auto mode', () => {
+		expect(llmLimits({ llmProvider: 'gemini' })).toEqual({ contextWindow: 1_000_000, maxOutputTokens: 65536 });
+		expect(llmLimits({ llmProvider: 'openai', llmContextWindow: 0, llmMaxOutputTokens: 0 })).toEqual({ contextWindow: 128_000, maxOutputTokens: 16384 });
+		// OpenRouter et les serveurs locaux gardent leur propre plafond de réponse
+		expect(llmLimits({ llmProvider: 'openrouter' })).toEqual({ contextWindow: 128_000 });
+		expect(llmLimits({ llmProvider: 'ollama' })).toEqual({ contextWindow: 16384 });
+		expect(autoLimits('infomaniak')).toEqual({ contextWindow: 32768, maxOutputTokens: 8192 });
+	});
+
+	it('keeps user values, clamped, the answer never above half the window', () => {
+		expect(llmLimits({ llmProvider: 'gemini', llmContextWindow: 10 }).contextWindow).toBe(MIN_CONTEXT_WINDOW);
+		expect(llmLimits({ llmProvider: 'openai', llmContextWindow: 8192, llmMaxOutputTokens: 100000 }).maxOutputTokens).toBe(4096);
+		expect(llmLimits({ llmProvider: 'openrouter', llmMaxOutputTokens: 3000 }).maxOutputTokens).toBe(3000);
 	});
 
 	it('grows the note budget with the context window', () => {
@@ -29,9 +37,28 @@ describe('llmLimits', () => {
 		const large = noteCharBudget({ llmContextWindow: 200000, llmMaxOutputTokens: 8192 });
 		expect(small).toBeGreaterThanOrEqual(6000);
 		expect(large).toBeGreaterThan(500000);
-		expect(noteCharBudget({ llmContextWindow: 200000 }, 0.5)).toBeCloseTo(large / 2, -1);
-		// Le budget par défaut dépasse largement les anciennes limites fixes (4 000 à 6 000 caractères)
-		expect(noteCharBudget(DEFAULT_SETTINGS, 0.35)).toBeGreaterThan(18000);
+		// Gemini en auto : une note de 55 000 caractères tient largement
+		expect(noteCharBudget({ ...DEFAULT_SETTINGS, llmProvider: 'gemini' }, 0.35)).toBeGreaterThan(500000);
+		// Ollama en auto : toujours plus que les anciennes limites fixes (4 000 à 6 000 caractères)
+		expect(noteCharBudget({ llmProvider: 'ollama' }, 0.35)).toBeGreaterThan(6000);
+	});
+
+	it('removes table alignment padding without losing content', () => {
+		const table = [
+			'Avant',
+			'| nom      | source            |',
+			'| -------- | :---------------: |',
+			'| Vidéo A  | https://exemple.fr |',
+			'Après | pas un tableau'
+		].join('\n');
+		expect(compactForModel(table)).toBe([
+			'Avant',
+			'| nom | source |',
+			'|---|:---:|',
+			'| Vidéo A | https://exemple.fr |',
+			'Après | pas un tableau'
+		].join('\n'));
+		expect(compactForModel('sans tableau')).toBe('sans tableau');
 	});
 
 	it('keeps short texts whole and gives the rest to long ones', () => {
@@ -128,7 +155,7 @@ describe('LLMService length parameters', () => {
 		const text = await LLMService.generateStreamingResponse(messages, config, () => {});
 
 		expect(text).toBe('Première partie, seconde partie.');
-		expect(sentBody(fetchMock).generationConfig).toEqual({ maxOutputTokens: 8192 + 24576 });
+		expect(sentBody(fetchMock).generationConfig).toMatchObject({ maxOutputTokens: 8192 + 24576 });
 	});
 
 	it('caps the Gemini output of models without thinking', () => {
@@ -142,7 +169,7 @@ describe('LLMService length parameters', () => {
 
 		await LLMService.generateStreamingResponse(messages, config, () => {});
 
-		expect(sentBody(fetchMock).options).toEqual({ num_ctx: 32768 });
+		expect(sentBody(fetchMock).options).toMatchObject({ num_ctx: 32768 });
 	});
 
 	it('uses max_completion_tokens on api.openai.com and max_tokens on compatible servers', async () => {

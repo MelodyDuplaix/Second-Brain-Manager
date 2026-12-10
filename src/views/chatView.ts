@@ -1215,6 +1215,10 @@ export class ChatView extends ItemView {
 			}
 
 			textContentEl.empty();
+			if (!agentResponse.text.trim() && agentResponse.actionProposals.length === 0) {
+				// Réponse vide (filtrée, interrompue ou refusée par le fournisseur) : le dire plutôt qu'afficher une bulle vide
+				agentResponse.text = '_Le modèle n’a renvoyé aucune réponse exploitable. Réessayez, reformulez la demande ou choisissez un autre modèle._';
+			}
 			if (agentResponse.text) {
 				const cleanedText = this.cleanWikilinkSyntax(agentResponse.text);
 				await MarkdownRenderer.render(this.app, cleanedText, textContentEl, '', this);

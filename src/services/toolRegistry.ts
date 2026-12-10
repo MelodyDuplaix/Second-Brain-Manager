@@ -5,6 +5,7 @@ import { TaskMutator } from '../mutators/taskMutator';
 import { GoogleCalendarService } from './googleCalendarService';
 import { CalendarTaskSyncService } from './calendarTaskSyncService';
 import { normalizePath } from 'obsidian';
+import { locateEdit } from './noteEdit';
 
 export interface ToolCallRequest {
 	name: string;
@@ -228,6 +229,20 @@ export class ToolRegistry {
 			}
 		},
 		{
+			name: 'propose_edit_note',
+			description: 'Propose de MODIFIER le contenu existant d\'une note : réécrire, reformater, convertir (ex. un tableau en liste), corriger ou remplacer. Donne "section" pour remplacer tout le contenu sous un titre, ou "find" pour remplacer un passage précis ; sans les deux, tout le corps de la note est remplacé (propriétés conservées). Le nouveau texte va dans "replacement". Pour seulement ajouter du texte, utilise propose_append_to_note.',
+			parameters: {
+				type: 'object',
+				properties: {
+					filePath: { type: 'string', description: 'Chemin de la note à modifier.' },
+					section: { type: 'string', description: 'Titre de la section dont le contenu est remplacé, sans les # (ex: "Données"). Le titre lui-même est conservé.' },
+					find: { type: 'string', description: 'Passage exact à remplacer, recopié depuis la note (optionnel, prioritaire sur section).' },
+					replacement: { type: 'string', description: 'Nouveau texte Markdown complet qui remplace la section, le passage ou le corps de la note.' }
+				},
+				required: ['filePath', 'replacement']
+			}
+		},
+		{
 			name: 'propose_create_task',
 			description: 'Propose la création d\'une tâche Markdown canonique compatible Obsidian Tasks dans un fichier ou la note quotidienne.',
 			parameters: {
@@ -413,6 +428,23 @@ export class ToolRegistry {
 	/**
 	 * Convertit la liste des outils au format JSON Schema attendu par OpenAI & Ollama.
 	 */
+	/**
+	 * Outil dont les paramètres correspondent à un objet d'arguments émis sans nom :
+	 * tous ses paramètres obligatoires présents, aucune clé inconnue, et un seul candidat.
+	 */
+	public static inferToolName(args: Record<string, unknown>): string | undefined {
+		const keys = Object.keys(args);
+		if (keys.length === 0) return undefined;
+		const candidates = ToolRegistry.getToolDefinitions().filter(def => {
+			const props = Object.keys(def.parameters.properties ?? {});
+			const required = def.parameters.required ?? [];
+			return required.length > 0
+				&& required.every(r => keys.includes(r))
+				&& keys.every(k => props.includes(k));
+		});
+		return candidates.length === 1 ? candidates[0].name : undefined;
+	}
+
 	public static getOpenAIToolsSchema(): Array<{ type: 'function'; function: ToolDefinition }> {
 		return this.activeTools().map(t => ({
 			type: 'function',
@@ -487,7 +519,11 @@ export class ToolRegistry {
 				const offset = Number(args.offset) || 0;
 				const res = await this.vaultContext.readNote(filePath, undefined, offset);
 				if (!res) return { output: `Erreur: Note introuvable ou protégée par vos règles de confidentialité à l'emplacement "${filePath}".` };
-				return { output: JSON.stringify(res, null, 2) };
+				// Texte brut plutôt que JSON : pas de \n échappés à recopier, et moins de volume
+				const from = res.offset ?? 0;
+				const to = res.nextOffset ?? res.totalLength;
+				const range = res.truncated || from > 0 ? ` (caractères ${from} à ${to} sur ${res.totalLength}, "truncated": ${res.truncated}${res.nextOffset !== undefined ? `, "nextOffset": ${res.nextOffset}` : ''})` : '';
+				return { output: `Note "${res.title}" — chemin "${res.path}"${range}\n<<<\n${res.content}\n>>>` };
 			}
 
 			case 'get_note_connections': {
@@ -763,6 +799,34 @@ export class ToolRegistry {
 
 				return {
 					output: `Proposition de création enregistrée pour "${targetPath}"${templateLabel}.`,
+					actionProposals: [proposal]
+				};
+			}
+
+			case 'propose_edit_note': {
+				const targetPath = normalizePath(String(args.filePath || ''));
+				const replacement = String(args.replacement ?? args.content ?? args.entryText ?? '');
+				const section = args.section ? String(args.section) : undefined;
+				const find = args.find ? String(args.find) : undefined;
+				const note = await this.vaultContext.readRawNote(targetPath);
+				if (!note) return { output: `Erreur : note introuvable ou protégée par vos règles de confidentialité à l'emplacement "${targetPath}".` };
+				const located = locateEdit(note.content, { section, find });
+				if ('error' in located) return { output: `Erreur : modification impossible dans "${targetPath}", ${located.error}.` };
+
+				const where = find ? 'un passage' : section ? `la section « ${section} »` : 'le contenu';
+				const proposal: ActionProposal = {
+					id: `action-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+					type: 'edit_note',
+					description: `✏️ Modifier ${where} de "${note.file.basename}"`,
+					selected: true,
+					targetPath: normalizePath(note.file.path),
+					section,
+					find,
+					replacement,
+					previousText: located.previous
+				};
+				return {
+					output: `Proposition de modification enregistrée pour "${targetPath}".`,
 					actionProposals: [proposal]
 				};
 			}

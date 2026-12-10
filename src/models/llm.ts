@@ -23,4 +23,6 @@ export interface LLMConfig {
 	/** Fenêtre de contexte demandée au modèle (fournisseurs locaux), en tokens. */
 	contextWindow?: number;
 	signal?: AbortSignal;
+	/** Appelé si la réponse s'arrête avant la fin : limite de longueur, ou contenu bloqué par le fournisseur. */
+	onStop?: (reason: 'length' | 'blocked') => void;
 }

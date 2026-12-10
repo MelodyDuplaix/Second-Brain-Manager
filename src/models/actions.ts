@@ -4,6 +4,7 @@ import { MatrixQuadrant } from '../adapters/matrixAdapter';
 export type ActionType =
 	| 'create_note'
 	| 'append_to_note'
+	| 'edit_note'
 	| 'create_task'
 	| 'update_task'
 	| 'decompose_task'
@@ -38,6 +39,16 @@ export interface AppendToNoteActionProposal extends BaseActionProposal {
 	type: 'append_to_note';
 	section?: string;
 	entryText: string;
+}
+
+/** Remplacement d'un passage, d'une section, ou du corps entier d'une note existante. */
+export interface EditNoteActionProposal extends BaseActionProposal {
+	type: 'edit_note';
+	section?: string;
+	find?: string;
+	replacement: string;
+	/** Texte remplacé, lu au moment de la proposition (aperçu avant / après). */
+	previousText?: string;
 }
 
 export interface CreateTaskActionProposal extends BaseActionProposal {
@@ -167,6 +178,7 @@ export interface ExecuteCommandActionProposal extends BaseActionProposal {
 export type ActionProposal =
 	| CreateNoteActionProposal
 	| AppendToNoteActionProposal
+	| EditNoteActionProposal
 	| CreateTaskActionProposal
 	| UpdateTaskActionProposal
 	| DecomposeTaskActionProposal

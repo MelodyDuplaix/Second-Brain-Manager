@@ -1,4 +1,5 @@
 import { requestUrl } from 'obsidian';
+import { LineSplitter, parseOpenAIPayload, readLines, sseData } from './streamParsing';
 
 export interface HttpStreamOptions {
 	url: string;
@@ -7,6 +8,30 @@ export interface HttpStreamOptions {
 	body?: string;
 	signal?: AbortSignal;
 	onChunk: (chunk: string, fullText: string) => void;
+	/** Raison de fin de génération signalée par le serveur (stop, length…). */
+	onFinish?: (reason?: string) => void;
+}
+
+/**
+ * Traite une ligne SSE compatible OpenAI ; renvoie true à la fin du flux ([DONE]).
+ * Une erreur envoyée dans le flux est levée (StreamError).
+ */
+function handleSseLine(line: string, state: { fullText: string }, options: HttpStreamOptions): boolean {
+	const payload = sseData(line);
+	if (payload === null) return false;
+	if (payload === '[DONE]') return true;
+	const piece = parseOpenAIPayload(payload);
+	if (!piece) return false;
+	if (piece.text) {
+		state.fullText += piece.text;
+		options.onChunk(piece.text, state.fullText);
+	}
+	if (piece.finishReason) options.onFinish?.(piece.finishReason);
+	return false;
+}
+
+function isAbort(err: unknown, signal?: AbortSignal): boolean {
+	return !!signal?.aborted || (err instanceof Error && err.name === 'AbortError');
 }
 
 /**
@@ -59,7 +84,7 @@ export class HttpStreamService {
 
 	public static async streamSSE(options: HttpStreamOptions): Promise<string> {
 		const method = options.method || 'POST';
-		const { url, headers, body, signal, onChunk } = options;
+		const { url, headers, body, signal } = options;
 
 		// 1. Priorité 1 : Stream natif Node.js (Desktop / Electron) avec Keep-Alive -> 0 CORS, latence minimale
 		const hasNodeRequire = typeof window !== 'undefined' && typeof (window as unknown as { require?: (mod: string) => unknown }).require === 'function';
@@ -69,6 +94,7 @@ export class HttpStreamService {
 			try {
 				return await this.streamViaNode({ ...options, method });
 			} catch (nodeErr: unknown) {
+				if (isAbort(nodeErr, signal) || (nodeErr instanceof Error && nodeErr.name === 'StreamError')) throw nodeErr;
 				const isHttpError = nodeErr && typeof nodeErr === 'object' && 'isHttpError' in nodeErr;
 				// Si le serveur distant a retourné un code d'erreur HTTP explicite (ex: 400 validation, 401 auth), propager directement
 				if (isHttpError || (nodeErr instanceof Error && nodeErr.message.includes('Erreur API'))) {
@@ -88,51 +114,15 @@ export class HttpStreamService {
 			});
 
 			if (fetchRes.ok && fetchRes.body) {
-				const reader = fetchRes.body.getReader();
-				const decoder = new TextDecoder('utf-8');
-				let fullText = '';
-				let buffer = '';
-				let isDone = false;
-
-				while (!isDone) {
-					const { done, value } = await reader.read();
-					if (done) break;
-
-					buffer += decoder.decode(value, { stream: true });
-					const lines = buffer.split('\n');
-					buffer = lines.pop() || '';
-
-					for (const line of lines) {
-						const trimmed = line.trim();
-						if (trimmed.startsWith('data: ')) {
-							const payload = trimmed.slice(6).trim();
-							if (payload === '[DONE]') {
-								isDone = true;
-								break;
-							}
-							if (payload) {
-								try {
-									const parsed = JSON.parse(payload) as {
-										choices?: Array<{ delta?: { content?: string }; text?: string }>;
-									};
-									const delta = parsed.choices?.[0]?.delta?.content ?? parsed.choices?.[0]?.text;
-									if (delta) {
-										fullText += delta;
-										onChunk(delta, fullText);
-									}
-								} catch {
-									// fragment JSON incomplet
-								}
-							}
-						}
-					}
-				}
-
-				if (fullText.length > 0) {
-					return fullText;
+				const state = { fullText: '' };
+				await readLines(fetchRes.body, line => handleSseLine(line, state, options));
+				if (state.fullText.length > 0) {
+					return state.fullText;
 				}
 			}
 		} catch (fetchErr: unknown) {
+			// Annulation demandée, ou erreur envoyée par le serveur dans le flux : pas de nouvelle requête de repli
+			if (isAbort(fetchErr, signal) || (fetchErr instanceof Error && fetchErr.name === 'StreamError')) throw fetchErr;
 			console.warn('[HttpStreamService] fetch a rencontré une restriction CORS ou réseau, repli sur requestUrl :', fetchErr);
 		}
 
@@ -142,7 +132,7 @@ export class HttpStreamService {
 
 	private static streamViaNode(options: HttpStreamOptions & { method: string }): Promise<string> {
 		return new Promise((resolve, reject) => {
-			const { url, method, headers, body, signal, onChunk } = options;
+			const { url, method, headers, body, signal } = options;
 			const parsedUrl = new URL(url);
 
 			const isHttps = parsedUrl.protocol === 'https:';
@@ -154,6 +144,7 @@ export class HttpStreamService {
 				request: (opts: Record<string, unknown>, cb: (res: {
 					statusCode: number;
 					on: (event: string, cb: (data?: unknown) => void) => void;
+					setEncoding?: (encoding: string) => void;
 				}) => void) => {
 					on: (event: string, cb: (data?: unknown) => void) => void;
 					write: (chunk: string) => void;
@@ -201,41 +192,29 @@ export class HttpStreamService {
 					return;
 				}
 
-				let fullText = '';
-				let buffer = '';
-
-				res.on('data', (chunk: unknown) => {
-					buffer += String(chunk);
-					const lines = buffer.split('\n');
-					buffer = lines.pop() || '';
-
+				// Décodage UTF-8 par Node : un caractère accentué coupé entre deux paquets reste intact
+				res.setEncoding?.('utf8');
+				const state = { fullText: '' };
+				const splitter = new LineSplitter();
+				let finished = false;
+				const consume = (lines: string[]) => {
 					for (const line of lines) {
-						const trimmed = line.trim();
-						if (trimmed.startsWith('data: ')) {
-							const payload = trimmed.slice(6).trim();
-							if (payload === '[DONE]') {
-								break;
-							}
-							if (payload) {
-								try {
-									const parsed = JSON.parse(payload) as {
-										choices?: Array<{ delta?: { content?: string }; text?: string }>;
-									};
-									const delta = parsed.choices?.[0]?.delta?.content ?? parsed.choices?.[0]?.text;
-									if (delta) {
-										fullText += delta;
-										onChunk(delta, fullText);
-									}
-								} catch {
-									// fragment incomplet
-								}
-							}
+						if (finished) return;
+						try {
+							finished = handleSseLine(line, state, options);
+						} catch (err) {
+							finished = true;
+							reject(err);
+							return;
 						}
 					}
-				});
+				};
+
+				res.on('data', (chunk: unknown) => consume(splitter.push(String(chunk))));
 
 				res.on('end', () => {
-					resolve(fullText);
+					consume(splitter.flush());
+					resolve(state.fullText);
 				});
 
 				res.on('error', (err: unknown) => {
@@ -259,7 +238,9 @@ export class HttpStreamService {
 			if (signal) {
 				signal.addEventListener('abort', () => {
 					req.destroy();
-					reject(new Error('Requête annulée par l\'utilisateur.'));
+					const abortErr = new Error('Requête annulée par l\'utilisateur.');
+					abortErr.name = 'AbortError';
+					reject(abortErr);
 				});
 			}
 

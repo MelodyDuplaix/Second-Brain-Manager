@@ -25,7 +25,7 @@ export interface NoteConnections {
 }
 
 import { TemplateService, TemplateInfo, TemplateDetails } from './templateService';
-import { cutIndex, noteCharBudget } from './llmLimits';
+import { compactForModel, cutIndex, noteCharBudget } from './llmLimits';
 
 /** Part du budget de notes pour une page lue par l'outil read_note (plusieurs lectures par tour sont courantes). */
 const READ_NOTE_SHARE = 0.35;
@@ -459,29 +459,31 @@ export class VaultContextService {
 		return matchedTasks;
 	}
 
+	/** Contenu exact d'une note, si les règles de confidentialité permettent de la lire. */
+	public async readRawNote(filePath: string): Promise<{ file: TFile; content: string } | null> {
+		const file = this.resolveFileCanonically(filePath);
+		if (!(file instanceof TFile)) return null;
+
+		// Filtre rapide dossier / nom
+		if (this.filterService.isFolderExcluded(file.path) || this.filterService.isFileNameExcluded(file.path)) return null;
+
+		const content = await this.app.vault.read(file);
+		// Filtre complet frontmatter / tags
+		if (this.filterService.isFileExcluded(file, content)) return null;
+		return { file, content };
+	}
+
 	/**
 	 * Lecture sécurisée du contenu d'une note, par pages quand elle dépasse le budget de contexte :
 	 * `offset` reprend la lecture où la page précédente s'est arrêtée (`nextOffset`).
 	 */
 	public async readNote(filePath: string, maxCharacters = noteCharBudget(this.settings, READ_NOTE_SHARE), offset = 0): Promise<NoteReadResult | null> {
-		const file = this.resolveFileCanonically(filePath);
+		const raw = await this.readRawNote(filePath);
+		if (!raw) return null;
+		const { file, content: rawContent } = raw;
 
-		if (!(file instanceof TFile)) {
-			return null;
-		}
-
-		// Filtre rapide dossier / nom
-		if (this.filterService.isFolderExcluded(file.path) || this.filterService.isFileNameExcluded(file.path)) {
-			return null;
-		}
-
-		const fullContent = await this.app.vault.read(file);
-
-		// Filtre complet frontmatter / tags
-		if (this.filterService.isFileExcluded(file, fullContent)) {
-			return null;
-		}
-
+		// Les positions (offset, nextOffset) se rapportent au texte compacté, identique d'une page à l'autre
+		const fullContent = compactForModel(rawContent);
 		const start = Math.min(Math.max(0, Math.floor(offset) || 0), fullContent.length);
 		// Coupe en fin de ligne plutôt qu'au milieu d'une phrase
 		const end = start + cutIndex(fullContent.slice(start), Math.max(1, maxCharacters));
