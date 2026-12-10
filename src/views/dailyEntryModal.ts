@@ -30,6 +30,7 @@ export class DailyEntryModal extends Modal {
 
 	constructor(app: App, private opts: DailyEntryModalOptions) {
 		super(app);
+		this.modalEl.addClass('sbm-modal');
 	}
 
 	onOpen(): void {
@@ -123,7 +124,7 @@ export class DailyEntryModal extends Modal {
 			if (e.key !== 'Enter' || e.isComposing) return;
 			const mod = e.ctrlKey || e.metaKey;
 			// Entrée sur un bouton déclenche ce bouton ; pendant les suggestions, elle en choisit une
-			if (!mod && ((e.target as HTMLElement | null)?.instanceOf?.(HTMLButtonElement) || suggest.isBusy())) return;
+			if (!mod && ((e.target as HTMLElement | null)?.tagName === 'BUTTON' || suggest.isBusy())) return;
 			e.preventDefault();
 			e.stopPropagation();
 			suggest.close();

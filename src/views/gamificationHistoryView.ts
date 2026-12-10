@@ -702,6 +702,7 @@ export class ResetGamificationModal extends Modal {
 
 	constructor(app: App, plugin: SecondBrainPlugin, onConfirmed: () => Promise<void>) {
 		super(app);
+		this.modalEl.addClass('sbm-modal');
 		this.plugin = plugin;
 		this.onConfirmed = onConfirmed;
 	}

@@ -192,8 +192,7 @@ export class SettingGroup {
 						setting.settingEl.addClass('sbm-group-intro');
 						setting.setDesc(description);
 						if (iconName) {
-							const iconEl = activeDocument.createElement('span');
-							iconEl.addClass('sbm-group-intro-icon');
+							const iconEl = createSpan({ cls: 'sbm-group-intro-icon' });
 							setIcon(iconEl, iconName);
 							setting.descEl.prepend(iconEl);
 						}
@@ -209,8 +208,7 @@ export class SettingGroup {
 			setting.setDesc(description);
 		}
 		if (iconName) {
-			const iconEl = activeDocument.createElement('span');
-			iconEl.addClass('sbm-group-heading-icon');
+			const iconEl = createSpan({ cls: 'sbm-group-heading-icon' });
 			setIcon(iconEl, iconName);
 			setting.nameEl.insertBefore(iconEl, setting.nameEl.firstChild);
 		}
@@ -266,8 +264,7 @@ export class SettingGroup {
 				button.setIcon('chevron-right').onClick(opts.open);
 				button.buttonEl.addClass('clickable-icon');
 			});
-		const iconEl = activeDocument.createElement('div');
-		iconEl.addClass('sbm-settings-page-title-icon');
+		const iconEl = createDiv({ cls: 'sbm-settings-page-title-icon' });
 		setIcon(iconEl, opts.icon);
 		setting.nameEl.insertBefore(iconEl, setting.nameEl.firstChild);
 		setting.nameEl.addClass('sbm-settings-page-title');

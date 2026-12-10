@@ -1,3 +1,4 @@
+import { markInlineTaskLists } from '../utils/inlineTaskLists';
 import { t } from '../i18n';
 import { ItemView, WorkspaceLeaf, Notice, MarkdownRenderer, MarkdownView, Menu, normalizePath, TFile, TFolder, setIcon } from 'obsidian';
 import { ChatMessage, LLMConfig } from '../models/llm';
@@ -862,6 +863,7 @@ export class ChatView extends ItemView {
 					this.renderFullMessages();
 				});
 				el.replaceWith(wrapper);
+				markInlineTaskLists(wrapper);
 				upgradedCount++;
 			} else if (
 				/^\[[ xX/]\]/.test(text.trim()) ||
@@ -878,6 +880,7 @@ export class ChatView extends ItemView {
 						this.renderFullMessages();
 					});
 					el.replaceWith(wrapper);
+					markInlineTaskLists(wrapper);
 					upgradedCount++;
 				}
 			}
@@ -1404,9 +1407,9 @@ export class ChatView extends ItemView {
 
 	private adjustTextareaHeight(): void {
 		if (!this.textareaEl) return;
-		this.textareaEl.addClass('sbm-autosize-measuring');
+		// Sans hauteur imposée, scrollHeight donne la hauteur naturelle du texte
+		this.textareaEl.style.removeProperty('height');
 		const scrollH = this.textareaEl.scrollHeight;
-		this.textareaEl.removeClass('sbm-autosize-measuring');
 		const targetHeight = Math.min(Math.max(scrollH, 44), 220);
 		this.textareaEl.setCssStyles({ height: `${targetHeight}px` });
 	}

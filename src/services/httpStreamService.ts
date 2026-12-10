@@ -1,5 +1,6 @@
 import { t } from '../i18n';
 import { toError } from '../utils/text';
+import { desktopRequire } from '../utils/desktopRequire';
 import { Platform, requestUrl } from 'obsidian';
 import { LineSplitter, parseOpenAIPayload, readLines, sseData } from './streamParsing';
 
@@ -50,13 +51,9 @@ export class HttpStreamService {
 
 	private static getAgent(isHttps: boolean): unknown {
 		try {
-			const requireFn = (typeof window !== 'undefined' && (window as unknown as { require?: (m: string) => unknown }).require)
-				? (window as unknown as { require: (m: string) => Record<string, unknown> }).require
-				: require;
-
 			if (isHttps) {
 				if (!this.persistentHttpsAgent) {
-					const https = requireFn('https') as { Agent: new (opts: Record<string, unknown>) => unknown };
+					const https = desktopRequire<{ Agent: new (opts: Record<string, unknown>) => unknown }>('https');
 					this.persistentHttpsAgent = new https.Agent({
 						keepAlive: true,
 						keepAliveMsecs: 60000,
@@ -68,7 +65,7 @@ export class HttpStreamService {
 				return this.persistentHttpsAgent;
 			} else {
 				if (!this.persistentHttpAgent) {
-					const http = requireFn('http') as { Agent: new (opts: Record<string, unknown>) => unknown };
+					const http = desktopRequire<{ Agent: new (opts: Record<string, unknown>) => unknown }>('http');
 					this.persistentHttpAgent = new http.Agent({
 						keepAlive: true,
 						keepAliveMsecs: 60000,
@@ -139,11 +136,7 @@ export class HttpStreamService {
 			const parsedUrl = new URL(url);
 
 			const isHttps = parsedUrl.protocol === 'https:';
-			const requireFn = (typeof window !== 'undefined' && (window as unknown as { require?: (m: string) => unknown }).require)
-				? (window as unknown as { require: (m: string) => Record<string, unknown> }).require
-				: require;
-
-			const httpModule = requireFn(isHttps ? 'https' : 'http') as {
+			const httpModule: {
 				request: (opts: Record<string, unknown>, cb: (res: {
 					statusCode: number;
 					on: (event: string, cb: (data?: unknown) => void) => void;
@@ -154,7 +147,7 @@ export class HttpStreamService {
 					end: () => void;
 					destroy: () => void;
 				};
-			};
+			} = desktopRequire(isHttps ? 'https' : 'http');
 
 			const reqHeaders = {
 				...headers,

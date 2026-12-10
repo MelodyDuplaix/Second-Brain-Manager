@@ -1,5 +1,6 @@
 import { toText } from '../utils/text';
-import { App, normalizePath, TFile, moment } from 'obsidian';
+import { App, normalizePath, TFile } from 'obsidian';
+import { hasMoment, ymdMoment } from '../utils/moment';
 import { ChatMessage, LLMConfig } from '../models/llm';
 import { LLMService } from './llmService';
 import { VaultContextService } from './vaultContextService';
@@ -138,8 +139,8 @@ export class AgentOrchestrator {
 		
 		let chosenName = today;
 		try {
-			if (typeof moment === 'function') {
-								const m = moment(today, 'YYYY-MM-DD');
+			if (hasMoment()) {
+				const m = ymdMoment(today);
 				if (m.isValid() && dailyConfig.format) {
 					chosenName = m.format(dailyConfig.format);
 				}

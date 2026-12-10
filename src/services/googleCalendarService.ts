@@ -2,6 +2,7 @@ import { t } from '../i18n';
 import { Notice, Platform } from 'obsidian';
 import { GoogleCalendarEvent, GoogleCalendarListEntry, GoogleCalendarSettings, CalendarRole, CalendarConfig } from '../models/googleCalendar';
 import SecondBrainPlugin from '../main';
+import { desktopRequire } from '../utils/desktopRequire';
 
 const PORT = 42813;
 const REDIRECT_URL = `http://127.0.0.1:${PORT}/callback`;
@@ -160,7 +161,7 @@ export class GoogleCalendarService {
 		let http: NodeHttp;
 		try {
 			// Module Node chargé seulement sur ordinateur (vérifié plus haut avec Platform.isDesktop)
-			http = require('http') as NodeHttp;
+			http = desktopRequire<NodeHttp>('http');
 		} catch {
 			new Notice(t('google.noHttp'));
 			if (onComplete) onComplete(false);

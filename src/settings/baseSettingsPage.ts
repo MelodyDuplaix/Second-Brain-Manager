@@ -67,7 +67,7 @@ export abstract class BaseSettingsPage {
 		this.render();
 		if (scroller) scroller.scrollTop = top;
 		window.requestAnimationFrame(() => {
-			this.containerEl.style.minHeight = '';
+			this.containerEl.setCssStyles({ minHeight: '' });
 			if (scroller) scroller.scrollTop = top;
 		});
 	}
@@ -99,14 +99,12 @@ export abstract class BaseSettingsPage {
 				button.buttonEl.addClass('clickable-icon');
 			});
 
-		const titleIcon = activeDocument.createElement('span');
-		titleIcon.addClass('sbm-settings-page-title-icon');
+		const titleIcon = createSpan({ cls: 'sbm-settings-page-title-icon' });
 		setIcon(titleIcon, getPageIcon(this.pageType));
 
 		backSetting.nameEl.empty();
 		backSetting.nameEl.appendChild(titleIcon);
-		const titleText = activeDocument.createElement('span');
-		titleText.setText(getPageName(this.pageType));
+		const titleText = createSpan({ text: getPageName(this.pageType) });
 		backSetting.nameEl.appendChild(titleText);
 		backSetting.nameEl.addClass('sbm-settings-page-title');
 

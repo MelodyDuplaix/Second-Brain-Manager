@@ -60,6 +60,7 @@ export class SecretsManagementModal extends Modal {
 
 	constructor(app: App, plugin: SecondBrainPlugin, onCloseCallback?: () => void, targetProviderId?: string) {
 		super(app);
+		this.modalEl.addClass('sbm-modal');
 		this.plugin = plugin;
 		this.onCloseCallback = onCloseCallback;
 		this.targetProviderId = targetProviderId;

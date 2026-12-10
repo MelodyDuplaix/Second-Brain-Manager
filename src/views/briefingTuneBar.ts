@@ -33,6 +33,7 @@ export function appendInstruction(existing: string, instruction: string): string
 class InstructionModal extends Modal {
 	constructor(app: App, private kind: BriefingKind, private onSubmit: (text: string) => void) {
 		super(app);
+		this.modalEl.addClass('sbm-modal');
 	}
 
 	onOpen(): void {

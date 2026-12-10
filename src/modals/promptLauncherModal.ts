@@ -11,6 +11,7 @@ import { defaultDestinationLabel, editorContextInfo, promptBlocker, runPrompt } 
 export class PromptLauncherModal extends FuzzySuggestModal<ConfiguredPrompt> {
 	constructor(app: App, private plugin: SecondBrainPlugin, private editor: Editor, private view: MarkdownView) {
 		super(app);
+		this.modalEl.addClass('sbm-modal');
 		this.setPlaceholder(t('launcher.placeholder'));
 		if (!Platform.isMobile) {
 			this.setInstructions([

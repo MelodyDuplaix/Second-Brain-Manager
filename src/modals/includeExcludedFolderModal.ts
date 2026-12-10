@@ -16,6 +16,7 @@ export class IncludeExcludedFolderModal extends FuzzySuggestModal<string> {
 		onChoose: (folder: string) => void
 	) {
 		super(app);
+		this.modalEl.addClass('sbm-modal');
 		this.settings = settings;
 		this.currentlyIncludedList = currentlyIncluded || [];
 		this.currentlyIncludedSet = new Set((currentlyIncluded || []).map(f => normalizePath(f).toLowerCase()));

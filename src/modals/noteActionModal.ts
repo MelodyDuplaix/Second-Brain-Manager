@@ -41,6 +41,7 @@ export class NoteActionModal extends Modal {
 
 	constructor(app: App, plugin: SecondBrainPlugin, session: PromptSessionUI) {
 		super(app);
+		this.modalEl.addClass('sbm-modal');
 		this.plugin = plugin;
 		this.session = session;
 		this.currentModel = session.model || plugin.settings.llmModel || 'LLM';
@@ -462,8 +463,7 @@ export class NoteActionModal extends Modal {
 		handle.addEventListener('dblclick', () => {
 			NoteActionModal.lastPosition = null;
 			modalEl.removeClass('sbm-note-action-modal--moved');
-			modalEl.style.left = '';
-			modalEl.style.top = '';
+			modalEl.setCssStyles({ left: '', top: '' });
 		});
 	}
 

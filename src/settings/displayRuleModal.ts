@@ -50,6 +50,7 @@ export class DisplayRuleModal extends Modal {
 		private readonly onSave: (rule: EditableRule) => void | Promise<void>
 	) {
 		super(app);
+		this.modalEl.addClass('sbm-modal');
 		this.draft = JSON.parse(JSON.stringify(rule)) as EditableRule;
 	}
 
@@ -92,7 +93,7 @@ export class DisplayRuleModal extends Modal {
 				.setName(t('rules.placement'))
 				.setDesc(t('rules.placementDesc'))
 				.addDropdown(dd => {
-					PRIORITY_LEVELS.forEach(l => dd.addOption(l.value, l.label));
+					PRIORITY_LEVELS.forEach(l => { dd.addOption(l.value, l.label); });
 					dd.setValue(rule.priority).onChange(v => { rule.priority = v as PriorityLevel; });
 				});
 		}
@@ -140,7 +141,7 @@ export class DisplayRuleModal extends Modal {
 		const row = new Setting(container).setClass('sbm-rule-condition');
 
 		row.addDropdown(dd => {
-			CONDITION_FIELDS.forEach(f => dd.addOption(f.value, f.label));
+			CONDITION_FIELDS.forEach(f => { dd.addOption(f.value, f.label); });
 			dd.setValue(condition.field).onChange(v => {
 				condition.field = v as ConditionField;
 				condition.value = DEFAULT_VALUE[condition.field] ?? '';
@@ -160,7 +161,7 @@ export class DisplayRuleModal extends Modal {
 
 		if (choices) {
 			row.addDropdown(dd => {
-				choices.forEach(c => dd.addOption(c.value, c.label));
+				choices.forEach(c => { dd.addOption(c.value, c.label); });
 				dd.setValue(condition.value || choices[0].value).onChange(v => {
 					condition.value = v;
 					this.refreshSummary();

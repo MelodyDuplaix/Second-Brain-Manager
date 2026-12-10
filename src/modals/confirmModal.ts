@@ -14,6 +14,7 @@ export class ConfirmModal extends Modal {
 		private destructive = confirmLabel === t('common.delete')
 	) {
 		super(app);
+		this.modalEl.addClass('sbm-modal');
 	}
 
 	onOpen(): void {

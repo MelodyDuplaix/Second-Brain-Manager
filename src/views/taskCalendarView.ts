@@ -1627,7 +1627,7 @@ export class TaskCalendarView extends ItemView {
 
 	private fillEntryPeek(entry: DailyEntry): (el: HTMLElement) => void {
 		return (el) => {
-			el.style.setProperty('--chip-accent', 'var(--sbm-entry-color)');
+			el.setCssProps({ '--chip-accent': 'var(--sbm-entry-color)' });
 			this.applyRuleColor(el, this.entrySubject(entry));
 			el.createDiv({ cls: 'sbm-tcal-peek-title', text: this.entryTitle(entry) });
 			const meta = el.createDiv({ cls: 'sbm-tcal-peek-meta' });
@@ -1735,8 +1735,8 @@ export class TaskCalendarView extends ItemView {
 		// Le focus est cherché dans le document du calendrier (barre latérale mobile, fenêtre détachée)
 		const focused = this.viewDoc().activeElement;
 		const hadFocus = this.rootEl.contains(focused);
-		const searchFocused = !!focused?.instanceOf(HTMLInputElement) && focused.classList.contains('sbm-tcal-search');
-		const caret = searchFocused ? (focused).selectionStart : null;
+		const searchFocused = focused?.tagName === 'INPUT' && focused.classList.contains('sbm-tcal-search');
+		const caret = searchFocused ? (focused as HTMLInputElement).selectionStart : null;
 
 		this.hidePeek();
 		this.clearGridSelection();
@@ -2052,7 +2052,7 @@ export class TaskCalendarView extends ItemView {
 	private onKeyDown(e: KeyboardEvent): void {
 		const target = e.target as HTMLElement;
 		// instanceOf : les éléments d'une autre fenêtre (barre latérale mobile) ont leurs propres classes
-		if (target.instanceOf(HTMLInputElement) || target.instanceOf(HTMLTextAreaElement)) {
+		if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
 			if (e.key === 'Escape') target.blur();
 			return;
 		}
