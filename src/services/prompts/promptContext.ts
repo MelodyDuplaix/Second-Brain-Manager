@@ -5,10 +5,17 @@ import { VaultFilterService } from '../vaultFilterService';
 import { VaultContextService } from '../vaultContextService';
 import type { SecondBrainSettings } from '../../main';
 import { EditorSnapshot, ResolvedTarget, fillVariables, frontmatterEnd, variableNames } from './promptText';
+import { allocateBudget, noteCharBudget, truncateText } from '../llmLimits';
 
-/** Taille maximale d'une note jointe et nombre maximal de notes par source. */
-const MAX_NOTE_CHARS = 6000;
+/** Nombre maximal de notes par source. */
 const MAX_NOTES = 8;
+/**
+ * Part du budget de contexte (voir `noteCharBudget`) accordée à une source :
+ * la note courante passe avant les notes liées, le presse-papier et la note du jour.
+ */
+const NOTE_SHARE = 0.5;
+const NOTES_GROUP_SHARE = 0.35;
+const SMALL_SOURCE_SHARE = 0.2;
 
 export interface GatheredReference {
 	label: string;
@@ -58,10 +65,6 @@ export function inputQuestions(prompt: ConfiguredPrompt): string[] {
 	return Array.from(new Set(questions));
 }
 
-function truncate(text: string, max = MAX_NOTE_CHARS): string {
-	return text.length > max ? `${text.slice(0, max)}\n[…tronqué]` : text;
-}
-
 function pad(n: number): string {
 	return String(n).padStart(2, '0');
 }
@@ -102,18 +105,21 @@ class ReferenceReader {
 		this.filter = new VaultFilterService(env.app, env.settings);
 	}
 
+	private budget(share: number): number {
+		return noteCharBudget(this.env.settings, share);
+	}
+
 	private allowed(file: TFile | null | undefined): file is TFile {
 		return !!file && file.extension === 'md' && file.path !== this.env.file?.path && !this.filter.isFileExcluded(file);
 	}
 
 	private async readNotes(files: Array<TFile | null | undefined>): Promise<string> {
 		const unique = Array.from(new Map(files.filter(f => this.allowed(f)).map(f => [f!.path, f!])).values()).slice(0, MAX_NOTES);
-		const parts: string[] = [];
-		for (const f of unique) {
-			const text = await this.env.app.vault.cachedRead(f);
-			parts.push(`#### [[${f.basename}]]\n${truncate(text)}`);
-		}
-		return parts.join('\n\n');
+		const texts: string[] = [];
+		for (const f of unique) texts.push(await this.env.app.vault.cachedRead(f));
+		// Les notes d'une même source se partagent son budget : les courtes restent entières
+		const budgets = allocateBudget(texts.map(t => t.length), this.budget(NOTES_GROUP_SHARE));
+		return unique.map((f, i) => `#### [[${f.basename}]]\n${truncateText(texts[i], budgets[i])}`).join('\n\n');
 	}
 
 	private fileByPath(path: string): TFile | null {
@@ -149,7 +155,7 @@ class ReferenceReader {
 			}
 			case 'note': {
 				const body = content.slice(frontmatterEnd(content)).trim();
-				return body ? { label, content: truncate(body, MAX_NOTE_CHARS * 2) } : null;
+				return body ? { label, content: truncateText(body, this.budget(NOTE_SHARE)) } : null;
 			}
 			case 'open-notes': {
 				const files = env.app.workspace.getLeavesOfType('markdown').map(l => (l.view as MarkdownView).file);
@@ -175,10 +181,10 @@ class ReferenceReader {
 				const daily = await new VaultContextService(env.app, env.settings).getDailyNote();
 				const file = daily.exists ? this.fileByPath(daily.path) : null;
 				if (!file || file.path === env.file?.path || this.filter.isFileExcluded(file)) return null;
-				return { label: `${label} [[${file.basename}]]`, content: truncate(daily.content ?? await env.app.vault.cachedRead(file)) };
+				return { label: `${label} [[${file.basename}]]`, content: truncateText(daily.content ?? await env.app.vault.cachedRead(file), this.budget(SMALL_SOURCE_SHARE)) };
 			}
 			case 'clipboard':
-				return env.clipboard ? { label, content: truncate(env.clipboard) } : null;
+				return env.clipboard ? { label, content: truncateText(env.clipboard, this.budget(SMALL_SOURCE_SHARE)) } : null;
 			case 'input': {
 				const answer = env.inputs.get(ref.value?.trim() || DEFAULT_INPUT_QUESTION);
 				return answer ? { label: ref.value?.trim() || label, content: answer } : null;

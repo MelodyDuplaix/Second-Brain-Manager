@@ -9,6 +9,10 @@ import { TaskMutator } from '../mutators/taskMutator';
 import { MatrixFeature } from '../adapters/matrixAdapter';
 import { SecondBrainSettings } from '../main';
 import { JsonUtils } from '../utils/jsonUtils';
+import { allocateBudget, noteCharBudget, truncateText } from './llmLimits';
+
+/** Part du budget de contexte réservée aux notes jointes ; le reste sert aux lectures d'outils. */
+const ATTACHED_NOTES_SHARE = 0.6;
 
 export interface AgentStepEvent {
 	type: 'searching' | 'reading' | 'thinking' | 'streaming' | 'done';
@@ -96,12 +100,10 @@ export class AgentOrchestrator {
 		);
 		if (allowedAttached.length > 0) {
 			attachedContextText = '\n\nDOCUMENTS JOINTS EN CONTEXTE PAR L\'UTILISATEUR :\n';
-			allowedAttached.forEach(note => {
-				const MAX_CHARS_PER_NOTE = 6000;
-				let noteContent = note.content;
-				if (noteContent.length > MAX_CHARS_PER_NOTE) {
-					noteContent = noteContent.slice(0, MAX_CHARS_PER_NOTE) + '\n... [Contenu tronqué pour optimiser la latence]';
-				}
+			// Les notes jointes se partagent le budget de contexte : les courtes restent entières
+			const budgets = allocateBudget(allowedAttached.map(n => n.content.length), noteCharBudget(this.settings, ATTACHED_NOTES_SHARE));
+			allowedAttached.forEach((note, i) => {
+				const noteContent = truncateText(note.content, budgets[i], cut => `... [Suite de la note non incluse faute de place : lis-la avec read_note (chemin "${note.path}", offset ${cut})]`);
 				attachedContextText += `--- Début de la note "${note.title}" (${note.path}) ---\n${noteContent}\n--- Fin de la note ---\n\n`;
 			});
 		}
@@ -289,7 +291,8 @@ ${toolDocs}`;
 		const collectedProposals: ActionProposal[] = [];
 		const collectedTasks: ObsidianTask[] = [];
 		const executedTools: string[] = [];
-		const MAX_TURNS = 3;
+		// Une note longue peut demander plusieurs pages de read_note avant la réponse
+		const MAX_TURNS = 4;
 		let currentTurn = 0;
 		let finalAnswerText = '';
 
@@ -327,8 +330,8 @@ ${toolDocs}`;
 				}
 			}
 
-			// Si aucun outil de lecture n'est demandé, c'est la réponse finale
-			if (readCalls.length === 0) {
+			// Si aucun outil de lecture n'est demandé, ou si les tours sont épuisés, c'est la réponse finale
+			if (readCalls.length === 0 || currentTurn >= MAX_TURNS) {
 				finalAnswerText = cleanText || JsonUtils.extractToolCallsFromText(currentTurnOutput).cleanText;
 				break;
 			}
@@ -363,7 +366,11 @@ ${toolDocs}`;
 				readResults.push(`Résultat de ${call.name}(${JSON.stringify(call.arguments)}) :\n${res.output}`);
 			}
 
-			const toolFeedbackMessage = `Résultats des recherches dans le coffre :\n\n${readResults.join('\n\n')}\n\nDonne maintenant ta réponse finale complète, sobre et structurée en Markdown à l'utilisateur, et ajoute si pertinent les propositions d'actions d'écriture (propose_create_note, propose_create_task...).`;
+			const lastTurn = currentTurn + 1 >= MAX_TURNS;
+			const nextStep = lastTurn
+				? 'Tu ne peux plus appeler d\'outil de lecture : donne maintenant ta réponse finale complète'
+				: 'Si une note lue est incomplète ("truncated": true) et que la suite compte pour la question, rappelle read_note avec son "nextOffset". Sinon, donne maintenant ta réponse finale complète';
+			const toolFeedbackMessage = `Résultats des recherches dans le coffre :\n\n${readResults.join('\n\n')}\n\n${nextStep}, sobre et structurée en Markdown à l'utilisateur, et ajoute si pertinent les propositions d'actions d'écriture (propose_create_note, propose_create_task...).`;
 
 			messages.push({ role: 'user', content: toolFeedbackMessage });
 		}

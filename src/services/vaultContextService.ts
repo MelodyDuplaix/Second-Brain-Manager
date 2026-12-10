@@ -25,6 +25,10 @@ export interface NoteConnections {
 }
 
 import { TemplateService, TemplateInfo, TemplateDetails } from './templateService';
+import { cutIndex, noteCharBudget } from './llmLimits';
+
+/** Part du budget de notes pour une page lue par l'outil read_note (plusieurs lectures par tour sont courantes). */
+const READ_NOTE_SHARE = 0.35;
 
 export interface VaultStructureSummary {
 	folders: string[];
@@ -69,6 +73,21 @@ export function stripAccents(str: string): string {
  */
 export function isTFile(file: unknown): file is TFile {
 	return Boolean(file && typeof file === 'object' && typeof (file as any).path === 'string' && (file as any).extension !== undefined);
+}
+
+/** Une page du contenu d'une note lue pour le modèle. */
+export interface NoteReadResult {
+	path: string;
+	title: string;
+	content: string;
+	/** Vrai si la note continue après cette page. */
+	truncated: boolean;
+	/** Longueur totale de la note, en caractères. */
+	totalLength: number;
+	/** Début de cette page, quand ce n'est pas le début de la note. */
+	offset?: number;
+	/** Où reprendre la lecture, si la note continue. */
+	nextOffset?: number;
 }
 
 export class VaultContextService {
@@ -441,9 +460,10 @@ export class VaultContextService {
 	}
 
 	/**
-	 * Lecture sécurisée du contenu d'une note.
+	 * Lecture sécurisée du contenu d'une note, par pages quand elle dépasse le budget de contexte :
+	 * `offset` reprend la lecture où la page précédente s'est arrêtée (`nextOffset`).
 	 */
-	public async readNote(filePath: string, maxCharacters = 4000): Promise<{ path: string; title: string; content: string; truncated: boolean } | null> {
+	public async readNote(filePath: string, maxCharacters = noteCharBudget(this.settings, READ_NOTE_SHARE), offset = 0): Promise<NoteReadResult | null> {
 		const file = this.resolveFileCanonically(filePath);
 
 		if (!(file instanceof TFile)) {
@@ -462,14 +482,23 @@ export class VaultContextService {
 			return null;
 		}
 
-		const truncated = fullContent.length > maxCharacters;
-		const content = truncated ? fullContent.slice(0, maxCharacters) + '\n\n... [Contenu tronqué pour la taille du contexte]' : fullContent;
+		const start = Math.min(Math.max(0, Math.floor(offset) || 0), fullContent.length);
+		// Coupe en fin de ligne plutôt qu'au milieu d'une phrase
+		const end = start + cutIndex(fullContent.slice(start), Math.max(1, maxCharacters));
+		const truncated = end < fullContent.length;
+		const page = fullContent.slice(start, end);
+		const content = truncated
+			? `${page}\n\n... [Suite de la note non incluse : appelle read_note avec offset ${end} pour lire la suite]`
+			: page;
 
 		return {
 			path: normalizePath(file.path),
 			title: file.basename,
 			content,
-			truncated
+			truncated,
+			totalLength: fullContent.length,
+			...(start > 0 ? { offset: start } : {}),
+			...(truncated ? { nextOffset: end } : {})
 		};
 	}
 

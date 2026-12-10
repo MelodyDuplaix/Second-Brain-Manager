@@ -33,6 +33,7 @@ import {
 } from './briefingContext';
 import { extractActionBlocks } from '../utils/actionBlocks';
 import { BriefingPreferences, DEFAULT_BRIEFING_PREFERENCES, normalizeBriefingPreferences } from '../models/briefingPreferences';
+import { llmLimits } from './llmLimits';
 
 export interface RecoveryVaultData {
 	dateStr: string;
@@ -722,6 +723,7 @@ Prépare-moi un plan de reprise réaliste : quelques décisions nettes pour all�
 			endpoint: plugin.settings.llmEndpoint,
 			model: plugin.settings.llmModel,
 			productId: plugin.settings.infomaniakProductId,
+			...llmLimits(plugin.settings),
 			apiKey,
 			signal
 		};

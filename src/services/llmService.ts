@@ -3,6 +3,30 @@ import { ChatMessage, LLMConfig } from '../models/llm';
 import { InfomaniakService } from './infomaniakService';
 import { HttpStreamService } from './httpStreamService';
 
+/** Marge laissée à la réflexion interne des modèles Gemini qui « pensent » : elle est décomptée de maxOutputTokens. */
+const GEMINI_THINKING_HEADROOM = 24576;
+const GEMINI_MAX_OUTPUT = 65536;
+const GEMINI_LEGACY_MAX_OUTPUT = 8192;
+
+/** Plafond de sortie à demander à Gemini, réflexion comprise pour les modèles 2.5 et suivants. */
+export function geminiMaxOutputTokens(model: string, maxOutputTokens: number): number {
+	const thinking = /gemini-(?:2\.5|[3-9])/i.test(model);
+	return thinking
+		? Math.min(GEMINI_MAX_OUTPUT, maxOutputTokens + GEMINI_THINKING_HEADROOM)
+		: Math.min(GEMINI_LEGACY_MAX_OUTPUT, maxOutputTokens);
+}
+
+/** Paramètre de longueur des API compatibles OpenAI, omis quand il n'est pas fixé. */
+function maxTokensField(config: LLMConfig, key: 'max_tokens' | 'max_completion_tokens' = 'max_tokens'): Record<string, number> {
+	return config.maxOutputTokens ? { [key]: config.maxOutputTokens } : {};
+}
+
+function warnIfCut(provider: string, reason: unknown): void {
+	if (reason === 'length' || reason === 'MAX_TOKENS') {
+		console.warn(`[Second Brain Manager] Réponse ${provider} interrompue : limite de longueur atteinte. Augmentez « Longueur maximale des réponses » dans les réglages IA.`);
+	}
+}
+
 export class LLMService {
 	public static async generateStreamingResponse(
 		messages: ChatMessage[],
@@ -45,10 +69,15 @@ export class LLMService {
 			parts: [{ text: m.content }]
 		}));
 
+		const body: Record<string, unknown> = { contents };
+		if (config.maxOutputTokens) {
+			body.generationConfig = { maxOutputTokens: geminiMaxOutputTokens(model, config.maxOutputTokens) };
+		}
+
 		const response = await window.fetch(url, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ contents }),
+			body: JSON.stringify(body),
 			signal: config.signal
 		});
 
@@ -81,7 +110,11 @@ export class LLMService {
 					if (jsonStr) {
 						try {
 							const parsed = JSON.parse(jsonStr);
-							const textPart = parsed.candidates?.[0]?.content?.parts?.[0]?.text;
+							const candidate = parsed.candidates?.[0];
+							// Un fragment peut porter plusieurs parties : toutes comptent, sauf la réflexion interne
+							const parts: Array<{ text?: string; thought?: boolean }> = candidate?.content?.parts ?? [];
+							const textPart = parts.filter(p => !p.thought && p.text).map(p => p.text).join('');
+							warnIfCut('Gemini', candidate?.finishReason);
 							if (textPart) {
 								fullText += textPart;
 								onChunk(textPart, fullText);
@@ -119,6 +152,8 @@ export class LLMService {
 				model: config.model || 'gpt-4o-mini',
 				messages: messages.map(m => ({ role: m.role, content: m.content })),
 				temperature: config.temperature ?? 0.7,
+				// L'API OpenAI officielle refuse max_tokens pour ses modèles récents ; les serveurs compatibles l'attendent
+				...maxTokensField(config, /^https?:\/\/(?:[^/]*\.)?openai\.com(?:[:/]|$)/i.test(url) ? 'max_completion_tokens' : 'max_tokens'),
 				stream: true
 			}),
 			signal: config.signal
@@ -157,6 +192,7 @@ export class LLMService {
 					if (payload) {
 						try {
 							const parsed = JSON.parse(payload);
+							warnIfCut(config.provider, parsed.choices?.[0]?.finish_reason);
 							const delta = parsed.choices?.[0]?.delta?.content;
 							if (delta) {
 								fullText += delta;
@@ -187,6 +223,8 @@ export class LLMService {
 			body: JSON.stringify({
 				model: config.model || 'llama3:latest',
 				messages: messages.map(m => ({ role: m.role, content: m.content })),
+				// Sans num_ctx, Ollama coupe tout ce qui dépasse sa petite fenêtre par défaut (2 048 à 4 096 tokens)
+				...(config.contextWindow ? { options: { num_ctx: config.contextWindow } } : {}),
 				stream: true
 			}),
 			signal: config.signal
@@ -218,6 +256,7 @@ export class LLMService {
 				if (trimmed) {
 					try {
 						const parsed = JSON.parse(trimmed);
+						warnIfCut('Ollama', parsed.done_reason);
 						const delta = parsed.message?.content;
 						if (delta) {
 							fullText += delta;
@@ -285,6 +324,7 @@ export class LLMService {
 					if (payload) {
 						try {
 							const parsed = JSON.parse(payload);
+							warnIfCut(config.provider, parsed.choices?.[0]?.finish_reason);
 							const delta = parsed.choices?.[0]?.delta?.content;
 							if (delta) {
 								fullText += delta;
@@ -360,6 +400,7 @@ export class LLMService {
 				model: modelToUse,
 				messages: messages.map(m => ({ role: m.role, content: m.content })),
 				temperature: config.temperature ?? 0.7,
+				...maxTokensField(config),
 				stream: true
 			}),
 			signal: config.signal,
@@ -499,6 +540,7 @@ export class LLMService {
 				model: config.model || 'anthropic/claude-3.5-sonnet',
 				messages: messages.map(m => ({ role: m.role, content: m.content })),
 				temperature: config.temperature ?? 0.7,
+				...maxTokensField(config),
 				stream: true
 			}),
 			signal: config.signal
@@ -537,6 +579,7 @@ export class LLMService {
 					if (payload) {
 						try {
 							const parsed = JSON.parse(payload);
+							warnIfCut(config.provider, parsed.choices?.[0]?.finish_reason);
 							const delta = parsed.choices?.[0]?.delta?.content;
 							if (delta) {
 								fullText += delta;

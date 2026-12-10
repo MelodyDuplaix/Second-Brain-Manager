@@ -47,6 +47,7 @@ import {
 	taskTiming,
 	timingLabel
 } from './briefingContext';
+import { llmLimits } from './llmLimits';
 
 /** Début lisible d'une note : sans propriétés, titres ni blocs de code. */
 export function notePreview(raw: string, max: number): string {
@@ -920,6 +921,7 @@ STYLE :
 			endpoint: plugin.settings.llmEndpoint,
 			model: plugin.settings.llmModel,
 			productId: plugin.settings.infomaniakProductId,
+			...llmLimits(plugin.settings),
 			apiKey,
 			signal: signal || new AbortController().signal
 		};

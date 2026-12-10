@@ -6,6 +6,7 @@ import { TaskParser } from '../parsers/taskParser';
 import { stripCodeFence } from './prompts/promptText';
 import type SecondBrainPlugin from '../main';
 import type { SecondBrainSettings } from '../main';
+import { llmLimits } from './llmLimits';
 
 const PROVIDER_ENDPOINTS: Partial<Record<LLMProvider, string>> = {
 	openai: 'https://api.openai.com/v1',
@@ -39,6 +40,7 @@ export class NoteActionsService {
 			endpoint,
 			model: chosenModel,
 			productId: plugin.settings.infomaniakProductId,
+			...llmLimits(plugin.settings),
 			apiKey,
 			signal
 		};
