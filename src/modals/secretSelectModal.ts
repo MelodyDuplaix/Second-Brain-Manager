@@ -23,17 +23,8 @@ export class SecretSelectModal extends Modal {
 		});
 
 		// Liste des secrets existants dans le trousseau
-		const secretStorage = (this.app as unknown as { secretStorage?: { listSecrets?: () => Promise<string[]> | string[]; setSecret?: (k: string, v: string) => Promise<void> } }).secretStorage;
-		let existingSecrets: string[] = [];
-
-		if (secretStorage && typeof secretStorage.listSecrets === 'function') {
-			try {
-				const res = await secretStorage.listSecrets();
-				if (Array.isArray(res)) existingSecrets = res;
-			} catch {
-				// Ignorer silencieusement si la méthode n'est pas supportée
-			}
-		}
+		const secretStorage = this.app.secretStorage;
+		const existingSecrets: string[] = secretStorage.listSecrets();
 
 		if (existingSecrets.length > 0) {
 			contentEl.createEl('h3', { text: t('secret.existing') });
@@ -83,11 +74,7 @@ export class SecretSelectModal extends Modal {
 					}
 
 					// Si une valeur a été saisie, on l'enregistre dans le SecretStorage
-					if (secretValue && secretStorage && typeof secretStorage.setSecret === 'function') {
-						await secretStorage.setSecret(customSecretId, secretValue);
-					} else if (secretValue) {
-						window.localStorage.setItem(`sbm_secret_${customSecretId}`, secretValue);
-					}
+					if (secretValue) secretStorage.setSecret(customSecretId, secretValue);
 
 					await this.onSelect(customSecretId);
 					new Notice(t('secret.linked2', { id: customSecretId }));
