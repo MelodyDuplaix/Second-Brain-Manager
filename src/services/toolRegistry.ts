@@ -53,11 +53,12 @@ export class ToolRegistry {
 		},
 		{
 			name: 'read_note',
-			description: 'Lit le contenu textuel complet d\'une note spécifique.',
+			description: 'Lit le contenu textuel d\'une note spécifique. Une note très longue est rendue par pages : si "truncated" vaut true, rappelle l\'outil avec "offset" = "nextOffset" pour lire la suite avant de conclure.',
 			parameters: {
 				type: 'object',
 				properties: {
-					filePath: { type: 'string', description: 'Chemin relatif de la note (ex: "03 - Contacts/Claire.md").' }
+					filePath: { type: 'string', description: 'Chemin relatif de la note (ex: "03 - Contacts/Claire.md").' },
+					offset: { type: 'number', description: 'Position (en caractères) où reprendre la lecture, donnée par "nextOffset" de la page précédente. 0 par défaut.' }
 				},
 				required: ['filePath']
 			}
@@ -483,7 +484,8 @@ export class ToolRegistry {
 
 			case 'read_note': {
 				const filePath = String(args.filePath || '');
-				const res = await this.vaultContext.readNote(filePath);
+				const offset = Number(args.offset) || 0;
+				const res = await this.vaultContext.readNote(filePath, undefined, offset);
 				if (!res) return { output: `Erreur: Note introuvable ou protégée par vos règles de confidentialité à l'emplacement "${filePath}".` };
 				return { output: JSON.stringify(res, null, 2) };
 			}

@@ -18,5 +18,9 @@ export interface LLMConfig {
 	apiKey?: string;
 	productId?: string;
 	temperature?: number;
+	/** Longueur maximale de la réponse, en tokens. */
+	maxOutputTokens?: number;
+	/** Fenêtre de contexte demandée au modèle (fournisseurs locaux), en tokens. */
+	contextWindow?: number;
 	signal?: AbortSignal;
 }

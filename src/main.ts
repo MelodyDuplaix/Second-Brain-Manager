@@ -44,6 +44,7 @@ import {
 } from './models/features';
 import type { CalendarFilterPreset } from './services/calendarFilters';
 import { DelegationFeature, DelegationSettings, DEFAULT_DELEGATION_SETTINGS } from './models/delegation';
+import { DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_OUTPUT_TOKENS } from './services/llmLimits';
 
 /** Clé globale de l'instance active (voir `retirePreviousInstance`). */
 const LIVE_INSTANCE_KEY = '__secondBrainManagerInstance';
@@ -149,6 +150,10 @@ export interface SecondBrainSettings extends TaskSyntaxConfig, GoogleCalendarSet
 	llmProvider: 'gemini' | 'openai' | 'openrouter' | 'infomaniak' | 'ollama' | 'lm-studio' | 'lmstudio';
 	llmEndpoint: string;
 	llmModel: string;
+	/** Fenêtre de contexte du modèle (tokens) : fixe aussi la part des notes envoyées. */
+	llmContextWindow: number;
+	/** Longueur maximale d'une réponse du modèle (tokens). */
+	llmMaxOutputTokens: number;
 
 	geminiSecretId?: string;
 	openaiSecretId?: string;
@@ -251,6 +256,8 @@ export const DEFAULT_SETTINGS: SecondBrainSettings = {
 	llmProvider: 'gemini',
 	llmEndpoint: 'https://generativelanguage.googleapis.com',
 	llmModel: 'gemini-1.5-flash',
+	llmContextWindow: DEFAULT_CONTEXT_WINDOW,
+	llmMaxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS,
 
 	geminiSecretId: undefined,
 	openaiSecretId: undefined,

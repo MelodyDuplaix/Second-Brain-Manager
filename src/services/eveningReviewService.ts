@@ -36,6 +36,7 @@ import {
 } from './briefingContext';
 import { BriefingPreferences, DEFAULT_BRIEFING_PREFERENCES, goalList, normalizeBriefingPreferences } from '../models/briefingPreferences';
 import { normalizeBriefingMemory } from '../models/briefingMemory';
+import { llmLimits } from './llmLimits';
 
 export interface EveningVaultData {
 	dateStr: string;
@@ -415,6 +416,7 @@ Ne crée pas de nouvelles tâches et n'ajoute pas de bloc json:actions : si un �
 			endpoint: plugin.settings.llmEndpoint,
 			model: plugin.settings.llmModel,
 			productId: plugin.settings.infomaniakProductId,
+			...llmLimits(plugin.settings),
 			apiKey,
 			signal
 		};

@@ -20,6 +20,7 @@ import { INCLUDE_COMMANDS, SlashItem, SlashSuggest, matchSlashCommand } from './
 import { conversationFileName, conversationTitle, parseConversation, replaceConversationBody, savableMessages, serializeConversation } from '../services/chatTranscript';
 import { ConversationPickerModal } from '../modals/conversationPickerModal';
 import { TaskMatchMode, isTaskMatch } from './chatTaskMatch';
+import { llmLimits } from '../services/llmLimits';
 
 export const VIEW_TYPE_CHAT = 'sbm-chat-view';
 
@@ -1141,6 +1142,7 @@ export class ChatView extends ItemView {
 				endpoint: this.plugin.settings.llmEndpoint,
 				model: this.plugin.settings.llmModel,
 				productId: this.plugin.settings.infomaniakProductId,
+				...llmLimits(this.plugin.settings),
 				apiKey,
 				signal: this.currentAbortController.signal
 			};
@@ -1163,7 +1165,8 @@ export class ChatView extends ItemView {
 					attachedNotesData.push({
 						path: ctx.path,
 						title: file.basename,
-						content: content.slice(0, 4000)
+						// Note entière : l'orchestrateur la coupe au besoin selon la fenêtre de contexte, en signalant la suite
+						content
 					});
 				}
 			}
