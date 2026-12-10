@@ -44,3 +44,9 @@ export function t(key: TranslationKey, vars?: Vars): string {
 export function languageName(): string {
 	return locale() === 'fr' ? 'français' : 'English';
 }
+
+/** Nom du jour de la semaine dans la langue de l'interface, en minuscules (0 = dimanche). */
+export function weekdayName(day: number): string {
+	// Le 7 janvier 2024 était un dimanche
+	return new Date(2024, 0, 7 + (((day % 7) + 7) % 7)).toLocaleDateString(dateLocale(), { weekday: 'long' }).toLowerCase();
+}

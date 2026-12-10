@@ -1,7 +1,8 @@
+import { t, weekdayName } from '../i18n';
 import { ObsidianTask } from '../models/task';
 import { TaskMutator } from '../mutators/taskMutator';
 import { TaskSyntaxConfig, DEFAULT_SYNTAX_CONFIG } from '../models/syntaxConfig';
-import { BriefingPreferences, DEFAULT_BRIEFING_PREFERENCES, WEEKDAY_NAMES } from '../models/briefingPreferences';
+import { BriefingPreferences, DEFAULT_BRIEFING_PREFERENCES } from '../models/briefingPreferences';
 import { CalendarDate } from './taskCalendarService';
 import {
 	compareUrgency,
@@ -39,19 +40,19 @@ export interface DayPlan {
 const keyOf = (t: ObsidianTask) => `${t.filePath}:${t.lineNumber}`;
 
 /** Échéance dite en mots, pour l'affichage (« en retard de 3 j », « demain », « jeudi »). */
-export function humanTiming(t: ObsidianTask, today: string): string {
-	const timing = taskTiming(t, today);
+export function humanTiming(task: ObsidianTask, today: string): string {
+	const timing = taskTiming(task, today);
 	const d = timing.days ?? 0;
 	switch (timing.kind) {
-		case 'overdue': return d === 1 ? 'en retard depuis hier' : `en retard de ${d} j`;
-		case 'today': return 'aujourd’hui';
+		case 'overdue': return d === 1 ? t('timing.overdueYesterday') : t('timing.overdueDays', { count: d });
+		case 'today': return t('timing.today');
 		case 'soon':
 		case 'later':
-			if (d === 1) return 'demain';
-			if (d < 7 && timing.date) return WEEKDAY_NAMES[CalendarDate.fromISO(timing.date).getDay()];
-			return `dans ${d} j`;
-		case 'notStarted': return `commence dans ${d} j`;
-		default: return 'sans date';
+			if (d === 1) return t('timing.tomorrow');
+			if (d < 7 && timing.date) return weekdayName(CalendarDate.fromISO(timing.date).getDay());
+			return t('timing.inDays', { count: d });
+		case 'notStarted': return t('timing.startsIn', { count: d });
+		default: return t('timing.noDate');
 	}
 }
 
@@ -151,21 +152,21 @@ export function deferOptions(today: string, prefs: Pick<BriefingPreferences, 'wo
 		if (!options.some(o => o.date === date)) options.push({ label, date });
 	};
 	const tomorrow = CalendarDate.addDays(today, 1);
-	add('Demain', tomorrow);
+	add(t('date.tomorrow'), tomorrow);
 	const workDays = prefs.workDays || [];
 	if (workDays.length) {
 		for (let i = 1; i <= 7; i++) {
 			const date = CalendarDate.addDays(today, i);
 			if (workDays.includes(CalendarDate.fromISO(date).getDay())) {
-				add(`${capitalize(WEEKDAY_NAMES[CalendarDate.fromISO(date).getDay()])} (prochain jour travaillé)`, date);
+				add(t('defer.nextWorkDay', { day: capitalize(weekdayName(CalendarDate.fromISO(date).getDay())) }), date);
 				break;
 			}
 		}
 	}
 	const dow = CalendarDate.fromISO(today).getDay();
-	add('Lundi prochain', CalendarDate.addDays(today, ((8 - dow) % 7) || 7));
-	add('Dans une semaine', CalendarDate.addDays(today, 7));
-	add('Dans un mois', CalendarDate.addMonths(today, 1));
+	add(t('defer.nextMonday'), CalendarDate.addDays(today, ((8 - dow) % 7) || 7));
+	add(t('date.inAWeek'), CalendarDate.addDays(today, 7));
+	add(t('defer.inAMonth'), CalendarDate.addMonths(today, 1));
 	return options;
 }
 
@@ -199,13 +200,13 @@ export function rescheduleLine(line: string, task: ObsidianTask, today: string, 
 export function planToMarkdown(plan: DayPlan, commentary: string, today: string, agenda: Array<{ time: string; title: string }> = []): string {
 	const parts: string[] = [];
 	if (commentary.trim()) parts.push(commentary.trim());
-	if (agenda.length) parts.push(`### Agenda\n${agenda.map(a => `- ${a.time} : ${a.title}`).join('\n')}`);
+	if (agenda.length) parts.push(t('plan.mdAgenda', { list: agenda.map(a => `- ${a.time} : ${a.title}`).join('\n') }));
 	const lines: string[] = [];
-	if (plan.focus) lines.push(`- **Tâche principale** : ${plan.focus.title} (${humanTiming(plan.focus, today)})`);
+	if (plan.focus) lines.push(t('plan.mdMain', { title: plan.focus.title, when: humanTiming(plan.focus, today) }));
 	plan.next.forEach(t => lines.push(`- ${t.title} (${humanTiming(t, today)})`));
-	if (plan.starter) lines.push(`- Pour démarrer : ${plan.starter.title}`);
-	if (lines.length) parts.push(`### Plan du jour\n${lines.join('\n')}`);
-	if (plan.decisions.length) parts.push(`### À décider\n${plan.decisions.map(t => `- ${t.title} (${humanTiming(t, today)})`).join('\n')}`);
-	if (plan.upcoming.length) parts.push(`### Bientôt\n${plan.upcoming.map(t => `- ${t.title} (${humanTiming(t, today)})`).join('\n')}`);
+	if (plan.starter) lines.push(t('plan.mdStarter', { title: plan.starter.title }));
+	if (lines.length) parts.push(t('plan.mdPlan', { list: lines.join('\n') }));
+	if (plan.decisions.length) parts.push(t('plan.mdDecide', { list: plan.decisions.map(tk => `- ${tk.title} (${humanTiming(tk, today)})`).join('\n') }));
+	if (plan.upcoming.length) parts.push(t('plan.mdSoon', { list: plan.upcoming.map(tk => `- ${tk.title} (${humanTiming(tk, today)})`).join('\n') }));
 	return parts.join('\n\n');
 }

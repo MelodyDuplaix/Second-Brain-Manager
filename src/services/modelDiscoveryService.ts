@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { requestUrl } from 'obsidian';
 import { LLMProvider } from '../models/llm';
 import { InfomaniakService } from './infomaniakService';
@@ -18,42 +19,42 @@ export const FALLBACK_MODELS: ModelOption[] = [
 		name: 'gemini-3.5-flash',
 		provider: 'gemini',
 		providerName: 'Google Gemini',
-		desc: 'Dernière génération Gemini Flash — Vitesse extrême et capacités avancées'
+		desc: t('md.geminiFlashNew')
 	},
 	{
 		id: 'gemini-3.5-pro',
 		name: 'gemini-3.5-pro',
 		provider: 'gemini',
 		providerName: 'Google Gemini',
-		desc: 'Dernière génération Gemini Pro — Raisonnement complexe et contexte étendu'
+		desc: t('md.geminiProNew')
 	},
 	{
 		id: 'gemini-2.5-flash',
 		name: 'gemini-2.5-flash',
 		provider: 'gemini',
 		providerName: 'Google Gemini',
-		desc: 'Recommandé : Rapide, multimodal et intelligent'
+		desc: t('md.recommendedFast')
 	},
 	{
 		id: 'gemini-2.5-pro',
 		name: 'gemini-2.5-pro',
 		provider: 'gemini',
 		providerName: 'Google Gemini',
-		desc: 'Raisonnement approfondi et multimodalité'
+		desc: t('md.deepReasoning')
 	},
 	{
 		id: 'gemini-1.5-flash',
 		name: 'gemini-1.5-flash',
 		provider: 'gemini',
 		providerName: 'Google Gemini',
-		desc: 'Modèle léger et très réactif'
+		desc: t('md.light')
 	},
 	{
 		id: 'gemini-1.5-pro',
 		name: 'gemini-1.5-pro',
 		provider: 'gemini',
 		providerName: 'Google Gemini',
-		desc: 'Grande fenêtre de contexte (1M tokens)'
+		desc: t('md.bigContext')
 	},
 	// OpenAI
 	{
@@ -61,28 +62,28 @@ export const FALLBACK_MODELS: ModelOption[] = [
 		name: 'gpt-4o',
 		provider: 'openai',
 		providerName: 'OpenAI',
-		desc: 'Modèle phare multimodal d\'OpenAI'
+		desc: t('md.gpt4o')
 	},
 	{
 		id: 'gpt-4o-mini',
 		name: 'gpt-4o-mini',
 		provider: 'openai',
 		providerName: 'OpenAI',
-		desc: 'Rapide, économique et performant'
+		desc: t('md.cheap')
 	},
 	{
 		id: 'o3-mini',
 		name: 'o3-mini',
 		provider: 'openai',
 		providerName: 'OpenAI',
-		desc: 'Raisonnement logique pas-à-pas'
+		desc: t('md.stepReasoning')
 	},
 	{
 		id: 'o1',
 		name: 'o1',
 		provider: 'openai',
 		providerName: 'OpenAI',
-		desc: 'Raisonnement complexe et programmation avancée'
+		desc: t('md.complexCode')
 	},
 	// Ollama (Local)
 	{
@@ -90,28 +91,28 @@ export const FALLBACK_MODELS: ModelOption[] = [
 		name: 'llama3.2',
 		provider: 'ollama',
 		providerName: 'Ollama (Local)',
-		desc: 'Modèle local Meta optimisé'
+		desc: t('md.llamaLocal')
 	},
 	{
 		id: 'qwen2.5',
 		name: 'qwen2.5',
 		provider: 'ollama',
 		providerName: 'Ollama (Local)',
-		desc: 'Modèle multilingue et précis en Markdown'
+		desc: t('md.multilingual')
 	},
 	{
 		id: 'mistral',
 		name: 'mistral',
 		provider: 'ollama',
 		providerName: 'Ollama (Local)',
-		desc: 'Modèle 7B français/anglais équilibré'
+		desc: t('md.mistral7b')
 	},
 	{
 		id: 'deepseek-r1:8b',
 		name: 'deepseek-r1:8b',
 		provider: 'ollama',
 		providerName: 'Ollama (Local)',
-		desc: 'Modèle de raisonnement local DeepSeek R1'
+		desc: t('md.r1Local')
 	},
 	// LM Studio (Local)
 	{
@@ -119,7 +120,7 @@ export const FALLBACK_MODELS: ModelOption[] = [
 		name: 'local-model',
 		provider: 'lmstudio',
 		providerName: 'LM Studio (Local)',
-		desc: 'Modèle actuellement chargé dans LM Studio'
+		desc: t('md.lmLoaded')
 	},
 	// Infomaniak AI Services (Souverain Suisse)
 	{
@@ -127,63 +128,63 @@ export const FALLBACK_MODELS: ModelOption[] = [
 		name: 'qwen3',
 		provider: 'infomaniak',
 		providerName: 'Infomaniak AI',
-		desc: 'Recommandé : Qwen 3 polyvalent et rapide'
+		desc: t('md.qwen3')
 	},
 	{
 		id: 'mistral3',
 		name: 'mistral3',
 		provider: 'infomaniak',
 		providerName: 'Infomaniak AI',
-		desc: 'Mistral 3 optimisé en français'
+		desc: t('md.mistral3')
 	},
 	{
 		id: 'mistral24b',
 		name: 'mistral24b',
 		provider: 'infomaniak',
 		providerName: 'Infomaniak AI',
-		desc: 'Mistral NeMo 24B haute précision'
+		desc: t('md.nemo')
 	},
 	{
 		id: 'swiss-ai/Apertus-70B-Instruct-2509',
 		name: 'swiss-ai/Apertus-70B-Instruct-2509',
 		provider: 'infomaniak',
 		providerName: 'Infomaniak AI',
-		desc: 'Modèle souverain suisse haute capacité (70B)'
+		desc: t('md.swiss70')
 	},
 	{
 		id: 'swiss-ai/Apertus-v1.5-70B',
 		name: 'swiss-ai/Apertus-v1.5-70B',
 		provider: 'infomaniak',
 		providerName: 'Infomaniak AI',
-		desc: 'Modèle souverain suisse Apertus v1.5 (70B)'
+		desc: t('md.apertus')
 	},
 	{
 		id: 'mistralai/Ministral-3-14B-Instruct-2512',
 		name: 'mistralai/Ministral-3-14B-Instruct-2512',
 		provider: 'infomaniak',
 		providerName: 'Infomaniak AI',
-		desc: 'Ministral 3 14B compact et réactif'
+		desc: t('md.ministral')
 	},
 	{
 		id: 'mistralai/Mistral-Small-4-119B-2603',
 		name: 'mistralai/Mistral-Small-4-119B-2603',
 		provider: 'infomaniak',
 		providerName: 'Infomaniak AI',
-		desc: 'Mistral Small 4 119B très haute performance'
+		desc: t('md.mistralSmall')
 	},
 	{
 		id: 'Qwen/Qwen3.5-122B-A10B-FP8',
 		name: 'Qwen/Qwen3.5-122B-A10B-FP8',
 		provider: 'infomaniak',
 		providerName: 'Infomaniak AI',
-		desc: 'Qwen 3.5 122B MoE haute capacité'
+		desc: t('md.qwen122')
 	},
 	{
 		id: 'Qwen/Qwen3.5-397B-A17B-FP8',
 		name: 'Qwen/Qwen3.5-397B-A17B-FP8',
 		provider: 'infomaniak',
 		providerName: 'Infomaniak AI',
-		desc: 'Qwen 3.5 397B MoE ultra-puissant'
+		desc: t('md.qwen397')
 	},
 	{
 		id: 'google/gemma-4-31B-it',
@@ -197,7 +198,7 @@ export const FALLBACK_MODELS: ModelOption[] = [
 		name: 'moonshotai/Kimi-K2.6',
 		provider: 'infomaniak',
 		providerName: 'Infomaniak AI',
-		desc: 'Moonshot AI Kimi K2.6 longue fenêtre de contexte'
+		desc: t('md.kimi')
 	},
 	{
 		id: 'nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-FP8',
@@ -211,7 +212,7 @@ export const FALLBACK_MODELS: ModelOption[] = [
 		name: 'bge_multilingual_gemma2',
 		provider: 'infomaniak',
 		providerName: 'Infomaniak AI (Embeddings)',
-		desc: 'Modèle d\'embeddings vectoriels multilingue'
+		desc: t('md.embeddings')
 	},
 	// OpenRouter
 	{
@@ -219,35 +220,35 @@ export const FALLBACK_MODELS: ModelOption[] = [
 		name: 'anthropic/claude-3.5-sonnet',
 		provider: 'openrouter',
 		providerName: 'OpenRouter',
-		desc: 'Modèle Claude 3.5 Sonnet haute précision'
+		desc: t('md.claude')
 	},
 	{
 		id: 'deepseek/deepseek-r1',
 		name: 'deepseek/deepseek-r1',
 		provider: 'openrouter',
 		providerName: 'OpenRouter',
-		desc: 'Modèle DeepSeek R1 de raisonnement approfondi'
+		desc: t('md.r1')
 	},
 	{
 		id: 'meta-llama/llama-3.3-70b-instruct',
 		name: 'meta-llama/llama-3.3-70b-instruct',
 		provider: 'openrouter',
 		providerName: 'OpenRouter',
-		desc: 'Modèle open-source Meta Llama 3.3 70B'
+		desc: t('md.llama70')
 	},
 	{
 		id: 'google/gemini-2.5-flash',
 		name: 'google/gemini-2.5-flash',
 		provider: 'openrouter',
 		providerName: 'OpenRouter',
-		desc: 'Modèle rapide Google Gemini via OpenRouter'
+		desc: t('md.geminiOR')
 	},
 	{
 		id: 'mistralai/mistral-large-2411',
 		name: 'mistralai/mistral-large-2411',
 		provider: 'openrouter',
 		providerName: 'OpenRouter',
-		desc: 'Modèle Mistral Large 2411'
+		desc: t('md.mistralLarge')
 	}
 ];
 
@@ -283,7 +284,7 @@ export class ModelDiscoveryService {
 								name: cleanName,
 								provider: 'gemini',
 								providerName: 'Google Gemini',
-								desc: m.description || m.displayName || 'Modèle officiel Google Gemini',
+								desc: m.description || m.displayName || t('md.geminiOfficial'),
 								isLive: true
 							};
 						});
@@ -306,7 +307,7 @@ export class ModelDiscoveryService {
 							name: m.id,
 							provider: 'openai' as const,
 							providerName: 'OpenAI',
-							desc: 'Modèle officiel OpenAI',
+							desc: t('md.openaiOfficial'),
 							isLive: true
 						}))
 						.sort((a, b) => b.name.localeCompare(a.name));
@@ -330,7 +331,7 @@ export class ModelDiscoveryService {
 							name: m.id,
 							provider: 'openrouter',
 							providerName: 'OpenRouter',
-							desc: m.description ? m.description.slice(0, 60) : (m.name || 'Modèle OpenRouter'),
+							desc: m.description ? m.description.slice(0, 60) : (m.name || t('md.openrouter')),
 							isLive: true
 						}));
 				}
@@ -376,7 +377,7 @@ export class ModelDiscoveryService {
 						name: m.id,
 						provider: 'infomaniak' as const,
 						providerName: 'Infomaniak AI',
-						desc: m.owned_by ? `Modèle Infomaniak (${m.owned_by})` : 'Modèle disponible via Infomaniak AI Services',
+						desc: m.owned_by ? t('md.infomaniakOwned', { owner: m.owned_by }) : t('md.infomaniak'),
 						isLive: true
 					})).sort((a, b) => a.name.localeCompare(b.name));
 				}
@@ -393,7 +394,7 @@ export class ModelDiscoveryService {
 						name: m.name,
 						provider: 'ollama',
 						providerName: 'Ollama (Local)',
-						desc: m.details?.parameter_size ? `Modèle local (${m.details.parameter_size})` : 'Modèle local installé',
+						desc: m.details?.parameter_size ? t('md.localSize', { size: m.details.parameter_size }) : t('md.localInstalled'),
 						isLive: true
 					}));
 				}
@@ -411,7 +412,7 @@ export class ModelDiscoveryService {
 						name: m.id,
 						provider: 'lmstudio',
 						providerName: 'LM Studio (Local)',
-						desc: 'Modèle chargé dans LM Studio',
+						desc: t('md.lmLoaded2'),
 						isLive: true
 					}));
 				}
