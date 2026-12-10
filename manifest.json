@@ -3,8 +3,8 @@
 	"name": "Second Brain Manager",
 	"version": "0.15.0",
 	"minAppVersion": "1.8.7",
-	"description": "Agent personnel local pour la gestion du coffre, des tâches Markdown, du briefing quotidien et de la gamification.",
+	"description": "Plan your day from your vault: morning briefings, a task calendar, an AI assistant that works on your notes, and optional rewards for finished tasks.",
 	"author": "Melody Duplaix",
-	"authorUrl": "https://obsidian.md",
+	"authorUrl": "https://github.com/MelodyDuplaix",
 	"isDesktopOnly": false
 }

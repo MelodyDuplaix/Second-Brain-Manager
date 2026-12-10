@@ -1,7 +1,7 @@
 {
   "name": "second-brain-manager",
   "version": "0.15.0",
-  "description": "Second Brain Manager Obsidian Plugin",
+  "description": "Obsidian plugin: daily briefings, task calendar, AI assistant and gamification for your vault.",
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",

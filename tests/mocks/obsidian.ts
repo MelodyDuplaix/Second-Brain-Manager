@@ -39,6 +39,7 @@ export class TFolder extends TAbstractFile {
 /** Par defaut les tests simulent le bureau ; un test peut basculer isMobile a true. */
 export const Platform = {
 	isDesktop: true,
+	isDesktopApp: true,
 	isMobile: false,
 	isPhone: false,
 	isTablet: false

@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import { toError } from '../utils/text';
-import { requestUrl } from 'obsidian';
+import { Platform, requestUrl } from 'obsidian';
 import { LineSplitter, parseOpenAIPayload, readLines, sseData } from './streamParsing';
 
 export interface HttpStreamOptions {
@@ -92,7 +92,8 @@ export class HttpStreamService {
 		const hasNodeRequire = typeof window !== 'undefined' && typeof (window as unknown as { require?: (mod: string) => unknown }).require === 'function';
 		const hasGlobalRequire = typeof require === 'function';
 
-		if (hasNodeRequire || hasGlobalRequire) {
+		// Modules Node : application de bureau seulement (sur mobile, requestUrl plus bas)
+		if (Platform.isDesktopApp && (hasNodeRequire || hasGlobalRequire)) {
 			try {
 				return await this.streamViaNode({ ...options, method });
 			} catch (nodeErr: unknown) {
