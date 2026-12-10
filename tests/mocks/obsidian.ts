@@ -11,6 +11,11 @@ if (typeof (globalThis as { activeWindow?: unknown }).activeWindow === 'undefine
 	(globalThis as unknown as { activeWindow: typeof globalThis }).activeWindow = globalThis;
 }
 
+/** Langue d'Obsidian : le coffre de test est en français. */
+export function getLanguage(): string {
+	return 'fr';
+}
+
 export function normalizePath(path: string): string {
 	if (!path) return '';
 	return path.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\/|\/$/g, '');

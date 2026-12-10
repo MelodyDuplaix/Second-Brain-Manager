@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { toText } from './utils/text';
 import { Plugin, Notice, PluginSettingTab, App, TFile, normalizePath, Editor, MarkdownView, WorkspaceLeaf, setIcon, debounce, Command, MarkdownFileInfo } from 'obsidian';
 import { ColorRule, PriorityRule } from './services/displayRules';
@@ -292,8 +293,8 @@ const DEFAULT_STORED_DATA: StoredData = {
 	settings: DEFAULT_SETTINGS,
 	wallet: { balance: 0, lifetimeEarned: 0, lifetimeSpent: 0 },
 	rewards: [
-		{ id: 'pause-jeu', name: '30 minutes de jeu', description: 'Une pause choisie sans culpabilité', cost: 20, enabled: true },
-		{ id: 'pause-cafe', name: 'Pause Café Gourmet', description: 'Prendre le temps d\'une vraie pause', cost: 10, enabled: true }
+		{ id: 'pause-jeu', name: t('rewards.default.game.name'), description: t('rewards.default.game.desc'), cost: 20, enabled: true },
+		{ id: 'pause-cafe', name: t('rewards.default.coffee.name'), description: t('rewards.default.coffee.desc'), cost: 10, enabled: true }
 	],
 	completionEvents: {},
 	streak: { currentStreak: 0, longestStreak: 0 },
@@ -310,24 +311,24 @@ export type UiDensity = 'comfortable' | 'compact' | 'dense';
 
 /** Vues pouvant être ouvertes automatiquement dans la barre latérale au démarrage (ordre des onglets). */
 export const STARTUP_SIDEBAR_VIEWS: Array<{ type: string; name: string; icon: string }> = [
-	{ type: VIEW_TYPE_DASHBOARD, name: 'Tableau de bord', icon: 'layout-dashboard' },
-	{ type: VIEW_TYPE_TASK_CALENDAR, name: 'Calendrier (tâches & agenda Google)', icon: 'calendar-check-2' },
-	{ type: VIEW_TYPE_BRIEFING, name: 'Briefing du matin', icon: 'sun' },
-	{ type: VIEW_TYPE_EVENING_REVIEW, name: 'Revue du soir', icon: 'moon' },
-	{ type: VIEW_TYPE_CHAT, name: 'Assistant IA (chat)', icon: 'bot' },
-	{ type: VIEW_TYPE_GAMIFICATION_HISTORY, name: 'Historique des pièces et statistiques', icon: 'coins' },
+	{ type: VIEW_TYPE_DASHBOARD, name: t('view.dashboard'), icon: 'layout-dashboard' },
+	{ type: VIEW_TYPE_TASK_CALENDAR, name: t('view.calendarFull'), icon: 'calendar-check-2' },
+	{ type: VIEW_TYPE_BRIEFING, name: t('view.morningBriefing'), icon: 'sun' },
+	{ type: VIEW_TYPE_EVENING_REVIEW, name: t('view.eveningReview'), icon: 'moon' },
+	{ type: VIEW_TYPE_CHAT, name: t('view.chatFull'), icon: 'bot' },
+	{ type: VIEW_TYPE_GAMIFICATION_HISTORY, name: t('view.coinHistory'), icon: 'coins' },
 ];
 
 /** Icône et titre de chaque vue du plugin, pour redessiner les onglets non chargés. */
 const VIEW_TAB_HEADERS: Record<string, { icon: string; title: string }> = {
-	[VIEW_TYPE_DASHBOARD]: { icon: 'layout-dashboard', title: 'Tableau de bord' },
-	[VIEW_TYPE_TASK_CALENDAR]: { icon: 'calendar-check-2', title: 'Calendrier' },
-	[VIEW_TYPE_BRIEFING]: { icon: 'sun', title: 'Briefing du matin' },
-	[VIEW_TYPE_EVENING_REVIEW]: { icon: 'moon', title: 'Revue du soir' },
-	[VIEW_TYPE_RECOVERY]: { icon: 'coffee', title: 'Reprise après pause' },
-	[VIEW_TYPE_CHAT]: { icon: 'bot', title: 'Assistant IA' },
-	[VIEW_TYPE_CALENDAR]: { icon: 'calendar', title: 'Agenda Google' },
-	[VIEW_TYPE_GAMIFICATION_HISTORY]: { icon: 'coins', title: 'Gamification, séries et trophées' },
+	[VIEW_TYPE_DASHBOARD]: { icon: 'layout-dashboard', title: t('view.dashboard') },
+	[VIEW_TYPE_TASK_CALENDAR]: { icon: 'calendar-check-2', title: t('view.calendar') },
+	[VIEW_TYPE_BRIEFING]: { icon: 'sun', title: t('view.morningBriefing') },
+	[VIEW_TYPE_EVENING_REVIEW]: { icon: 'moon', title: t('view.eveningReview') },
+	[VIEW_TYPE_RECOVERY]: { icon: 'coffee', title: t('view.recovery') },
+	[VIEW_TYPE_CHAT]: { icon: 'bot', title: t('view.chat') },
+	[VIEW_TYPE_CALENDAR]: { icon: 'calendar', title: t('view.googleCalendar') },
+	[VIEW_TYPE_GAMIFICATION_HISTORY]: { icon: 'coins', title: t('view.gamification') },
 };
 
 export default class SecondBrainPlugin extends Plugin {
@@ -487,12 +488,12 @@ export default class SecondBrainPlugin extends Plugin {
 
 		// Aperçu de la note au survol (Ctrl/Cmd) depuis le calendrier des tâches
 		this.registerHoverLinkSource(VIEW_TYPE_TASK_CALENDAR, {
-			display: 'Calendrier des tâches',
+			display: t('view.taskCalendar'),
 			defaultMod: true
 		});
 
 		// Icônes dans le ruban latéral
-		this.addRibbonIcon('layout-dashboard', 'Tableau de bord', () => {
+		this.addRibbonIcon('layout-dashboard', t('view.dashboard'), () => {
 			void this.activateDashboardView();
 		});
 
@@ -588,7 +589,7 @@ export default class SecondBrainPlugin extends Plugin {
 		// Commandes de la palette
 		this.addCommand({
 			id: 'ouvrir-dashboard',
-			name: 'Ouvrir le tableau de bord',
+			name: t('command.openDashboard'),
 			callback: () => {
 				void this.activateDashboardView();
 			}
@@ -596,7 +597,7 @@ export default class SecondBrainPlugin extends Plugin {
 
 		this.addCommand({
 			id: 'indiquer-energie',
-			name: 'Indiquer mon niveau d\'énergie',
+			name: t('command.setEnergy'),
 			callback: () => {
 				new EnergyLevelModal(this.app, this).open();
 			}
@@ -604,7 +605,7 @@ export default class SecondBrainPlugin extends Plugin {
 
 		this.addCommand({
 			id: 'analyser-taches',
-			name: 'Analyser les tâches du coffre',
+			name: t('command.scanTasks'),
 			callback: async () => {
 				const files = this.app.vault.getMarkdownFiles();
 				const rules = getTaskExclusionRules(this.app, this.settings);
@@ -617,7 +618,7 @@ export default class SecondBrainPlugin extends Plugin {
 					count += kept;
 					excluded += tasks.length - kept;
 				}
-				new Notice(`Analyse terminée : ${count} tâches trouvées dans le coffre${excluded ? ` (${excluded} exclues par vos règles)` : ''}.`);
+				new Notice(t('notice.scanDone', { count, excluded: excluded ? t('notice.scanExcluded', { excluded }) : '' }));
 			}
 		});
 
@@ -785,39 +786,39 @@ export default class SecondBrainPlugin extends Plugin {
 	private featureUnavailable(key: FeatureKey): boolean {
 		if (this.isFeatureEnabled(key)) return false;
 		const def = featureDefinition(key);
-		new Notice(`« ${def.name} » est désactivé dans les réglages de Second Brain Manager.`);
+		new Notice(t('notice.featureDisabled', { name: def.name }));
 		return true;
 	}
 
 	/** Icônes du ruban qui dépendent d’une fonctionnalité. */
 	private featureRibbonDefs(): Array<{ feature: FeatureKey; icon: string; title: string; click: (evt: MouseEvent) => unknown }> {
 		return [
-			{ feature: 'briefings', icon: 'sun', title: 'Briefing du matin (avec tri & reprise)', click: () => this.activateBriefingView() },
-			{ feature: 'briefings', icon: 'moon', title: 'Revue du soir', click: () => this.activateEveningReviewView() },
+			{ feature: 'briefings', icon: 'sun', title: t('ribbon.morningBriefing'), click: () => this.activateBriefingView() },
+			{ feature: 'briefings', icon: 'moon', title: t('view.eveningReview'), click: () => this.activateEveningReviewView() },
 			{
 				feature: 'calendar',
 				icon: 'calendar-check-2',
-				title: 'Calendrier (tâches & agenda Google)',
+				title: t('view.calendarFull'),
 				// Ctrl/Cmd + clic : ouverture en grand dans la vue principale
 				click: (evt: MouseEvent) => this.activateTaskCalendarView(evt.ctrlKey || evt.metaKey ? 'main' : 'sidebar')
 			},
-			{ feature: 'gamification', icon: 'coins', title: 'Historique des pièces et statistiques', click: () => this.activateHistoryView() },
-			{ feature: 'ai', icon: 'bot', title: 'Assistant IA', click: () => this.activateChatView() }
+			{ feature: 'gamification', icon: 'coins', title: t('view.coinHistory'), click: () => this.activateHistoryView() },
+			{ feature: 'ai', icon: 'bot', title: t('view.chat'), click: () => this.activateChatView() }
 		];
 	}
 
 	/** Commandes qui dépendent d’une fonctionnalité (retirées de la palette quand elle est désactivée). */
 	private featureCommandDefs(): Array<{ feature: FeatureKey; command: Command }> {
 		return [
-			{ feature: 'briefings', command: { id: 'ouvrir-briefing', name: 'Ouvrir le briefing du matin', callback: () => void this.activateBriefingView() } },
-			{ feature: 'briefings', command: { id: 'ouvrir-revue-soir', name: 'Ouvrir la revue du soir', callback: () => void this.activateEveningReviewView() } },
-			{ feature: 'briefings', command: { id: 'ouvrir-reprise-pause', name: 'Reprendre après une pause', callback: () => void this.activateBriefingView() } },
-			{ feature: 'ai', command: { id: 'ouvrir-chat-ia', name: 'Ouvrir le chat IA', callback: () => void this.activateChatView() } },
+			{ feature: 'briefings', command: { id: 'ouvrir-briefing', name: t('command.openBriefing'), callback: () => void this.activateBriefingView() } },
+			{ feature: 'briefings', command: { id: 'ouvrir-revue-soir', name: t('command.openEveningReview'), callback: () => void this.activateEveningReviewView() } },
+			{ feature: 'briefings', command: { id: 'ouvrir-reprise-pause', name: t('command.resumeAfterBreak'), callback: () => void this.activateBriefingView() } },
+			{ feature: 'ai', command: { id: 'ouvrir-chat-ia', name: t('command.openChat'), callback: () => void this.activateChatView() } },
 			{
 				feature: 'ai',
 				command: {
 					id: 'inclure-dossier-exclu-chat',
-					name: 'Inclure temporairement un dossier exclu dans le chat',
+					name: t('command.includeExcludedFolder'),
 					callback: async () => {
 						await this.activateChatView();
 						const chatLeaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_CHAT)[0];
@@ -827,42 +828,41 @@ export default class SecondBrainPlugin extends Plugin {
 					}
 				}
 			},
-			{ feature: 'calendar', command: { id: 'ouvrir-calendrier-taches', name: 'Ouvrir le calendrier (barre latérale)', callback: () => void this.activateTaskCalendarView('sidebar') } },
-			{ feature: 'calendar', command: { id: 'ouvrir-calendrier-taches-grand', name: 'Ouvrir le calendrier en grand (vue principale)', callback: () => void this.activateTaskCalendarView('main') } },
-			{ feature: 'calendar', command: { id: 'ouvrir-agenda-google', name: 'Ouvrir l’agenda Google Calendar (calendrier unifié)', callback: () => void this.activateCalendarView() } },
+			{ feature: 'calendar', command: { id: 'ouvrir-calendrier-taches', name: t('command.openCalendarSidebar'), callback: () => void this.activateTaskCalendarView('sidebar') } },
+			{ feature: 'calendar', command: { id: 'ouvrir-calendrier-taches-grand', name: t('command.openCalendarMain'), callback: () => void this.activateTaskCalendarView('main') } },
+			{ feature: 'calendar', command: { id: 'ouvrir-agenda-google', name: t('command.openGoogleCalendar'), callback: () => void this.activateCalendarView() } },
 			{
 				feature: 'calendar',
 				command: {
 					id: 'importer-rdv-note-quotidienne',
-					name: 'Importer les RDV de l’agenda en tâches dans la note quotidienne',
+					name: t('command.importEvents'),
 					callback: async () => {
 						const res = await CalendarTaskSyncService.syncCalendarEventsToDailyNote(this.app, this, { openDailyNote: true });
 						if (!res.success) {
-							new Notice(`[Second Brain] ${res.error || 'Erreur lors de l’importation de l’agenda.'}`);
+							new Notice(t('notice.importError', { error: res.error || t('notice.importErrorGeneric') }));
 							return;
 						}
 						if (res.eventsFound === 0) {
-							new Notice(`[Second Brain] Aucun rendez-vous trouvé dans votre agenda pour aujourd’hui (${res.date}).`);
+							new Notice(t('notice.importNone', { date: res.date }));
 							return;
 						}
 						if (res.tasksCreated === 0) {
-							new Notice(`[Second Brain] Tous les rendez-vous (${res.eventsFound}) sont déjà présents dans votre note quotidienne.`);
+							new Notice(t('notice.importAllPresent', { count: res.eventsFound }));
 							return;
 						}
-						const plural = res.tasksCreated > 1 ? 's' : '';
-						const alreadyText = res.tasksAlreadyExisting > 0 ? ` (${res.tasksAlreadyExisting} déjà présent${res.tasksAlreadyExisting > 1 ? 's' : ''})` : '';
-						new Notice(`📅 ${res.tasksCreated} rendez-vous importé${plural} en tâche${plural} dans votre note quotidienne${alreadyText} !`);
+						const alreadyText = res.tasksAlreadyExisting > 0 ? t('notice.importAlready', { count: res.tasksAlreadyExisting }) : '';
+						new Notice(t('notice.importDone', { count: res.tasksCreated, already: alreadyText }));
 					}
 				}
 			},
-			{ feature: 'gamification', command: { id: 'ouvrir-historique-pieces', name: 'Ouvrir l’historique des pièces et statistiques', callback: () => void this.activateHistoryView() } },
+			{ feature: 'gamification', command: { id: 'ouvrir-historique-pieces', name: t('command.openCoinHistory'), callback: () => void this.activateHistoryView() } },
 			// Commandes contextuelles d’édition IA sur les notes
-			{ feature: 'ai', command: { id: 'lancer-action-ia', name: 'Lancer une action IA…', icon: 'sparkles', editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => new PromptLauncherModal(this.app, this, editor, ctx as MarkdownView).open() } },
-			{ feature: 'ai', command: { id: 'extraire-taches-note', name: 'Extraire les tâches de la note ou de la sélection', editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => this.runPromptById('extract_tasks', editor, ctx as MarkdownView) } },
-			{ feature: 'ai', command: { id: 'decomposer-tache-curseur', name: 'Décomposer la tâche sous le curseur', editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => this.runPromptById('breakdown_task', editor, ctx as MarkdownView) } },
-			{ feature: 'ai', command: { id: 'resumer-note-selection', name: 'Résumer la note ou la sélection', editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => this.runPromptById('summarize', editor, ctx as MarkdownView) } },
-			{ feature: 'ai', command: { id: 'reformuler-selection', name: 'Reformuler la sélection pour améliorer la clarté', editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => this.runPromptById('rephrase', editor, ctx as MarkdownView) } },
-			{ feature: 'ai', command: { id: 'corriger-sans-reformuler', name: 'Corriger sans reformuler', editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => this.runPromptById('correct', editor, ctx as MarkdownView) } }
+			{ feature: 'ai', command: { id: 'lancer-action-ia', name: t('command.runAiAction'), icon: 'sparkles', editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => new PromptLauncherModal(this.app, this, editor, ctx as MarkdownView).open() } },
+			{ feature: 'ai', command: { id: 'extraire-taches-note', name: t('command.extractTasks'), editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => this.runPromptById('extract_tasks', editor, ctx as MarkdownView) } },
+			{ feature: 'ai', command: { id: 'decomposer-tache-curseur', name: t('command.breakdownTask'), editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => this.runPromptById('breakdown_task', editor, ctx as MarkdownView) } },
+			{ feature: 'ai', command: { id: 'resumer-note-selection', name: t('command.summarize'), editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => this.runPromptById('summarize', editor, ctx as MarkdownView) } },
+			{ feature: 'ai', command: { id: 'reformuler-selection', name: t('command.rephrase'), editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => this.runPromptById('rephrase', editor, ctx as MarkdownView) } },
+			{ feature: 'ai', command: { id: 'corriger-sans-reformuler', name: t('command.correct'), editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => this.runPromptById('correct', editor, ctx as MarkdownView) } }
 		];
 	}
 
@@ -1164,10 +1164,10 @@ export default class SecondBrainPlugin extends Plugin {
 		}
 
 		if (awardedTasks > 0) {
-			const label = awardedTasks > 1 ? `${awardedTasks} tâches terminées !` : 'Tâche terminée !';
-			new Notice(`${label} +${awardedCoins} 🪙 (Solde : ${this.pluginData.wallet.balance} 🪙 | Série : ${this.pluginData.streak.currentStreak}j 🔥)`);
+			const label = awardedTasks > 1 ? t('notice.tasksDone', { count: awardedTasks }) : t('notice.taskDone');
+			new Notice(t('notice.coinsAwarded', { label, coins: awardedCoins, balance: this.pluginData.wallet.balance, streak: this.pluginData.streak.currentStreak }));
 			for (const badge of unlockedBadges.values()) {
-				new Notice(`🏆 NOUVEAU BADGE DÉBLOQUÉ : ${badge.name} !\n${badge.description}`, 7000);
+				new Notice(t('notice.badgeUnlocked', { name: badge.name, description: badge.description }), 7000);
 			}
 		}
 	}
@@ -1666,7 +1666,7 @@ export default class SecondBrainPlugin extends Plugin {
 	/** Barre d'état : énergie et solde de pièces courants. */
 	public updateStatusBar(): void {
 		if (!this.statusBarItemEl || !this.pluginData) return;
-		const energy = `Énergie: ${this.settings.energyLevel}/10`;
+		const energy = t('statusBar.energy', { level: this.settings.energyLevel });
 		this.statusBarItemEl.setText(this.isFeatureEnabled('gamification')
 			? `${energy} | 🪙 ${this.pluginData.wallet.balance}`
 			: energy);
