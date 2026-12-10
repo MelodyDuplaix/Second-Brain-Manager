@@ -3,10 +3,8 @@
  * et budget en caractères laissé au contenu des notes envoyées.
  */
 
-/** Fenêtre de contexte par défaut (tokens) : tenue par tous les modèles récents, y compris locaux. */
-export const DEFAULT_CONTEXT_WINDOW = 32768;
-/** Longueur maximale par défaut d'une réponse (tokens). */
-export const DEFAULT_MAX_OUTPUT_TOKENS = 8192;
+/** Valeur des réglages qui laisse le plugin choisir selon le fournisseur. */
+export const AUTO_LIMIT = 0;
 
 export const MIN_CONTEXT_WINDOW = 4096;
 export const MAX_CONTEXT_WINDOW = 2_000_000;
@@ -20,30 +18,73 @@ const PROMPT_RESERVE_TOKENS = 6000;
 /** Plancher du budget des notes, même avec une petite fenêtre (ancienne limite fixe). */
 const MIN_NOTES_CHARS = 6000;
 
+interface ProviderDefaults {
+	contextWindow: number;
+	/** Plafond de réponse envoyé au fournisseur ; 0 : rien n'est envoyé, le fournisseur garde le sien. */
+	maxOutputTokens: number;
+	/** Longueur de réponse supposée pour réserver sa place quand rien n'est envoyé. */
+	expectedOutputTokens: number;
+}
+
+/**
+ * Valeurs « auto » : ce que les modèles courants de chaque fournisseur acceptent sans erreur.
+ * Les modèles locaux restent modestes, une grande fenêtre leur coûte beaucoup de mémoire.
+ */
+const PROVIDER_DEFAULTS: Record<string, ProviderDefaults> = {
+	gemini: { contextWindow: 1_000_000, maxOutputTokens: 65536, expectedOutputTokens: 65536 },
+	openai: { contextWindow: 128_000, maxOutputTokens: 16384, expectedOutputTokens: 16384 },
+	openrouter: { contextWindow: 128_000, maxOutputTokens: 0, expectedOutputTokens: 16384 },
+	infomaniak: { contextWindow: 32768, maxOutputTokens: 8192, expectedOutputTokens: 8192 },
+	ollama: { contextWindow: 16384, maxOutputTokens: 0, expectedOutputTokens: 4096 },
+	lmstudio: { contextWindow: 16384, maxOutputTokens: 0, expectedOutputTokens: 4096 },
+	'lm-studio': { contextWindow: 16384, maxOutputTokens: 0, expectedOutputTokens: 4096 }
+};
+const FALLBACK_DEFAULTS: ProviderDefaults = { contextWindow: 32768, maxOutputTokens: 8192, expectedOutputTokens: 8192 };
+
 export interface LLMLimits {
 	contextWindow: number;
-	maxOutputTokens: number;
+	/** Plafond de réponse à envoyer au fournisseur ; absent : celui du fournisseur s'applique. */
+	maxOutputTokens?: number;
 }
 
 interface LimitSettings {
+	llmProvider?: string;
 	llmContextWindow?: number;
 	llmMaxOutputTokens?: number;
 }
 
-function clampInt(value: unknown, min: number, max: number, fallback: number): number {
+function providerDefaults(settings?: LimitSettings | null): ProviderDefaults {
+	return PROVIDER_DEFAULTS[settings?.llmProvider ?? ''] ?? FALLBACK_DEFAULTS;
+}
+
+/** Valeur fixée par l'utilisateur, bornée ; undefined pour « auto » (vide, 0 ou invalide). */
+function userValue(value: unknown, min: number, max: number): number | undefined {
 	const n = typeof value === 'number' ? value : Number(value);
-	if (!Number.isFinite(n) || n <= 0) return fallback;
+	if (!Number.isFinite(n) || n <= 0) return undefined;
 	return Math.min(max, Math.max(min, Math.round(n)));
 }
 
-/** Limites effectives : valeurs des réglages bornées, réponse toujours plus petite que la fenêtre. */
+/** Fenêtre et réponse retenues, et la place réservée à la réponse dans la fenêtre. */
+function resolveLimits(settings?: LimitSettings | null): { contextWindow: number; maxOutputTokens: number; reservedOutput: number } {
+	const defaults = providerDefaults(settings);
+	const contextWindow = userValue(settings?.llmContextWindow, MIN_CONTEXT_WINDOW, MAX_CONTEXT_WINDOW) ?? defaults.contextWindow;
+	const half = Math.floor(contextWindow / 2);
+	const chosen = userValue(settings?.llmMaxOutputTokens, MIN_MAX_OUTPUT_TOKENS, MAX_MAX_OUTPUT_TOKENS);
+	const maxOutputTokens = Math.min(chosen ?? defaults.maxOutputTokens, half);
+	const reservedOutput = Math.min(maxOutputTokens || defaults.expectedOutputTokens, half);
+	return { contextWindow, maxOutputTokens, reservedOutput };
+}
+
+/** Limites à transmettre au fournisseur : réglages de l'utilisateur, sinon valeurs adaptées au fournisseur. */
 export function llmLimits(settings?: LimitSettings | null): LLMLimits {
-	const contextWindow = clampInt(settings?.llmContextWindow, MIN_CONTEXT_WINDOW, MAX_CONTEXT_WINDOW, DEFAULT_CONTEXT_WINDOW);
-	const maxOutputTokens = Math.min(
-		clampInt(settings?.llmMaxOutputTokens, MIN_MAX_OUTPUT_TOKENS, MAX_MAX_OUTPUT_TOKENS, DEFAULT_MAX_OUTPUT_TOKENS),
-		Math.floor(contextWindow / 2)
-	);
-	return { contextWindow, maxOutputTokens };
+	const { contextWindow, maxOutputTokens } = resolveLimits(settings);
+	return maxOutputTokens ? { contextWindow, maxOutputTokens } : { contextWindow };
+}
+
+/** Valeurs « auto » du fournisseur, pour les afficher dans les réglages. */
+export function autoLimits(provider: string): { contextWindow: number; maxOutputTokens: number } {
+	const d = PROVIDER_DEFAULTS[provider] ?? FALLBACK_DEFAULTS;
+	return { contextWindow: d.contextWindow, maxOutputTokens: d.maxOutputTokens };
 }
 
 /**
@@ -51,9 +92,25 @@ export function llmLimits(settings?: LimitSettings | null): LLMLimits {
  * et la réserve des consignes. `share` en donne une fraction (ex. 0.5 pour une source parmi d'autres).
  */
 export function noteCharBudget(settings?: LimitSettings | null, share = 1): number {
-	const { contextWindow, maxOutputTokens } = llmLimits(settings);
-	const inputTokens = Math.max(0, contextWindow - maxOutputTokens - PROMPT_RESERVE_TOKENS);
+	const { contextWindow, reservedOutput } = resolveLimits(settings);
+	const inputTokens = Math.max(0, contextWindow - reservedOutput - PROMPT_RESERVE_TOKENS);
 	return Math.max(Math.floor(MIN_NOTES_CHARS * share), Math.floor(inputTokens * CHARS_PER_TOKEN * share));
+}
+
+/**
+ * Allège un texte de note pour le modèle sans rien en perdre : les espaces qui alignent
+ * les colonnes des tableaux Markdown (souvent la moitié de la note) sont retirés.
+ */
+export function compactForModel(text: string): string {
+	if (!text.includes('|')) return text;
+	return text.split('\n').map(line => {
+		if (!/^\s*\|.*\|\s*$/.test(line)) return line;
+		const cells = line.trim().slice(1, -1).split('|').map(c => c.trim());
+		const separator = cells.every(c => /^:?-+:?$/.test(c));
+		return separator
+			? `|${cells.map(c => `${c.startsWith(':') ? ':' : ''}---${c.endsWith(':') ? ':' : ''}`).join('|')}|`
+			: `| ${cells.join(' | ')} |`;
+	}).join('\n');
 }
 
 /**

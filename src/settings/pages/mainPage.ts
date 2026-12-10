@@ -34,7 +34,7 @@ import {
 	goalList,
 	parseClock
 } from '../../models/briefingPreferences';
-import { DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_OUTPUT_TOKENS, MAX_CONTEXT_WINDOW, MAX_MAX_OUTPUT_TOKENS, MIN_CONTEXT_WINDOW, MIN_MAX_OUTPUT_TOKENS } from '../../services/llmLimits';
+import { AUTO_LIMIT, MAX_CONTEXT_WINDOW, MAX_MAX_OUTPUT_TOKENS, MIN_CONTEXT_WINDOW, MIN_MAX_OUTPUT_TOKENS, autoLimits } from '../../services/llmLimits';
 
 export class MainPage extends BaseSettingsPage {
 	private discoveredCalendars: GoogleCalendarListEntry[] | null = null;
@@ -1178,21 +1178,24 @@ export class MainPage extends BaseSettingsPage {
 		});
 	}
 
-	/** Fenêtre de contexte et longueur des réponses : nombres de tokens bornés, valeur par défaut si le champ est vidé. */
+	/** Fenêtre de contexte et longueur des réponses : champ vide = valeur adaptée au fournisseur. */
 	private renderLlmLimitSettings(aiGroup: SettingGroup): void {
-		const isOllama = this.plugin.settings.llmProvider === 'ollama';
-		const isLmStudio = this.plugin.settings.llmProvider === 'lm-studio' || this.plugin.settings.llmProvider === 'lmstudio';
+		const provider = this.plugin.settings.llmProvider;
+		const auto = autoLimits(provider);
+		const fmt = (n: number) => n.toLocaleString('fr-FR');
+		const isOllama = provider === 'ollama';
+		const isLmStudio = provider === 'lm-studio' || provider === 'lmstudio';
 		const providerHint = isOllama
 			? ' Ollama ouvre le modèle avec cette fenêtre : plus elle est grande, plus il consomme de mémoire.'
 			: isLmStudio
 				? ' Dans LM Studio, réglez aussi la longueur de contexte au chargement du modèle, sur au moins cette valeur.'
-				: ' Gemini et les grands modèles en ligne acceptent bien plus (128 000, voire 1 000 000).';
+				: '';
 
 		const numberSetting = (
 			name: string,
 			desc: string,
 			key: 'llmContextWindow' | 'llmMaxOutputTokens',
-			fallback: number,
+			autoLabel: string,
 			min: number,
 			max: number
 		) => {
@@ -1205,14 +1208,15 @@ export class MainPage extends BaseSettingsPage {
 						text.inputEl.min = String(min);
 						text.inputEl.max = String(max);
 						text.inputEl.step = '1024';
+						const current = this.plugin.settings[key];
 						text
-							.setPlaceholder(String(fallback))
-							.setValue(String(this.plugin.settings[key] ?? fallback))
+							.setPlaceholder(autoLabel)
+							.setValue(current && current > 0 ? String(current) : '')
 							.onChange(async (value) => {
 								const n = Number(value);
-								this.plugin.settings[key] = Number.isFinite(n) && n > 0
+								this.plugin.settings[key] = value.trim() && Number.isFinite(n) && n > 0
 									? Math.min(max, Math.max(min, Math.round(n)))
-									: fallback;
+									: AUTO_LIMIT;
 								await this.plugin.saveSettings();
 							});
 					});
@@ -1221,17 +1225,17 @@ export class MainPage extends BaseSettingsPage {
 
 		numberSetting(
 			'Fenêtre de contexte (tokens)',
-			`Taille totale qu'une requête peut occuper chez le modèle. Elle fixe la part des notes envoyées : au-delà, la note est coupée et l'assistant peut en lire la suite.${providerHint}`,
+			`Taille totale qu'une requête peut occuper chez le modèle. Elle fixe la part des notes envoyées : au-delà, la note est coupée et l'assistant peut en lire la suite. Laissez vide pour la valeur adaptée au fournisseur.${providerHint}`,
 			'llmContextWindow',
-			DEFAULT_CONTEXT_WINDOW,
+			`Auto (${fmt(auto.contextWindow)})`,
 			MIN_CONTEXT_WINDOW,
 			MAX_CONTEXT_WINDOW
 		);
 		numberSetting(
 			'Longueur maximale des réponses (tokens)',
-			'Au-delà, la réponse du modèle s\'arrête net. Ne dépassez pas la limite de sortie du modèle (16 384 pour gpt-4o-mini, par exemple). Limitée à la moitié de la fenêtre de contexte.',
+			'Au-delà, la réponse du modèle s\'arrête net. Laissez vide pour la valeur adaptée au fournisseur ; si vous la fixez, ne dépassez pas la limite de sortie du modèle (16 384 pour gpt-4o-mini, par exemple).',
 			'llmMaxOutputTokens',
-			DEFAULT_MAX_OUTPUT_TOKENS,
+			auto.maxOutputTokens ? `Auto (${fmt(auto.maxOutputTokens)})` : 'Auto (celle du modèle)',
 			MIN_MAX_OUTPUT_TOKENS,
 			MAX_MAX_OUTPUT_TOKENS
 		);

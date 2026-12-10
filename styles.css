@@ -1677,6 +1677,71 @@
 	word-break: break-word;
 }
 
+/* Blocs de code des réponses : alignés à gauche (certains thèmes justifient le texte), retour à la ligne lisible, hauteur bornée */
+.sbm-msg-text-content pre {
+	text-align: left;
+	white-space: pre-wrap;
+	word-break: normal;
+	overflow-wrap: anywhere;
+	max-height: 24em;
+	overflow: auto;
+}
+
+.sbm-msg-text-content pre code {
+	white-space: inherit;
+	text-align: inherit;
+}
+
+/* Aperçu avant / après d'une modification de note */
+.sbm-edit-note-diff {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: calc(6px * var(--sbm-density, 1));
+	width: 100%;
+}
+
+.sbm-edit-note-diff-side {
+	min-width: 0;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	padding: calc(4px * var(--sbm-density, 1)) calc(6px * var(--sbm-density, 1));
+}
+
+.sbm-edit-note-diff-side.is-old {
+	border-left: 3px solid var(--color-red);
+}
+
+.sbm-edit-note-diff-side.is-new {
+	border-left: 3px solid var(--color-green);
+}
+
+.sbm-edit-note-diff-label {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	margin-bottom: 2px;
+}
+
+.sbm-edit-note-diff-text {
+	margin: 0;
+	font-size: var(--font-ui-smaller);
+	text-align: left;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	max-height: 12em;
+	overflow: auto;
+}
+
+.sbm-edit-note-textarea {
+	min-height: 14em;
+	font-family: var(--font-monospace);
+}
+
+@media (max-width: 500px) {
+	.sbm-edit-note-diff {
+		grid-template-columns: 1fr;
+	}
+}
+
 .sbm-msg-meta-bar {
 	display: flex;
 	justify-content: space-between;
