@@ -11628,3 +11628,8 @@ textarea.sbm-briefing-pref-textarea {
 	color: var(--text-muted);
 	font-size: 0.9em;
 }
+
+/* Limites de jetons : la valeur automatique (« Auto (1,000,000) ») reste lisible */
+.sbm-token-input {
+	width: 12em;
+}

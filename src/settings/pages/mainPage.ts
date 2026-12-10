@@ -1205,6 +1205,7 @@ export class MainPage extends BaseSettingsPage {
 					.setDesc(desc)
 					.addText((text) => {
 						text.inputEl.type = 'number';
+						text.inputEl.addClass('sbm-token-input');
 						text.inputEl.min = String(min);
 						text.inputEl.max = String(max);
 						text.inputEl.step = '1024';

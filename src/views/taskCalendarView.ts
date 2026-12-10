@@ -458,6 +458,8 @@ export class TaskCalendarView extends ItemView {
 	private agendaPositioned = false;
 	/** Jour en haut de l'agenda avant un nouveau rendu, et son décalage : l'agenda reprend au même endroit */
 	private agendaAnchor: { day: string; offset: number } | null = null;
+	/** Jour sur lequel placer l'agenda dès qu'il sera affiché (première ouverture, navigation). */
+	private agendaPendingDay: string | null = null;
 	/** Vrai quand le rendu a replacé l'agenda sur son jour (la restauration en pixels ne doit pas l'écraser) */
 	private agendaAnchorRestored = false;
 	private agendaScrollRaf: number | undefined;
@@ -3276,7 +3278,10 @@ export class TaskCalendarView extends ItemView {
 			const target = focus || (this.layout === 'compact' ? base : CalendarDate.startOfWeek(this.state.anchor));
 			this.agendaFocus = null;
 			this.agendaPositioned = true;
-			this.viewWin().requestAnimationFrame(() => this.scrollAgendaTo(target, false));
+			this.positionAgendaWhenReady(scroller, target);
+		} else if (this.agendaPendingDay) {
+			// Rendu suivant arrivé avant que la vue ait une taille : le jour visé n'a pas encore été atteint
+			this.positionAgendaWhenReady(scroller, this.agendaPendingDay);
 		} else if (this.agendaAnchor) {
 			// Simple mise à jour : on reprend exactement au même jour, même si des journées ont changé de hauteur
 			this.restoreAgendaAnchor(this.agendaAnchor);
@@ -3373,6 +3378,37 @@ export class TaskCalendarView extends ItemView {
 			if (section.getBoundingClientRect().bottom > top) return section.dataset.day || null;
 		}
 		return null;
+	}
+
+	/** Place l'agenda sur `day` dès que la zone qui défile est affichée ; reste en attente d'un rendu à l'autre. */
+	private positionAgendaWhenReady(scroller: HTMLElement, day: string): void {
+		this.agendaPendingDay = day;
+		this.viewWin().requestAnimationFrame(() => this.whenLaidOut(scroller, () => {
+			if (this.agendaPendingDay !== day || scroller !== this.agendaScroller) return;
+			this.agendaPendingDay = null;
+			this.scrollAgendaTo(day, false);
+		}));
+	}
+
+	/**
+	 * Lance `fn` dès que l'élément a une hauteur : sur mobile, la vue est rendue avant d'être affichée
+	 * et un défilement calculé à ce moment-là retomberait en haut de la liste.
+	 */
+	private whenLaidOut(el: HTMLElement, fn: () => void): void {
+		if (el.clientHeight > 0) {
+			fn();
+			return;
+		}
+		const observer = new ResizeObserver(() => {
+			if (!el.isConnected) {
+				observer.disconnect();
+				return;
+			}
+			if (el.clientHeight === 0) return;
+			observer.disconnect();
+			fn();
+		});
+		observer.observe(el);
 	}
 
 	/** Fait défiler l'agenda jusqu'à un jour, en agrandissant la fenêtre si besoin. */
