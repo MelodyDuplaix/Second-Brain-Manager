@@ -13,6 +13,27 @@ import { JsonUtils } from '../utils/jsonUtils';
 import { allocateBudget, compactForModel, noteCharBudget, truncateText } from './llmLimits';
 import { localYmd } from '../utils/date';
 
+const sameTitle = (text: string): string => toText(text).replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, '$2').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/**
+ * Retire les propositions en double : une création de tâche qui reprend une sous-tâche
+ * d'une décomposition proposée dans la même réponse, ou deux créations identiques.
+ * Tout accepter créerait sinon deux fois la même tâche.
+ */
+export function dropRedundantProposals(proposals: ActionProposal[]): ActionProposal[] {
+	const subtaskTitles = new Set(proposals.flatMap(p => p.type === 'decompose_task' ? p.subtasks.map(st => sameTitle(st.title)) : []));
+	const created = new Set<string>();
+	return proposals.filter(p => {
+		if (p.type !== 'create_task') return true;
+		const title = sameTitle(p.taskTitle);
+		if (subtaskTitles.has(title)) return false;
+		const key = `${p.targetPath}::${title}`;
+		if (created.has(key)) return false;
+		created.add(key);
+		return true;
+	});
+}
+
 /** Part du budget de contexte réservée aux notes jointes ; le reste sert aux lectures d'outils. */
 const ATTACHED_NOTES_SHARE = 0.6;
 
@@ -413,7 +434,7 @@ ${toolDocs}`;
 
 		return {
 			text: finalAnswerText,
-			actionProposals: collectedProposals,
+			actionProposals: dropRedundantProposals(collectedProposals),
 			executedTools,
 			relevantTasks: collectedTasks
 		};

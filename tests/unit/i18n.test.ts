@@ -118,3 +118,17 @@ describe('withLanguageDirective', () => {
 		expect(seeded.find(p => p.id === 'builtin:mine')?.name).toBe('Just me');
 	});
 });
+
+describe('localizePresetNames', () => {
+	it('renames untouched built-in presets and keeps custom names', async () => {
+		const { localizePresetNames, BUILTIN_FILTER_PRESETS } = await import('../../src/services/calendarFilters');
+		const { setLocale } = await import('../../src/i18n');
+		setLocale('fr');
+		const fr = BUILTIN_FILTER_PRESETS.map(p => ({ ...p, name: p.id === 'builtin:all' ? 'Tout' : p.name }));
+		const custom = { ...fr[1], id: 'user:1', name: 'Mon filtre' };
+		setLocale('en');
+		const out = localizePresetNames([...fr, custom]);
+		expect(out.find(p => p.id === 'builtin:all')?.name).toBe('All');
+		expect(out.find(p => p.id === 'user:1')?.name).toBe('Mon filtre');
+	});
+});

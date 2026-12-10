@@ -24,7 +24,18 @@ Day, week, month and agenda views for your tasks, with timed entries from your d
 
 ![Month view](docs/images/calendar-month.png)
 
-Colors, filters and saved filter presets ("My calendar", "Tasks", "Appointments"…) are all configurable.
+The filter panel (`F`) narrows the calendar down to what you need right now:
+
+- **what to show**: tasks, completed or cancelled items, daily-note entries, calendar events;
+- **text**: searched in task titles, entries, and event titles, locations and notes;
+- **tags**: keep only a tag or exclude it (`-tag`), parent tags include their subtags, and the tags of your vault are one click away;
+- **Google calendars**: by role in one click (main, secondary, other people's) or one by one, with "show only this one";
+- **quadrants**, or **priorities** when quadrants are off;
+- **people**: your tasks, the ones you handed to someone, or a given person (when people in tasks is on).
+
+Any combination can be saved as a preset ("Tasks", "To do", "My calendar"…). Presets can be renamed, updated, reordered or restored, and one can be applied every time the calendar opens. Active filters are summed up on a line under the toolbar, and colors are configurable too.
+
+![Filters and presets](docs/images/calendar-filters.png)
 
 ### AI chat that knows your vault
 
@@ -39,6 +50,10 @@ Conversations can be saved as regular Markdown notes and reopened later.
 ### AI actions on notes
 
 Fix spelling, summarize, rephrase, extract tasks from meeting notes, break a task into subtasks… You can edit the built-in actions or write your own: choose what text they work on (selection, paragraph, section, whole note), what extra context they read, and where the result goes. The result is always previewed before it touches your note.
+
+Each action is set up in the settings: the text it reads, the extra context, where the result goes, and when it shows up in the menu (only on a task line, only in a given folder…). Actions can be run from the right-click menu, the command palette or a single "Run an AI action…" command, which is handy in the mobile toolbar.
+
+![AI actions in the settings](docs/images/settings-ai-actions.png)
 
 ![AI action preview](docs/images/ai-action.png)
 
@@ -73,6 +88,14 @@ Everything works on mobile too, with layouts designed for small screens and touc
 | Trophies | Shop | Stats |
 | --- | --- | --- |
 | <img src="docs/images/mobile-trophies.png" width="230" alt="Trophies on mobile"> | <img src="docs/images/mobile-shop.png" width="230" alt="Rewards shop on mobile"> | <img src="docs/images/mobile-stats.png" width="230" alt="Coin statistics on mobile"> |
+
+## Use only what you need
+
+Every major part of the plugin can be switched off in *Settings → Second Brain Manager → Features*: the calendar, the AI, the briefings, the rewards, people in tasks. A disabled feature disappears from the ribbon, the command palette, the settings and the AI's instructions. Nothing is deleted, so turning it back on restores everything. You can use the plugin as a plain task calendar with no AI at all, or as an AI assistant without the coins.
+
+![Features settings](docs/images/settings-features.png)
+
+Smaller parts are optional as well: Eisenhower quadrants, Google Calendar, voice dictation, the views opened at startup.
 
 ## Your tasks stay plain Markdown
 

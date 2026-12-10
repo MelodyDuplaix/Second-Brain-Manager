@@ -104,6 +104,14 @@ function localizedName(preset: CalendarFilterPreset): string {
 	return key && isDefaultText(key, preset.name) ? t(key) : preset.name;
 }
 
+/** Renomme dans la langue actuelle les préréglages intégrés que l'utilisateur n'a pas renommés. */
+export function localizePresetNames(list: CalendarFilterPreset[] | undefined): CalendarFilterPreset[] {
+	return (list || []).map(p => {
+		const name = localizedName(p);
+		return name === p.name ? p : { ...p, name };
+	});
+}
+
 export function seedFilterPresets(stored: CalendarFilterPreset[] | undefined): CalendarFilterPreset[] {
 	const list = (stored || []).map(p => ({ ...p, name: localizedName(p), filter: normalizeFilter(p.filter) }));
 	const ids = new Set(list.map(p => p.id));

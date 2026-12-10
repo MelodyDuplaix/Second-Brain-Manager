@@ -131,7 +131,7 @@ export class ActionPreviewWidget {
 				}
 			};
 
-			const titleSpan = itemHeader.createSpan({ cls: 'sbm-preview-task-title', text: initialTaskTitle });
+			const titleSpan = itemHeader.createSpan({ cls: 'sbm-preview-task-title', text: plainLinks(initialTaskTitle) });
 			titleSpan.title = t('preview.openAt', { path: prop.targetPath, line: initialLineNumber ? t('preview.atLine', { line: initialLineNumber }) : '' });
 			titleSpan.addEventListener('click', asyncHandler(async (e) => {
 				e.stopPropagation();
@@ -182,7 +182,7 @@ export class ActionPreviewWidget {
 				this.renderActionTypeBadges(badgesContainer, prop);
 				this.renderDiffsRow(diffsRow, prop);
 				const currentInfo = getTitleAndLine();
-				titleSpan.setText(currentInfo.title);
+				titleSpan.setText(plainLinks(currentInfo.title));
 			};
 
 			this.renderQuickButtons(
@@ -412,6 +412,8 @@ export class ActionPreviewWidget {
 			if (upProp.newDueDate !== undefined || diff?.newDueDate !== undefined) {
 				const oldDue = diff?.oldDueDate || t('preview.notSet');
 				const newDue = upProp.newDueDate !== undefined ? upProp.newDueDate : diff?.newDueDate;
+				// Une valeur identique à l'ancienne n'est pas un changement : rien à montrer
+				if (newDue && newDue === diff?.oldDueDate) { /* inchangée */ } else {
 				const dueDiffPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
 				dueDiffPill.createSpan({ text: '📅 ' });
 				if (newDue) {
@@ -421,17 +423,18 @@ export class ActionPreviewWidget {
 					dueDiffPill.createSpan({ text: `${oldDue} ➔ `, cls: 'sbm-diff-old' });
 					dueDiffPill.createSpan({ text: t('preview.removed'), cls: 'sbm-diff-removed' });
 				}
+				}
 			}
 
 			// 2. Quadrant / Matrice
 			if (MatrixFeature.isEnabled() && (upProp.newMatrixQuadrant !== undefined || diff?.newQuadrant !== undefined)) {
 				const oldQ = diff?.oldQuadrant ? diff.oldQuadrant.toUpperCase() : t('preview.unclassified');
-				const newQ = (upProp.newMatrixQuadrant || diff?.newQuadrant || '').toUpperCase();
-				if (newQ) {
+				const newQ = (upProp.newMatrixQuadrant || diff?.newQuadrant || '').replace(/^#/, '').toUpperCase();
+				if (newQ && newQ !== oldQ.replace(/^#/, '')) {
 					const quadPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
 					quadPill.createSpan({ text: '🎯 ' });
 					quadPill.createSpan({ text: `${oldQ} ➔ `, cls: 'sbm-diff-old' });
-					quadPill.createSpan({ text: `#${newQ}`, cls: 'sbm-diff-new' });
+					quadPill.createSpan({ text: newQ, cls: 'sbm-diff-new' });
 				}
 			}
 
@@ -439,17 +442,19 @@ export class ActionPreviewWidget {
 			if (upProp.newPriority !== undefined || diff?.newPriority !== undefined) {
 				const oldP = diff?.oldPriority || t('preview.normal');
 				const newP = upProp.newPriority || diff?.newPriority || t('preview.normal');
+				if (newP !== oldP) {
 				const prioPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
 				prioPill.createSpan({ text: '🔺 ' });
 				prioPill.createSpan({ text: `${oldP} ➔ `, cls: 'sbm-diff-old' });
 				prioPill.createSpan({ text: `${newP}`, cls: 'sbm-diff-new' });
+				}
 			}
 
 			// 4. Énergie
 			if (upProp.newEnergy !== undefined || diff?.newEnergy !== undefined) {
 				const oldE = diff?.oldEnergy ? `#${energyPrefix}/${diff.oldEnergy}` : t('preview.notSet');
 				const newE = upProp.newEnergy !== undefined ? upProp.newEnergy : diff?.newEnergy;
-				if (newE !== undefined) {
+				if (newE !== undefined && String(newE) !== String(diff?.oldEnergy ?? '')) {
 					const energyPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
 					energyPill.createSpan({ text: '⚡ ' });
 					energyPill.createSpan({ text: `${oldE} ➔ `, cls: 'sbm-diff-old' });

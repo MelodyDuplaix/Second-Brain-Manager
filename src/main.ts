@@ -37,7 +37,7 @@ import { CalendarTaskSyncService } from './services/calendarTaskSyncService';
 import { TaskStatusRegistry } from './models/taskStatusRegistry';
 import { TaskExclusionSettings, DEFAULT_TASK_EXCLUSION_SETTINGS, getTaskExclusionRules } from './services/taskExclusionService';
 import { DailyEntriesSettings, DEFAULT_DAILY_ENTRIES_SETTINGS } from './services/dailyEntriesService';
-import { seedFilterPresets } from './services/calendarFilters';
+import { localizePresetNames, seedFilterPresets } from './services/calendarFilters';
 import {
 	FeatureKey,
 	FeatureSettings,
@@ -1484,6 +1484,8 @@ export default class SecondBrainPlugin extends Plugin {
 			this.settings.calendarFilterPresets = seedFilterPresets(this.settings.calendarFilterPresets);
 			this.settings.calendarFilterPresetsSeeded = true;
 		}
+		// Préréglages intégrés jamais renommés : affichés dans la langue actuelle d'Obsidian
+		this.settings.calendarFilterPresets = localizePresetNames(this.settings.calendarFilterPresets);
 		if (Array.isArray(this.settings.startupSidebarViews) && this.settings.startupSidebarViews.includes(VIEW_TYPE_CALENDAR)) {
 			const merged = new Set(this.settings.startupSidebarViews.map(t => t === VIEW_TYPE_CALENDAR ? VIEW_TYPE_TASK_CALENDAR : t));
 			this.settings.startupSidebarViews = [...merged];
