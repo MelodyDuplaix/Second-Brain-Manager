@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 /**
  * Registre des statuts de tâche, aligné sur le plugin Tasks.
  *
@@ -28,13 +29,13 @@ const VALID_TYPES: TasksStatusType[] = ['TODO', 'DONE', 'IN_PROGRESS', 'CANCELLE
 
 /** Statuts par défaut de Tasks (utilisés tant que ses réglages ne sont pas chargés). */
 export const DEFAULT_TASK_STATUSES: TaskStatusDefinition[] = [
-	{ symbol: ' ', name: 'À faire', nextStatusSymbol: 'x', type: 'TODO' },
-	{ symbol: 'x', name: 'Terminée', nextStatusSymbol: ' ', type: 'DONE' },
-	{ symbol: 'X', name: 'Terminée', nextStatusSymbol: ' ', type: 'DONE' },
-	{ symbol: '/', name: 'En cours', nextStatusSymbol: 'x', type: 'IN_PROGRESS' },
-	{ symbol: '-', name: 'Annulée', nextStatusSymbol: ' ', type: 'CANCELLED' },
-	{ symbol: '?', name: 'En pause', nextStatusSymbol: ' ', type: 'ON_HOLD' },
-	{ symbol: 'p', name: 'En pause', nextStatusSymbol: ' ', type: 'ON_HOLD' }
+	{ symbol: ' ', name: t('tstatus.todo'), nextStatusSymbol: 'x', type: 'TODO' },
+	{ symbol: 'x', name: t('tstatus.done'), nextStatusSymbol: ' ', type: 'DONE' },
+	{ symbol: 'X', name: t('tstatus.done'), nextStatusSymbol: ' ', type: 'DONE' },
+	{ symbol: '/', name: t('tstatus.inProgress'), nextStatusSymbol: 'x', type: 'IN_PROGRESS' },
+	{ symbol: '-', name: t('tstatus.cancelled'), nextStatusSymbol: ' ', type: 'CANCELLED' },
+	{ symbol: '?', name: t('tstatus.onHold'), nextStatusSymbol: ' ', type: 'ON_HOLD' },
+	{ symbol: 'p', name: t('tstatus.onHold'), nextStatusSymbol: ' ', type: 'ON_HOLD' }
 ];
 
 export class TaskStatusRegistry {

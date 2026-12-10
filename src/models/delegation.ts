@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 /* ==========================================================================
    Personnes dans les tâches (fonctionnalité optionnelle)
    Une tâche porte un jeton suivi d'un nom : « Relire le devis @Antoine ».
@@ -47,31 +48,31 @@ export interface DelegationLabels {
 
 export const DELEGATION_LABELS: Record<DelegationMode, DelegationLabels> = {
 	assignee: {
-		section: 'Attribuées',
-		othersChip: 'Pour les autres',
+		section: t('deleg.a.section'),
+		othersChip: t('deleg.a.others'),
 		badge: '→ ',
-		describe: (n) => `Pour ${n}`,
-		menu: 'Attribuer à…',
-		modeName: 'Tâche attribuée à la personne',
-		modeDesc: '« @Antoine » : la tâche est pour Antoine et sort de vos tâches (briefings, tableau de bord, pièces). Une tâche qui vous mentionne reste la vôtre.'
+		describe: (n) => t('deleg.a.describe', { name: n }),
+		menu: t('deleg.a.menu'),
+		modeName: t('deleg.a.mode'),
+		modeDesc: t('deleg.a.modeDesc')
 	},
 	from: {
-		section: 'Données par',
-		othersChip: 'Données par d’autres',
+		section: t('deleg.f.section'),
+		othersChip: t('deleg.f.others'),
 		badge: '👤 ',
-		describe: (n) => `Donnée par ${n}`,
-		menu: 'Donnée par…',
-		modeName: 'Tâche donnée par la personne',
-		modeDesc: '« @Antoine » : Antoine vous a confié cette tâche. Elle reste dans vos tâches et les briefings la traitent comme un engagement envers lui.'
+		describe: (n) => t('deleg.f.describe', { name: n }),
+		menu: t('deleg.f.menu'),
+		modeName: t('deleg.f.mode'),
+		modeDesc: t('deleg.f.modeDesc')
 	},
 	context: {
-		section: 'Personnes',
-		othersChip: 'Avec une personne',
+		section: t('deleg.c.section'),
+		othersChip: t('deleg.c.others'),
 		badge: '👤 ',
-		describe: (n) => `Liée à ${n}`,
-		menu: 'Personnes liées…',
-		modeName: 'Personne liée (contexte)',
-		modeDesc: '« @Antoine » : Antoine est concerné par la tâche (à appeler, à prévenir…). Simple contexte : la tâche reste la vôtre.'
+		describe: (n) => t('deleg.c.describe', { name: n }),
+		menu: t('deleg.c.menu'),
+		modeName: t('deleg.c.mode'),
+		modeDesc: t('deleg.c.modeDesc')
 	}
 };
 
@@ -156,8 +157,8 @@ export class DelegationFeature {
 
 	/** Jeton nettoyé ; vide ou composé seulement d'espaces : « @ ». */
 	public static normalizeToken(token?: string): string {
-		const t = (token ?? '').trim();
-		return t || DEFAULT_DELEGATION_TOKEN;
+		const tok = (token ?? '').trim();
+		return tok || DEFAULT_DELEGATION_TOKEN;
 	}
 
 	/**
@@ -168,11 +169,11 @@ export class DelegationFeature {
 	 * (Pas de lookbehind : non pris en charge par les anciennes versions d'iOS.)
 	 */
 	public static buildRegex(token: string = this.token): RegExp {
-		const t = escapeRegex(DelegationFeature.normalizeToken(token));
+		const tok = escapeRegex(DelegationFeature.normalizeToken(token));
 		// Un jeton qui finit par « : » (ex. « de: ») accepte une espace avant le nom
 		const gap = /[:：]$/.test(token.trim()) ? '\\s?' : '';
 		return new RegExp(
-			`(^|[^\\p{L}\\p{N}_])${t}${gap}(?:\\[\\[([^\\]|#]+)(?:[|#][^\\]]*)?\\]\\]|"([^"\\n]+)"|(${NAME_CHARS}*[\\p{L}\\p{N}]))`,
+			`(^|[^\\p{L}\\p{N}_])${tok}${gap}(?:\\[\\[([^\\]|#]+)(?:[|#][^\\]]*)?\\]\\]|"([^"\\n]+)"|(${NAME_CHARS}*[\\p{L}\\p{N}]))`,
 			'gu'
 		);
 	}
