@@ -3275,7 +3275,9 @@ export class TaskCalendarView extends ItemView {
 
 		// Première ouverture ou navigation : on se place sur le jour demandé
 		if (focus || !this.agendaPositioned) {
-			const target = focus || (this.layout === 'compact' ? base : CalendarDate.startOfWeek(this.state.anchor));
+			// En compact, la semaine affichée s'ouvre sur aujourd'hui quand il en fait partie (ouverture, redimensionnement)
+			const compactStart = this.today >= base && this.today < CalendarDate.addDays(base, 7) ? this.today : base;
+			const target = focus || (this.layout === 'compact' ? compactStart : CalendarDate.startOfWeek(this.state.anchor));
 			this.agendaFocus = null;
 			this.agendaPositioned = true;
 			this.positionAgendaWhenReady(scroller, target);
