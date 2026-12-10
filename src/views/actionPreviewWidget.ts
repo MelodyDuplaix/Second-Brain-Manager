@@ -3,11 +3,8 @@ import {
 	ActionProposal,
 	ActionResult,
 	UpdateTaskActionProposal,
-	CreateTaskActionProposal,
 	MoveNoteActionProposal,
 	RenameNoteActionProposal,
-	LinkNotesActionProposal,
-	CreateNoteActionProposal,
 	EditNoteActionProposal
 } from '../models/actions';
 import { ActionExecutor } from '../services/actionExecutor';
@@ -376,11 +373,11 @@ export class ActionPreviewWidget {
 			const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-append' });
 			badge.setText('✏️ Modifier note');
 		} else if (prop.type === 'create_calendar_event') {
-			const calProp = prop as any;
+			const calProp = prop;
 			const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-create' });
 			badge.setText(`📅 Agenda : ${calProp.startDate || ''}${calProp.startTime ? ` à ${calProp.startTime}` : ''}`);
 		} else if (prop.type === 'update_calendar_event') {
-			const calProp = prop as any;
+			const calProp = prop;
 			const badge = parentEl.createSpan({ cls: 'sbm-preview-action-type-badge type-postpone' });
 			badge.setText(`📅 Modifier agenda : ${calProp.title || calProp.eventId}`);
 		} else {
@@ -533,7 +530,7 @@ export class ActionPreviewWidget {
 			notePill.createSpan({ text: '📝 Création : ' });
 			notePill.createSpan({ text: `${createProp.folder || 'Inbox'}/${createProp.fileName || 'Note.md'}`, cls: 'sbm-diff-new' });
 		} else if (prop.type === 'create_calendar_event') {
-			const calProp = prop as any;
+			const calProp = prop;
 			const calPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
 			calPill.createSpan({ text: '📅 Événement : ' });
 			calPill.createSpan({ text: `${calProp.startDate}${calProp.startTime ? ` à ${calProp.startTime}` : ' (toute la journée)'}`, cls: 'sbm-diff-new' });
@@ -543,7 +540,7 @@ export class ActionPreviewWidget {
 				locPill.createSpan({ text: calProp.location, cls: 'sbm-diff-new' });
 			}
 		} else if (prop.type === 'update_calendar_event') {
-			const calProp = prop as any;
+			const calProp = prop;
 			const calPill = diffsRow.createDiv({ cls: 'sbm-preview-diff-pill' });
 			calPill.createSpan({ text: '📅 Modification agenda : ' });
 			calPill.createSpan({ text: calProp.title || calProp.eventId, cls: 'sbm-diff-new' });
@@ -599,7 +596,7 @@ export class ActionPreviewWidget {
 				text: '⚡ Appliquer'
 			});
 			applySingleBtn.title = 'Appliquer immédiatement et séparément cette action seule';
-			applySingleBtn.addEventListener('click', async (e) => {
+			applySingleBtn.addEventListener('click', asyncHandler(async (e) => {
 				e.preventDefault();
 				e.stopPropagation();
 				applySingleBtn.disabled = true;
@@ -652,7 +649,7 @@ export class ActionPreviewWidget {
 					applySingleBtn.disabled = false;
 					applySingleBtn.setText('⚡ Appliquer');
 				}
-			});
+			}));
 		}
 
 		if (isTask) {
@@ -703,7 +700,7 @@ export class ActionPreviewWidget {
 				if (prop.type === 'create_task') {
 					const cr = prop;
 					cr.dueDate = undefined;
-					(cr as any).scheduledDate = null;
+					cr.scheduledDate = null;
 					cr.startDate = undefined;
 				} else if (prop.type === 'update_task') {
 					const up = prop;
@@ -875,7 +872,7 @@ export class ActionPreviewWidget {
 				const val = dateInput.value.trim();
 				crProp.dueDate = val || undefined;
 				if (!val) {
-					(crProp as any).scheduledDate = null;
+					crProp.scheduledDate = null;
 					crProp.startDate = undefined;
 				}
 				updateUI();
@@ -896,7 +893,7 @@ export class ActionPreviewWidget {
 					e.preventDefault();
 					crProp.dueDate = val;
 					if (!val) {
-						(crProp as any).scheduledDate = null;
+						crProp.scheduledDate = null;
 						crProp.startDate = undefined;
 					}
 					dateInput.value = val || '';
@@ -977,7 +974,7 @@ export class ActionPreviewWidget {
 			});
 
 			prioSelect.addEventListener('change', () => {
-				crProp.priority = (prioSelect.value || undefined) as any;
+				crProp.priority = (prioSelect.value || undefined) as TaskPriority | undefined;
 				updateUI();
 			});
 
@@ -1404,7 +1401,7 @@ export class ActionPreviewWidget {
 		resetBtn.addEventListener('click', (e) => {
 			e.preventDefault();
 			try {
-				const parsed = JSON.parse(initialJson);
+				const parsed = JSON.parse(initialJson) as Partial<ActionProposal>;
 				Object.assign(prop, parsed);
 				updateUI();
 				this.renderMultiActionEditDrawer(drawerEl, prop, initialJson, updateUI, app);

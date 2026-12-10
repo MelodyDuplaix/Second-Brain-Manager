@@ -81,6 +81,12 @@ export function openSettingsTab(app: App, tabId: string): void {
 	setting?.openTabById?.(tabId);
 }
 
+/** Nombre d'occurrences de chaque tag du coffre (« #tag » → n). */
+export function vaultTagCounts(app: App): Record<string, number> {
+	const cache = app.metadataCache as unknown as { getTags?: () => Record<string, number> };
+	return cache.getTags?.() ?? {};
+}
+
 /** Vrai si l'onglet est dans la zone principale (et non dans une barre latérale). */
 export function isInRootSplit(app: App, leaf: WorkspaceLeaf): boolean {
 	return typeof leaf.getRoot === 'function' && leaf.getRoot() === app.workspace.rootSplit;

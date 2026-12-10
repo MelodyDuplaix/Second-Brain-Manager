@@ -56,7 +56,7 @@ export interface CreateTaskActionProposal extends BaseActionProposal {
 	taskTitle: string;
 	dueDate?: string;
 	startDate?: string;
-	scheduledDate?: string;
+	scheduledDate?: string | null;
 	priority?: TaskPriority;
 	energy?: number;
 	difficulty?: string;
@@ -178,6 +178,16 @@ export interface ExecuteCommandActionProposal extends BaseActionProposal {
 	commandId: string;
 	commandName?: string;
 }
+
+/**
+ * Action telle que le modèle l'écrit dans un bloc d'actions, avant validation :
+ * champs d'une mise à jour de tâche et de son diff, tous facultatifs.
+ */
+export type ActionDraft = Partial<Omit<UpdateTaskActionProposal, 'type' | 'diff'>> & Partial<TaskDiffMetadata> & {
+	type: ActionProposal['type'];
+	folder?: string;
+	fileName?: string;
+};
 
 export type ActionProposal =
 	| CreateNoteActionProposal

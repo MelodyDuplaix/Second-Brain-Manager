@@ -1,3 +1,4 @@
+import { toError } from '../utils/text';
 export interface AudioRecordingResult {
 	blob: Blob;
 	durationMs: number;
@@ -117,7 +118,7 @@ export class AudioRecorderService {
 					});
 				} catch (err) {
 					this.cleanup();
-					reject(err);
+					reject(toError(err));
 				}
 			};
 

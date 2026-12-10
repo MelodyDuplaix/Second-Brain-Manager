@@ -1,5 +1,6 @@
 import { ItemView, WorkspaceLeaf, Notice, MarkdownRenderer, MarkdownView, Menu, normalizePath, TFile, TFolder, setIcon } from 'obsidian';
 import { ChatMessage, LLMConfig } from '../models/llm';
+import type { CreateNoteActionProposal } from '../models/actions';
 import { AgentOrchestrator } from '../services/agentOrchestrator';
 import { ActionExecutor } from '../services/actionExecutor';
 import { ActionPreviewWidget } from './actionPreviewWidget';
@@ -209,7 +210,7 @@ export class ChatView extends ItemView {
 			}
 
 			const target = e.target as HTMLElement;
-			const linkEl = target.closest('a.internal-link, .sbm-clickable-link, a') as HTMLElement | null;
+			const linkEl = target.closest('a.internal-link, .sbm-clickable-link, a');
 
 			if (linkEl) {
 				let href = linkEl.getAttribute('data-href') || linkEl.getAttribute('href') || linkEl.textContent || '';
@@ -626,11 +627,11 @@ export class ChatView extends ItemView {
 				if (msg.proposals && msg.proposals.length > 0) {
 					ActionPreviewWidget.render(bubbleEl, msg.proposals, this.actionExecutor, this.app);
 
-					const noteCreations = msg.proposals.filter(p => p.type === 'create_note');
+					const noteCreations = msg.proposals.filter((p): p is CreateNoteActionProposal => p.type === 'create_note');
 					if (noteCreations.length > 0) {
 						const directButtonsContainer = bubbleEl.createDiv({ cls: 'sbm-direct-open-note-container' });
 						noteCreations.forEach(nc => {
-							const createProp = nc as any;
+							const createProp = nc;
 							const targetPath = createProp.targetPath || (createProp.folder ? `${createProp.folder}/${createProp.fileName}` : createProp.fileName);
 							const cleanName = createProp.fileName?.replace(/\.md$/, '') || targetPath.split('/').pop()?.replace(/\.md$/, '') || 'Note';
 							const btn = directButtonsContainer.createEl('button', {
@@ -1240,11 +1241,11 @@ export class ChatView extends ItemView {
 			if (agentResponse.actionProposals.length > 0) {
 				ActionPreviewWidget.render(bubbleEl, agentResponse.actionProposals, this.actionExecutor, this.app);
 
-				const noteCreations = agentResponse.actionProposals.filter(p => p.type === 'create_note');
+				const noteCreations = agentResponse.actionProposals.filter((p): p is CreateNoteActionProposal => p.type === 'create_note');
 				if (noteCreations.length > 0) {
 					const directButtonsContainer = bubbleEl.createDiv({ cls: 'sbm-direct-open-note-container' });
 					noteCreations.forEach(nc => {
-						const createProp = nc as any;
+						const createProp = nc;
 						const targetPath = createProp.targetPath || (createProp.folder ? `${createProp.folder}/${createProp.fileName}` : createProp.fileName);
 						const cleanName = createProp.fileName?.replace(/\.md$/, '') || targetPath.split('/').pop()?.replace(/\.md$/, '') || 'Note';
 						const btn = directButtonsContainer.createEl('button', {
@@ -1400,8 +1401,9 @@ export class ChatView extends ItemView {
 
 	private adjustTextareaHeight(): void {
 		if (!this.textareaEl) return;
-		this.textareaEl.setCssStyles({ height: 'auto' });
+		this.textareaEl.addClass('sbm-autosize-measuring');
 		const scrollH = this.textareaEl.scrollHeight;
+		this.textareaEl.removeClass('sbm-autosize-measuring');
 		const targetHeight = Math.min(Math.max(scrollH, 44), 220);
 		this.textareaEl.setCssStyles({ height: `${targetHeight}px` });
 	}

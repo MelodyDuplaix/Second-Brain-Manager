@@ -939,8 +939,7 @@ export class ActionExecutor {
 			/\b\d{4}-\d{2}-\d{2}\b/.test(resolved.path) ||
 			/\b\d{2}-\d{2}-\d{4}\b/.test(resolved.path);
 
-		const loose = proposal as { dueDate?: unknown; scheduledDate?: unknown };
-		const isExplicitlyNoDate = loose.dueDate === null || loose.scheduledDate === null;
+		const isExplicitlyNoDate = (proposal as { dueDate?: unknown }).dueDate === null || proposal.scheduledDate === null;
 
 		if (isDailyNote && !proposal.scheduledDate && !isExplicitlyNoDate && proposal.dueDate !== undefined) {
 			const isoMatch = resolved.path.match(/\b(\d{4}-\d{2}-\d{2})\b/);

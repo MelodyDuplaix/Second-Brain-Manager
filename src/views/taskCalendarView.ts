@@ -1,4 +1,4 @@
-import { ItemView, WorkspaceLeaf, TFile, TAbstractFile, Menu, Notice, App, setIcon, normalizePath, debounce, Events, Platform } from 'obsidian';
+import { ItemView, ViewStateResult, WorkspaceLeaf, TFile, TAbstractFile, Menu, Notice, setIcon, normalizePath, debounce, Events, Platform } from 'obsidian';
 import { ObsidianTask, TaskPriority } from '../models/task';
 import { TaskMutator } from '../mutators/taskMutator';
 import { MatrixAdapterFactory, MatrixQuadrant, MatrixFeature } from '../adapters/matrixAdapter';
@@ -512,7 +512,7 @@ export class TaskCalendarView extends ItemView {
 		return { ...super.getState(), ...this.state };
 	}
 
-	async setState(state: unknown, result: any): Promise<void> {
+	async setState(state: unknown, result: ViewStateResult): Promise<void> {
 		const s = (state || {}) as Partial<TaskCalendarState>;
 		if (s.mode === 'day' || s.mode === 'month' || s.mode === 'week' || s.mode === 'agenda') this.state.mode = s.mode;
 		if (s.compactMode === 'agenda' || s.compactMode === 'day') this.state.compactMode = s.compactMode;
@@ -1136,7 +1136,8 @@ export class TaskCalendarView extends ItemView {
 		peek.empty();
 		fill(peek);
 		peek.removeClass('is-visible');
-		peek.setCssStyles({ left: '0px', top: '0px' });
+		peek.style.removeProperty('left');
+		peek.style.removeProperty('top');
 		const rect = anchor.getBoundingClientRect();
 		const pw = peek.offsetWidth;
 		const ph = peek.offsetHeight;
@@ -2756,7 +2757,8 @@ export class TaskCalendarView extends ItemView {
 		const bottom = Math.min(endH * 60, Math.max(top + GRID_MIN_SPAN, end));
 		d.preview.style.top = `${(top - startH * 60) / 60 * hh + 1}px`;
 		d.preview.style.height = `${Math.max(18, (bottom - top) / 60 * hh - 2)}px`;
-		d.preview.setCssStyles({ left: '2px', width: 'calc(100% - 4px)' });
+		d.preview.style.removeProperty('left');
+		d.preview.style.removeProperty('width');
 		const label = d.preview.querySelector('.sbm-tcal-tg-preview-label');
 		const dayLabel = day !== d.item.day ? ` · ${CalendarDate.format(day, { weekday: 'short', day: 'numeric' })}` : '';
 		const showEnd = !(d.item.point && isMoveMode(d.mode));

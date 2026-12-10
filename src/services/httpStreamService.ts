@@ -1,3 +1,4 @@
+import { toError } from '../utils/text';
 import { requestUrl } from 'obsidian';
 import { LineSplitter, parseOpenAIPayload, readLines, sseData } from './streamParsing';
 
@@ -187,7 +188,7 @@ export class HttpStreamService {
 						}
 						const err = new Error(`Erreur API (${res.statusCode}) : ${detail}`);
 						Object.assign(err, { isHttpError: true, statusCode: res.statusCode });
-						reject(err);
+						reject(toError(err));
 					});
 					return;
 				}
@@ -204,7 +205,7 @@ export class HttpStreamService {
 							finished = handleSseLine(line, state, options);
 						} catch (err) {
 							finished = true;
-							reject(err);
+							reject(toError(err));
 							return;
 						}
 					}
@@ -218,7 +219,7 @@ export class HttpStreamService {
 				});
 
 				res.on('error', (err: unknown) => {
-					reject(err);
+					reject(toError(err));
 				});
 			});
 
@@ -232,7 +233,7 @@ export class HttpStreamService {
 			});
 
 			req.on('error', (err: unknown) => {
-				reject(err);
+				reject(toError(err));
 			});
 
 			if (signal) {

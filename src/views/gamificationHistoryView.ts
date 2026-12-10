@@ -709,7 +709,7 @@ export class ResetGamificationModal extends Modal {
 		const currentStreak = this.plugin.pluginData?.streak?.currentStreak || 0;
 		const eventsCount = Object.keys(this.plugin.pluginData?.completionEvents || {}).length;
 
-		const desc = contentEl.createEl('p', {
+		contentEl.createEl('p', {
 			cls: 'sbm-reset-desc',
 			text: `Voulez-vous archiver votre progression actuelle (${currentBalance} 🪙, série de ${currentStreak} j, ${eventsCount} tâches validées) et repartir sur de nouvelles bases ?`
 		});

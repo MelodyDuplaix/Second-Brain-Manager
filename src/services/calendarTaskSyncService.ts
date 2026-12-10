@@ -185,7 +185,7 @@ export class CalendarTaskSyncService {
 		pluginOrSettings: SecondBrainPlugin | SecondBrainSettings,
 		options: CalendarSyncOptions = {}
 	): Promise<CalendarSyncResult> {
-		const settings: SecondBrainSettings = (pluginOrSettings as any).settings ? (pluginOrSettings as any).settings : (pluginOrSettings as SecondBrainSettings);
+		const settings: SecondBrainSettings = 'settings' in pluginOrSettings ? pluginOrSettings.settings : pluginOrSettings;
 		const targetDate = options.targetDate || new Date().toISOString().split('T')[0];
 		const tag = options.tag !== undefined ? options.tag : '#rdv';
 
@@ -301,7 +301,7 @@ export class CalendarTaskSyncService {
 		pluginOrSettings: SecondBrainPlugin | SecondBrainSettings,
 		options: CalendarSyncOptions = {}
 	): Promise<{ proposals: CreateTaskActionProposal[]; eventsFound: number; alreadyExisting: number; dailyNotePath: string }> {
-		const settings: SecondBrainSettings = (pluginOrSettings as any).settings ? (pluginOrSettings as any).settings : (pluginOrSettings as SecondBrainSettings);
+		const settings: SecondBrainSettings = 'settings' in pluginOrSettings ? pluginOrSettings.settings : pluginOrSettings;
 		const targetDate = options.targetDate || new Date().toISOString().split('T')[0];
 		const tag = options.tag !== undefined ? options.tag : '#rdv';
 

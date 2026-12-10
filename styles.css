@@ -11600,3 +11600,13 @@ textarea.sbm-briefing-pref-textarea {
 	font-family: var(--font-monospace);
 	font-size: 12px;
 }
+
+/* Mesure de la hauteur naturelle d'une zone de saisie extensible */
+.sbm-autosize-measuring {
+	height: auto !important;
+}
+
+.sbm-tcal-tg-item.is-preview {
+	left: 2px;
+	width: calc(100% - 4px);
+}

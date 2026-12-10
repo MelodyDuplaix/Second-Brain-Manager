@@ -84,7 +84,7 @@ export class LLMService {
 			case 'lm-studio':
 				return this.streamLMStudio(messages, config, onChunk);
 			default:
-				throw new Error(`Fournisseur LLM non supporté : ${config.provider}`);
+				throw new Error(`Fournisseur LLM non supporté : ${String(config.provider)}`);
 		}
 	}
 

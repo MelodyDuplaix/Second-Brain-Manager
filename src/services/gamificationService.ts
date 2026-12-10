@@ -1,3 +1,4 @@
+import type { App } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import type { BriefingMemory } from '../models/briefingMemory';
 import {
@@ -563,7 +564,7 @@ export class GamificationService {
 	 * dans une note Markdown du coffre et remet toutes les statistiques de gamification à zéro.
 	 */
 	public static async archiveAndResetGamification(
-		app: any,
+		app: App,
 		data: PluginData
 	): Promise<{ success: boolean; archivePath: string; oldBalance: number; tasksCount: number }> {
 		this.ensureDataStructures(data);

@@ -7,19 +7,13 @@ import { MatrixAdapterFactory } from '../adapters/matrixAdapter';
 import { MatrixFeature } from '../adapters/matrixAdapter';
 import { LLMService } from './llmService';
 import { LLMConfig, ChatMessage } from '../models/llm';
-import { ActionProposal, UpdateTaskActionProposal, TaskDiffMetadata } from '../models/actions';
+import { ActionDraft, ActionProposal, TaskDiffMetadata } from '../models/actions';
 import { VaultContextService } from './vaultContextService';
 import { TaskSafetyGuard } from './taskSafetyGuard';
 import { DailyNoteFormatter } from './dailyNoteFormatter';
 import { GamificationService } from './gamificationService';
 import { TaskSyntaxConfig, DEFAULT_SYNTAX_CONFIG } from '../models/syntaxConfig';
 
-/** Action telle que le modèle l'écrit : champs d'une mise à jour de tâche et de son diff, tous facultatifs. */
-type LooseRecoveryAction = Partial<Omit<UpdateTaskActionProposal, 'type' | 'diff'>> & Partial<TaskDiffMetadata> & {
-	type: ActionProposal['type'];
-	folder?: string;
-	fileName?: string;
-};
 import { GoogleCalendarEvent } from '../models/googleCalendar';
 import { GoogleCalendarService } from './googleCalendarService';
 import SecondBrainPlugin from '../main';
@@ -499,7 +493,7 @@ export class RecoveryService {
 	): { cleanText: string; proposals: ActionProposal[] } {
 		const extracted = extractActionBlocks(responseText);
 		const cleanText = extracted.cleanText;
-		const actions = extracted.actions.filter(a => !allowedTypes || allowedTypes.includes(a.type)) as LooseRecoveryAction[];
+		const actions = extracted.actions.filter(a => !allowedTypes || allowedTypes.includes(a.type)) as ActionDraft[];
 
 		const validatedProposals: ActionProposal[] = actions.map((p, index) => {
 			const rawTarget = p.targetPath || (p.folder ? `${p.folder}/${p.fileName || 'Note'}` : p.fileName) || p.description || 'Note';

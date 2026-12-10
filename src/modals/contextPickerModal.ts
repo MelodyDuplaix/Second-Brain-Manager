@@ -1,3 +1,4 @@
+import { vaultTagCounts } from '../utils/obsidianInternals';
 import { App, FuzzySuggestModal, TFolder, MarkdownView, normalizePath } from 'obsidian';
 import { SecondBrainSettings } from '../main';
 import { VaultFilterService } from '../services/vaultFilterService';
@@ -110,7 +111,7 @@ export class ContextPickerModal extends FuzzySuggestModal<ContextItem> {
 
 		// 4. Tags du coffre
 		try {
-			const tagCounts = (this.app.metadataCache as any)?.getTags?.() || {};
+			const tagCounts = vaultTagCounts(this.app);
 			Object.entries(tagCounts).forEach(([rawTag, count]) => {
 				const cleanTag = rawTag.startsWith('#') ? rawTag : `#${rawTag}`;
 				items.push({

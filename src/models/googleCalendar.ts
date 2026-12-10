@@ -14,7 +14,8 @@ export interface GoogleCalendarEvent {
 		timeZone?: string;
 	};
 	allDay: boolean;
-	status?: 'confirmed' | 'tentative' | 'cancelled' | string;
+	/** 'confirmed', 'tentative', 'cancelled'… */
+	status?: string;
 	htmlLink?: string;
 	calendarId: string;
 	calendarName?: string;

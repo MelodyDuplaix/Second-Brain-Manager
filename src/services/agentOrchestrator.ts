@@ -1,3 +1,4 @@
+import { toText } from '../utils/text';
 import { App, normalizePath, TFile, moment } from 'obsidian';
 import { ChatMessage, LLMConfig } from '../models/llm';
 import { LLMService } from './llmService';
@@ -420,13 +421,13 @@ ${toolDocs}`;
 		const args = call.arguments || {};
 		switch (call.name) {
 			case 'search_vault':
-				return `Recherche dans le coffre : "${args.query || ''}"`;
+				return `Recherche dans le coffre : "${toText(args.query)}"`;
 			case 'search_tasks':
-				return `Consultation des tâches : "${args.query || args.status || 'toutes'}"`;
+				return `Consultation des tâches : "${toText(args.query) || toText(args.status) || 'toutes'}"`;
 			case 'read_note':
-				return `Lecture de la note : "${args.filePath || ''}"`;
+				return `Lecture de la note : "${toText(args.filePath)}"`;
 			case 'get_note_connections':
-				return `Analyse des connexions de : "${args.filePath || ''}"`;
+				return `Analyse des connexions de : "${toText(args.filePath)}"`;
 			case 'get_daily_note':
 				return `Consultation du journal du jour`;
 			case 'get_vault_structure':

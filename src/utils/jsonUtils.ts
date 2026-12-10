@@ -13,14 +13,14 @@ export interface ExtractedJsonBlock {
 
 export interface GenericToolCall {
 	name: string;
-	arguments: Record<string, any>;
+	arguments: Record<string, unknown>;
 }
 
 export class JsonUtils {
 	/**
 	 * Tente de parser une chaîne JSON avec réparations automatiques en cas d'échec strict.
 	 */
-	public static safeParseJson<T = any>(rawJson: string): T | null {
+	public static safeParseJson<T = unknown>(rawJson: string): T | null {
 		if (!rawJson || typeof rawJson !== 'string') return null;
 		const trimmed = rawJson.trim();
 		if (!trimmed) return null;
@@ -279,11 +279,12 @@ export class JsonUtils {
 			const items = Array.isArray(parsed) ? parsed : [parsed];
 			let hasValidTool = false;
 
-			for (const item of items) {
-				if (!item || typeof item !== 'object') continue;
+			for (const entry of items as unknown[]) {
+				if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+				const item = entry as Record<string, unknown>;
 
 				let name = item.tool || item.name;
-				let args = item.arguments || item.args || item.parameters || {};
+				let args = (item.arguments || item.args || item.parameters || {}) as Record<string, unknown>;
 				if (!name && inferName) {
 					// Le modèle a omis l'enveloppe { tool, arguments } : l'objet entier sert d'arguments
 					const inferred = inferName(item);

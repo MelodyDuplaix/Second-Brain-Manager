@@ -1,3 +1,4 @@
+import { toText } from '../utils/text';
 import { requestUrl } from 'obsidian';
 
 /**
@@ -99,8 +100,8 @@ export class InfomaniakService {
 				for (const item of json.data) {
 					if (item && typeof item === 'object') {
 						const pid = item.product_id ?? item.id ?? item.productId;
-						if (pid !== undefined && pid !== null && String(pid).trim() !== '') {
-							detectedId = String(pid).trim();
+						if (pid !== undefined && pid !== null && toText(pid).trim() !== '') {
+							detectedId = toText(pid).trim();
 							break;
 						}
 					} else if (typeof item === 'number' || typeof item === 'string') {
@@ -113,8 +114,8 @@ export class InfomaniakService {
 			else if (typeof json.data === 'object' && json.data !== null) {
 				const single = json.data as Record<string, unknown>;
 				const pid = single.product_id ?? single.id ?? single.productId;
-				if (pid !== undefined && pid !== null && String(pid).trim() !== '') {
-					detectedId = String(pid).trim();
+				if (pid !== undefined && pid !== null && toText(pid).trim() !== '') {
+					detectedId = toText(pid).trim();
 				}
 			}
 			// Cas 3 : data est directement un identifiant numérique ou chaîne

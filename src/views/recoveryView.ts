@@ -122,7 +122,7 @@ export class RecoveryView extends ItemView {
 		// Délégation globale de clics : résout les wikilinks dans le plan de reprise
 		scrollBody.addEventListener('click', asyncHandler(async (e: MouseEvent) => {
 			const target = e.target as HTMLElement;
-			const linkEl = target.closest('a.internal-link, .sbm-clickable-link, a, code') as HTMLElement | null;
+			const linkEl = target.closest('a.internal-link, .sbm-clickable-link, a, code');
 
 			if (linkEl) {
 				let href = linkEl.getAttribute('data-href') || linkEl.getAttribute('href') || linkEl.textContent || '';

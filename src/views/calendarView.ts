@@ -1,3 +1,4 @@
+import { openSettingsTab } from '../utils/obsidianInternals';
 import { ItemView, WorkspaceLeaf, Notice, setIcon, Modal, App } from 'obsidian';
 import { GoogleCalendarEvent, CalendarViewType } from '../models/googleCalendar';
 import { GoogleCalendarService } from '../services/googleCalendarService';
@@ -555,7 +556,7 @@ export class CalendarView extends ItemView {
 				cls: 'mod-cta sbm-cal-login-btn',
 				text: '🔗 Se connecter à Google Calendar'
 			});
-			loginBtn.addEventListener('click', async () => {
+			loginBtn.addEventListener('click', asyncHandler(async () => {
 				loginBtn.disabled = true;
 				loginBtn.setText('⏳ Connexion en cours...');
 				await GoogleCalendarService.startGoogleLogin(this.plugin, asyncHandler(async (success) => {
@@ -565,7 +566,7 @@ export class CalendarView extends ItemView {
 						await this.refreshEvents();
 					}
 				}));
-			});
+			}));
 		}
 
 		const settingsBtn = actionsRow.createEl('button', {
@@ -573,8 +574,7 @@ export class CalendarView extends ItemView {
 			cls: hasCredentials ? '' : 'mod-cta'
 		});
 		settingsBtn.addEventListener('click', () => {
-			(this.app as any).setting?.open?.();
-			(this.app as any).setting?.openTabById?.(this.plugin.manifest.id);
+			openSettingsTab(this.app, this.plugin.manifest.id);
 		});
 	}
 

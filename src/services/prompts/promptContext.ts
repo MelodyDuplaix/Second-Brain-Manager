@@ -1,3 +1,4 @@
+import { toText } from '../../utils/text';
 import { App, MarkdownView, TFile, normalizePath } from 'obsidian';
 import type { ChatMessage } from '../../models/llm';
 import { ConfiguredPrompt, REFERENCE_LABELS, ReferenceSource } from '../../models/prompt';
@@ -94,7 +95,7 @@ export function variableValue(name: string, env: PromptEnvironment, target: Reso
 	if (prop) {
 		const value = frontmatterOf(env)?.[prop[1]];
 		if (value === undefined || value === null) return '';
-		return Array.isArray(value) ? value.map(String).join(', ') : String(value);
+		return Array.isArray(value) ? value.map(toText).join(', ') : toText(value);
 	}
 	return undefined;
 }

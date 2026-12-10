@@ -181,7 +181,7 @@ export class SecretsManagementModal extends Modal {
 				text: isLinked ? 'Mettre à jour la clé' : 'Enregistrer et lier la clé'
 			});
 
-			saveBtn.addEventListener('click', async () => {
+			saveBtn.addEventListener('click', asyncHandler(async () => {
 				const keyValue = keyInput.value.trim();
 				if (!keyValue && !isLinked) {
 					new Notice(`Veuillez coller votre clé API pour ${provider.name}.`);
@@ -224,7 +224,7 @@ export class SecretsManagementModal extends Modal {
 				}
 
 				void this.onOpen();
-			});
+			}));
 
 			// Bouton Délier
 			if (isLinked) {
@@ -232,12 +232,12 @@ export class SecretsManagementModal extends Modal {
 					cls: 'sbm-secret-btn mod-warning',
 					text: 'Délier'
 				});
-				unlinkBtn.addEventListener('click', async () => {
+				unlinkBtn.addEventListener('click', asyncHandler(async () => {
 					provider.setSecretId(this.plugin, undefined);
 					await this.plugin.saveSettings();
 					new Notice(`Secret délié pour ${provider.name}`);
 					void this.onOpen();
-				});
+				}));
 			}
 
 			// Menu déroulant pour lier un secret existant du trousseau Obsidian si disponible
@@ -251,7 +251,7 @@ export class SecretsManagementModal extends Modal {
 					if (sec === currentSecretId) opt.selected = true;
 				});
 
-				keyringSelect.addEventListener('change', async () => {
+				keyringSelect.addEventListener('change', asyncHandler(async () => {
 					const selectedSec = keyringSelect.value;
 					if (selectedSec) {
 						provider.setSecretId(this.plugin, selectedSec);
@@ -262,7 +262,7 @@ export class SecretsManagementModal extends Modal {
 						new Notice(`Secret "${selectedSec}" lié à ${provider.name}`);
 						void this.onOpen();
 					}
-				});
+				}));
 			}
 		}
 

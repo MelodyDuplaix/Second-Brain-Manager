@@ -168,7 +168,7 @@ function noteTagsFromCache(app: App, filePath: string): string[] {
 	const tags = (cache.tags || []).map(t => t.tag);
 	const fm = cache.frontmatter;
 	for (const key of ['tags', 'tag']) {
-		const value = fm?.[key];
+		const value: unknown = fm?.[key];
 		const list = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,\s]+/) : [];
 		list.forEach(v => { if (typeof v === 'string' && v.trim()) tags.push(v.trim()); });
 	}

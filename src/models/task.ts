@@ -1,4 +1,5 @@
-export type TaskStatus = 'todo' | 'in-progress' | 'done' | 'cancelled' | 'paused' | string;
+/** Statut d'une tâche : les valeurs connues ('todo', 'in-progress', 'done', 'cancelled', 'paused') ou un statut personnalisé. */
+export type TaskStatus = string;
 export type TaskPriority = 'highest' | 'high' | 'medium' | 'normal' | 'low' | 'lowest';
 
 export interface DateFormatOptions {

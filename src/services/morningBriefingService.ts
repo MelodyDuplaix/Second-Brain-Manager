@@ -16,7 +16,7 @@ import SecondBrainPlugin from '../main';
 import { extractActionBlocks } from '../utils/actionBlocks';
 import { BriefingFocusRecord, activeDismissals, dismissUntil, lastFocusBefore, normalizeBriefingMemory, noteKey, pruneDismissals, recordFocus } from '../models/briefingMemory';
 import { DayPlan, buildDayPlan } from './briefingPlan';
-import { ActionProposal } from '../models/actions';
+import { ActionDraft, ActionProposal } from '../models/actions';
 import { DelegationFeature } from '../models/delegation';
 import { CalendarDate } from './taskCalendarService';
 import { getTaskExclusionRules } from './taskExclusionService';
@@ -847,7 +847,7 @@ STYLE :
 		const extracted = extractActionBlocks(responseText);
 		const cleanText = extracted.cleanText;
 		// Types non autorisés dans ce briefing (ex. ranger une note en mode « traiter ») : écartés
-		const actions = extracted.actions.filter(a => !allowedTypes || allowedTypes.includes(a.type)) as any[];
+		const actions = extracted.actions.filter(a => !allowedTypes || allowedTypes.includes(a.type)) as ActionDraft[];
 		const validatedProposals: ActionProposal[] = actions.map((p, index) => {
 			const rawTarget = p.targetPath || (p.folder ? `${p.folder}/${p.fileName || 'Note'}` : p.fileName) || p.description || 'Note';
 			const targetPath = String(rawTarget).replace(/[\r\n]+/g, ' ').trim();
@@ -866,7 +866,7 @@ STYLE :
 				taskTitle,
 				description: p.description || p.reason || taskTitle,
 				selected: true
-			};
+			} as ActionProposal;
 
 			return TaskSafetyGuard.sanitizeProposal(prop, matchedTask, todayStr);
 		});

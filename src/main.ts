@@ -1,3 +1,4 @@
+import { toText } from './utils/text';
 import { Plugin, Notice, PluginSettingTab, App, TFile, normalizePath, Editor, MarkdownView, WorkspaceLeaf, setIcon, debounce, Command, MarkdownFileInfo } from 'obsidian';
 import { ColorRule, PriorityRule } from './services/displayRules';
 import { TaskParser } from './parsers/taskParser';
@@ -16,7 +17,7 @@ import { TaskCalendarView, VIEW_TYPE_TASK_CALENDAR } from './views/taskCalendarV
 import { Wallet, Reward, CompletionEvent, StreakData, UserBadge, WorkflowCounts, RewardPurchase } from './models/gamification';
 import { GamificationService, PluginData } from './services/gamificationService';
 import { findDuplicateLeaves, LeafPlacement } from './services/viewLayout';
-import { PluginDataSyncService, SyncableData, WalletBaseline } from './services/pluginDataSyncService';
+import { PluginDataSyncService, WalletBaseline } from './services/pluginDataSyncService';
 import { SettingsPageManager, SettingsPageType } from './settings/settingsPageManager';
 import { SettingGroup } from './settings/settingGroup';
 import { MainPage } from './settings/pages/mainPage';
@@ -358,11 +359,11 @@ export default class SecondBrainPlugin extends Plugin {
 	/** Prompts enregistrés dans les réglages (actions intégrées comprises), complétés et migrés. */
 	public getSettingsPrompts(): ConfiguredPrompt[] {
 		if (!this.settings.configuredPrompts || this.settings.configuredPrompts.length === 0) {
-			this.settings.configuredPrompts = JSON.parse(JSON.stringify(DEFAULT_CONFIGURED_PROMPTS));
+			this.settings.configuredPrompts = JSON.parse(JSON.stringify(DEFAULT_CONFIGURED_PROMPTS)) as ConfiguredPrompt[];
 		} else {
 			for (const def of DEFAULT_CONFIGURED_PROMPTS) {
 				if (!this.settings.configuredPrompts.some(p => p.id === def.id)) {
-					this.settings.configuredPrompts.push(JSON.parse(JSON.stringify(def)));
+					this.settings.configuredPrompts.push(JSON.parse(JSON.stringify(def)) as ConfiguredPrompt);
 				}
 			}
 			// Migration : met à jour le prompt de correction s'il n'a jamais été personnalisé
@@ -548,7 +549,7 @@ export default class SecondBrainPlugin extends Plugin {
 		this.registerEvent(
 			this.app.workspace.on('editor-change', (_editor, info) => {
 				this.lastUserEditorChangeTime = Date.now();
-				const activeFile = (info as any)?.file || this.app.workspace.getActiveFile();
+				const activeFile = info?.file || this.app.workspace.getActiveFile();
 				this.lastUserEditorFilePath = activeFile?.path || null;
 			})
 		);
@@ -1009,7 +1010,7 @@ export default class SecondBrainPlugin extends Plugin {
 		const byPriority = this.settings.matrixEnabled === false;
 		this.forEachBody(body => {
 			for (const [cssVar, key] of CALENDAR_COLOR_VARS) {
-				const value = String(this.settings[key] || '').trim();
+				const value = toText(this.settings[key]).trim();
 				if (value) body.style.setProperty(cssVar, value);
 				else body.style.removeProperty(cssVar);
 			}
@@ -1472,7 +1473,7 @@ export default class SecondBrainPlugin extends Plugin {
 	}
 
 	async loadPluginData() {
-		const stored = await this.loadData();
+		const stored = (await this.loadData()) as Partial<StoredData> | null;
 		this.lastWrittenData = stored ? JSON.stringify(stored) : null;
 		const raw: StoredData = Object.assign({}, DEFAULT_STORED_DATA, stored);
 		this.settingsUpdatedAt = raw.settingsUpdatedAt;

@@ -202,7 +202,7 @@ export class BriefingView extends ItemView {
 		// Délégation globale de clics : résout les wikilinks dans le briefing
 		scrollBody.addEventListener('click', asyncHandler(async (e: MouseEvent) => {
 			const target = e.target as HTMLElement;
-			const linkEl = target.closest('a.internal-link, .sbm-clickable-link, a, code') as HTMLElement | null;
+			const linkEl = target.closest('a.internal-link, .sbm-clickable-link, a, code');
 
 			if (linkEl) {
 				let href = linkEl.getAttribute('data-href') || linkEl.getAttribute('href') || linkEl.textContent || '';
@@ -650,8 +650,10 @@ export class BriefingView extends ItemView {
 			placeholder: 'Répondre au briefing, demander un ajustement ou affiner votre programme…'
 		});
 		const adjustHeight = () => {
-			textarea.setCssStyles({ height: 'auto' });
-			textarea.setCssStyles({ height: `${Math.min(Math.max(textarea.scrollHeight, 44), 220)}px` });
+			textarea.addClass('sbm-autosize-measuring');
+			const natural = textarea.scrollHeight;
+			textarea.removeClass('sbm-autosize-measuring');
+			textarea.setCssStyles({ height: `${Math.min(Math.max(natural, 44), 220)}px` });
 		};
 		textarea.addEventListener('input', adjustHeight);
 

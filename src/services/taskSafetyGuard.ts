@@ -1,5 +1,5 @@
 import { ObsidianTask } from '../models/task';
-import { ActionProposal, UpdateTaskActionProposal } from '../models/actions';
+import { ActionProposal } from '../models/actions';
 import { MatrixFeature } from '../adapters/matrixAdapter';
 
 export class TaskSafetyGuard {

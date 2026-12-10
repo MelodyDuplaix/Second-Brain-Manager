@@ -52,7 +52,7 @@ export class DashboardView extends ItemView {
 	}
 
 	async render(): Promise<void> {
-		const container = (this as any).contentEl || this.containerEl.children[1] || this.containerEl;
+		const container: HTMLElement = this.contentEl ?? (this.containerEl.children[1] as HTMLElement | undefined) ?? this.containerEl;
 		container.empty();
 		container.addClass('sbm-dashboard-container');
 
@@ -73,12 +73,12 @@ export class DashboardView extends ItemView {
 			if (i === currentEnergy) option.selected = true;
 		}
 
-		energySelect.addEventListener('change', async () => {
+		energySelect.addEventListener('change', asyncHandler(async () => {
 			const val = parseInt(energySelect.value, 10);
 			this.plugin.settings.energyLevel = val;
 			await this.plugin.saveSettings();
 			await this.render();
-		});
+		}));
 
 		energyContainer.createSpan({
 			cls: `sbm-mode-badge ${isEconomyMode ? 'economy' : 'full'}`,

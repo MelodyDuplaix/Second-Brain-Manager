@@ -14,6 +14,16 @@ export interface SpeechProgressUpdate {
 	message?: string;
 }
 
+/** Message envoyé par le worker Whisper. */
+interface WhisperWorkerMessage {
+	type?: 'status' | 'progress' | 'success' | 'error';
+	status?: string;
+	progress?: number;
+	file?: string;
+	text?: string;
+	error?: string;
+}
+
 export class SpeechToTextService {
 	private plugin: SecondBrainPlugin;
 	private static workerInstance: Worker | null = null;
@@ -177,7 +187,7 @@ export class SpeechToTextService {
 
 		return new Promise<SpeechToTextResult>((resolve, reject) => {
 			const handleMessage = (event: MessageEvent) => {
-				const data = event.data;
+				const data = event.data as WhisperWorkerMessage | null;
 				if (!data || typeof data !== 'object') return;
 
 				if (data.type === 'status' && data.status === 'loading') {
