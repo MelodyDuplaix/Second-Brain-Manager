@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { App, Menu, Modal, Platform, setIcon } from 'obsidian';
 import type SecondBrainPlugin from '../main';
 import { ModelPickerModal } from './modelPickerModal';
@@ -75,13 +76,13 @@ export class NoteActionModal extends Modal {
 		const contentBox = contentEl.createDiv({ cls: 'sbm-note-action-content-box' });
 		this.loadingEl = contentBox.createDiv({ cls: 'sbm-note-action-loading' });
 		this.loadingEl.createDiv({ cls: 'sbm-note-action-spinner' });
-		this.loadingEl.createSpan({ text: 'Génération en cours...' });
+		this.loadingEl.createSpan({ text: t('na.generating') });
 
 		this.errorEl = contentBox.createDiv({ cls: 'sbm-note-action-error sbm-hidden' });
 
 		this.resultTextareaEl = contentBox.createEl('textarea', {
 			cls: 'sbm-note-action-textarea sbm-hidden',
-			attr: { placeholder: 'Le résultat généré apparaîtra ici...', spellcheck: 'false' }
+			attr: { placeholder: t('na.resultPlaceholder'), spellcheck: 'false' }
 		});
 		this.resultTextareaEl.addEventListener('input', () => {
 			this.currentResult = this.resultTextareaEl.value;
@@ -91,11 +92,11 @@ export class NoteActionModal extends Modal {
 		const followupRow = contentEl.createDiv({ cls: 'sbm-note-action-followup-row' });
 		this.followupInputEl = followupRow.createEl('input', {
 			cls: 'sbm-note-action-followup-input',
-			attr: { type: 'text', placeholder: 'Ajuster : plus concis, ton formel…', enterkeyhint: 'send' }
+			attr: { type: 'text', placeholder: t('na.adjust'), enterkeyhint: 'send' }
 		});
 		this.followupBtnEl = followupRow.createEl('button', {
 			cls: 'sbm-note-action-followup-btn',
-			attr: { 'aria-label': 'Envoyer la consigne' }
+			attr: { 'aria-label': t('na.send') }
 		});
 		setIcon(this.followupBtnEl, 'corner-down-left');
 		const triggerFollowup = async () => {
@@ -115,7 +116,7 @@ export class NoteActionModal extends Modal {
 		const footer = contentEl.createDiv({ cls: 'sbm-note-action-footer' });
 		this.modelBtnEl = footer.createEl('button', {
 			cls: 'sbm-note-action-model-btn',
-			attr: { type: 'button', title: 'Changer de modèle IA pour la réponse' }
+			attr: { type: 'button', title: t('na.changeModel') }
 		});
 		this.updateModelBtn();
 		this.modelBtnEl.addEventListener('click', (e) => {
@@ -126,7 +127,7 @@ export class NoteActionModal extends Modal {
 		const buttonsGroup = footer.createDiv({ cls: 'sbm-note-action-buttons-group' });
 		this.copyBtnEl = buttonsGroup.createEl('button', {
 			cls: 'sbm-note-action-btn sbm-note-action-icon-btn',
-			attr: { 'aria-label': 'Copier le résultat' }
+			attr: { 'aria-label': t('na.copy') }
 		});
 		setIcon(this.copyBtnEl, 'copy');
 		this.copyBtnEl.addEventListener('click', () => void this.handleCopy());
@@ -136,7 +137,7 @@ export class NoteActionModal extends Modal {
 		this.primaryBtnEl.addEventListener('click', () => void this.applyPrimary());
 		this.moreBtnEl = split.createEl('button', {
 			cls: 'sbm-note-action-btn primary sbm-note-action-split-more',
-			attr: { 'aria-label': 'Autres destinations' }
+			attr: { 'aria-label': t('na.more') }
 		});
 		setIcon(this.moreBtnEl, 'chevron-down');
 		this.moreBtnEl.addEventListener('click', (e) => this.openDestinationMenu(e));
@@ -167,7 +168,7 @@ export class NoteActionModal extends Modal {
 		const target = this.session.targetInfo();
 		const targetChip = bar.createEl('button', {
 			cls: 'sbm-note-action-chip sbm-note-action-chip--target',
-			attr: { 'aria-label': 'Changer le texte traité' }
+			attr: { 'aria-label': t('na.changeTarget') }
 		});
 		setIcon(targetChip.createSpan({ cls: 'sbm-note-action-chip-icon' }), target.icon);
 		targetChip.createSpan({ text: target.label });
@@ -179,7 +180,7 @@ export class NoteActionModal extends Modal {
 			const el = bar.createSpan({ cls: 'sbm-note-action-chip' });
 			setIcon(el.createSpan({ cls: 'sbm-note-action-chip-icon' }), chip.icon);
 			el.createSpan({ text: chip.label });
-			const remove = el.createEl('button', { cls: 'sbm-note-action-chip-remove', attr: { 'aria-label': `Retirer ${chip.label}` } });
+			const remove = el.createEl('button', { cls: 'sbm-note-action-chip-remove', attr: { 'aria-label': t('na.remove', { label: chip.label }) } });
 			setIcon(remove, 'x');
 			remove.addEventListener('click', () => {
 				this.session.removeReference(index);
@@ -188,9 +189,9 @@ export class NoteActionModal extends Modal {
 			});
 		});
 
-		const add = bar.createEl('button', { cls: 'sbm-note-action-chip sbm-note-action-chip--add', attr: { 'aria-label': 'Ajouter du contexte' } });
+		const add = bar.createEl('button', { cls: 'sbm-note-action-chip sbm-note-action-chip--add', attr: { 'aria-label': t('na.addContext') } });
 		setIcon(add.createSpan({ cls: 'sbm-note-action-chip-icon' }), 'plus');
-		add.createSpan({ text: 'Contexte' });
+		add.createSpan({ text: t('na.context') });
 		add.addEventListener('click', (e) => this.openAddContextMenu(e));
 	}
 
@@ -230,7 +231,7 @@ export class NoteActionModal extends Modal {
 		}
 		menu.addSeparator();
 		menu.addItem(item => item
-			.setTitle('Note, dossier ou tag…')
+			.setTitle(t('na.contextPlaceholder'))
 			.setIcon('search')
 			.onClick(() => void this.addReference('pick')));
 		this.showMenu(menu, evt, evt.currentTarget as HTMLElement);
@@ -252,7 +253,7 @@ export class NoteActionModal extends Modal {
 		setIcon(this.primaryBtnEl.createSpan({ cls: 'sbm-note-action-btn-icon' }), primary.icon);
 		this.primaryBtnEl.createSpan({ text: primary.label });
 		if (!this.touch) this.primaryBtnEl.createSpan({ text: 'Ctrl ↵', cls: 'sbm-note-action-shortcut-hint' });
-		this.moreBtnEl?.setAttribute('title', this.touch ? 'Autres destinations' : 'Autres destinations (Ctrl ⇧ ↵)');
+		this.moreBtnEl?.setAttribute('title', this.touch ? t('na.more') : t('na.moreKey'));
 	}
 
 	private openDestinationMenu(evt?: MouseEvent): void {
@@ -291,7 +292,7 @@ export class NoteActionModal extends Modal {
 				if (this.copyBtnEl) setIcon(this.copyBtnEl, 'copy');
 			}, 1500);
 		} catch {
-			this.showErrorState('Impossible d\'écrire dans le presse-papier.', () => this.showResultState());
+			this.showErrorState(t('na.clipboardFailed'), () => this.showResultState());
 		}
 	}
 
@@ -435,7 +436,7 @@ export class NoteActionModal extends Modal {
 	private makeDraggable(handle: HTMLElement): void {
 		const { modalEl } = this;
 		handle.addClass('sbm-note-action-drag-handle');
-		handle.setAttribute('title', 'Glisser pour déplacer · double-clic pour recentrer');
+		handle.setAttribute('title', t('na.drag'));
 		handle.addEventListener('pointerdown', (e: PointerEvent) => {
 			if (e.button !== 0 || (e.target as HTMLElement).closest('button, input, textarea, a')) return;
 			e.preventDefault();
@@ -504,8 +505,8 @@ export class NoteActionModal extends Modal {
 		this.toggle(this.errorEl, true, 'flex');
 		const msgRow = this.errorEl.createDiv({ cls: 'sbm-note-action-error-msg' });
 		setIcon(msgRow.createSpan(), 'alert-triangle');
-		msgRow.createSpan({ text: `Erreur : ${message}` });
-		const retryBtn = this.errorEl.createEl('button', { cls: 'sbm-note-action-btn', text: 'Réessayer' });
+		msgRow.createSpan({ text: t('common.errorMsg', { message }) });
+		const retryBtn = this.errorEl.createEl('button', { cls: 'sbm-note-action-btn', text: t('common.retry') });
 		retryBtn.addEventListener('click', onRetry);
 	}
 

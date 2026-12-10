@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { App, Editor, FuzzyMatch, FuzzySuggestModal, MarkdownView, Platform, setIcon } from 'obsidian';
 import type { ConfiguredPrompt } from '../models/prompt';
 import type SecondBrainPlugin from '../main';
@@ -10,12 +11,12 @@ import { defaultDestinationLabel, editorContextInfo, promptBlocker, runPrompt } 
 export class PromptLauncherModal extends FuzzySuggestModal<ConfiguredPrompt> {
 	constructor(app: App, private plugin: SecondBrainPlugin, private editor: Editor, private view: MarkdownView) {
 		super(app);
-		this.setPlaceholder('Lancer une action IA…');
+		this.setPlaceholder(t('launcher.placeholder'));
 		if (!Platform.isMobile) {
 			this.setInstructions([
-				{ command: '↵', purpose: 'lancer' },
-				{ command: '⇧ ↵', purpose: 'lancer avec aperçu' },
-				{ command: 'échap', purpose: 'fermer' }
+				{ command: '↵', purpose: t('launcher.run') },
+				{ command: '⇧ ↵', purpose: t('launcher.runPreview') },
+				{ command: t('picker.esc'), purpose: t('picker.close') }
 			]);
 		}
 		this.scope.register(['Shift'], 'Enter', (evt: KeyboardEvent) => {

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { App, Modal, Notice, setIcon } from 'obsidian';
 import SecondBrainPlugin from '../main';
 
@@ -23,11 +24,11 @@ export class BriefingEnergyModal extends Modal {
 		const titleRow = contentEl.createDiv({ cls: 'sbm-modal-title-row' });
 		const iconSpan = titleRow.createSpan({ cls: 'sbm-modal-title-icon' });
 		setIcon(iconSpan, 'sun');
-		titleRow.createEl('h2', { text: 'Briefing du Matin — Niveau d\'énergie', cls: 'sbm-modal-title' });
+		titleRow.createEl('h2', { text: t('energy.briefTitle'), cls: 'sbm-modal-title' });
 
 		contentEl.createEl('p', {
 			cls: 'sbm-modal-description',
-			text: 'Avant de lancer votre briefing, indiquez votre niveau d\'énergie pour que l\'IA adapte précisément votre programme de la journée :'
+			text: t('energy.briefDesc')
 		});
 
 		const grid = contentEl.createDiv({ cls: 'sbm-energy-modal-grid' });
@@ -39,7 +40,7 @@ export class BriefingEnergyModal extends Modal {
 			});
 
 			btn.createSpan({ text: i.toString(), cls: 'sbm-energy-num-val' });
-			const modeLabel = i <= 3 ? '⚡ Éco' : i <= 7 ? '🌱 Équilibré' : '🔥 Plein';
+			const modeLabel = i <= 3 ? t('energy.eco') : i <= 7 ? t('energy.balanced') : t('energy.full');
 			btn.createSpan({ text: modeLabel, cls: 'sbm-energy-num-sub' });
 
 			btn.addEventListener('click', asyncHandler(async () => {
@@ -68,7 +69,7 @@ export class BriefingEnergyModal extends Modal {
 		const actionsRow = contentEl.createDiv({ cls: 'sbm-modal-actions-row' });
 		const launchBtn = actionsRow.createEl('button', {
 			cls: 'mod-cta sbm-modal-cta-btn',
-			text: `☀️ Lancer avec Énergie ${this.selectedEnergy}/10`
+			text: t('energy.start', { level: this.selectedEnergy })
 		});
 
 		launchBtn.addEventListener('click', asyncHandler(async () => {
@@ -80,8 +81,8 @@ export class BriefingEnergyModal extends Modal {
 		this.plugin.settings.energyLevel = val;
 		await this.plugin.saveSettings();
 
-		const modeText = val <= 3 ? '⚡ Mode Économie' : val <= 7 ? '🌱 Mode Équilibré' : '🔥 Mode Plein Potentiel';
-		new Notice(`Énergie : ${val}/10 (${modeText}) — Lancement du briefing...`);
+		const modeText = val <= 3 ? t('energy.modeEco') : val <= 7 ? t('energy.modeBalanced') : t('energy.modeFull');
+		new Notice(t('energy.starting', { level: val, mode: modeText }));
 
 		this.close();
 		this.onConfirm(val);

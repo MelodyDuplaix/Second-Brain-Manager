@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { App, FuzzySuggestModal, Notice } from 'obsidian';
 import { ModelDiscoveryService, ModelOption } from '../services/modelDiscoveryService';
 import { SecretsManagementModal } from './secretsManagementModal';
@@ -15,7 +16,7 @@ export class ModelPickerModal extends FuzzySuggestModal<ModelOption> {
 		this.onModelSelected = onModelSelected;
 		this.saveToSettings = saveToSettings;
 		this.loadedModels = [];
-		this.setPlaceholder('Rechercher un modèle IA parmi vos fournisseurs configurés...');
+		this.setPlaceholder(t('model.search'));
 	}
 
 	async onOpen(): Promise<void> {
@@ -36,10 +37,10 @@ export class ModelPickerModal extends FuzzySuggestModal<ModelOption> {
 				this.loadedModels = [
 					{
 						id: '__configure_secrets__',
-						name: '🔑 Configurer mes clés d\'API',
+						name: t('model.configure'),
 						provider: this.plugin.settings.llmProvider,
-						providerName: 'Secrets Obsidian',
-						desc: 'Aucune clé d\'API configurée. Cliquez ici pour ajouter votre clé Gemini, Infomaniak, OpenAI ou OpenRouter.'
+						providerName: t('model.secrets'),
+						desc: t('model.noKey')
 					}
 				];
 			}
@@ -48,10 +49,10 @@ export class ModelPickerModal extends FuzzySuggestModal<ModelOption> {
 			this.loadedModels = [
 				{
 					id: '__configure_secrets__',
-					name: '🔑 Configurer mes clés d\'API',
+					name: t('model.configure'),
 					provider: this.plugin.settings.llmProvider,
-					providerName: 'Secrets Obsidian',
-					desc: 'Cliquez ici pour vérifier ou ajouter vos clés d\'API dans le gestionnaire de secrets.'
+					providerName: t('model.secrets'),
+					desc: t('model.checkKeys')
 				}
 			];
 		}
@@ -71,8 +72,8 @@ export class ModelPickerModal extends FuzzySuggestModal<ModelOption> {
 				id: currentQuery,
 				name: currentQuery,
 				provider: this.plugin.settings.llmProvider,
-				providerName: `${this.plugin.settings.llmProvider.toUpperCase()} (Personnalisé)`,
-				desc: `Utiliser "${currentQuery}" comme nom de modèle personnalisé`
+				providerName: t('model.custom', { provider: this.plugin.settings.llmProvider.toUpperCase() }),
+				desc: t('model.useCustom', { name: currentQuery })
 			};
 			return [customOption, ...this.loadedModels];
 		}
@@ -94,11 +95,11 @@ export class ModelPickerModal extends FuzzySuggestModal<ModelOption> {
 		titleRow.createSpan({ text: item.item.providerName, cls: 'sbm-model-provider-badge' });
 
 		if (item.item.isLive) {
-			titleRow.createSpan({ text: '📡 API Live', cls: 'sbm-model-live-badge' });
+			titleRow.createSpan({ text: t('model.live'), cls: 'sbm-model-live-badge' });
 		}
 
 		if (isCurrent) {
-			titleRow.createSpan({ text: '✓ Actif', cls: 'sbm-model-active-badge' });
+			titleRow.createSpan({ text: t('model.active'), cls: 'sbm-model-active-badge' });
 		}
 
 		row.createDiv({ text: item.item.desc, cls: 'sbm-model-desc' });
@@ -129,9 +130,9 @@ export class ModelPickerModal extends FuzzySuggestModal<ModelOption> {
 			}
 
 			await this.plugin.saveSettings();
-			new Notice(`Modèle sélectionné : ${item.name} (${item.providerName})`);
+			new Notice(t('model.selected', { name: item.name, provider: item.providerName }));
 		} else {
-			new Notice(`Modèle actif pour la réponse : ${item.name}`);
+			new Notice(t('model.activeFor', { name: item.name }));
 		}
 
 		this.onModelSelected(item);

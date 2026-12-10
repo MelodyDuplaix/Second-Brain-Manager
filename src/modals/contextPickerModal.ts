@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { vaultTagCounts } from '../utils/obsidianInternals';
 import { App, FuzzySuggestModal, TFolder, MarkdownView, normalizePath } from 'obsidian';
 import { SecondBrainSettings } from '../main';
@@ -22,7 +23,7 @@ export class ContextPickerModal extends FuzzySuggestModal<ContextItem> {
 		if (settings) {
 			this.filterService = new VaultFilterService(app, settings);
 		}
-		this.setPlaceholder('Rechercher une note, un dossier ou un tag (#)...');
+		this.setPlaceholder(t('ctx.search'));
 	}
 
 	getItems(): ContextItem[] {
@@ -35,7 +36,7 @@ export class ContextPickerModal extends FuzzySuggestModal<ContextItem> {
 				items.push({
 					type: 'active-note',
 					path: normalizePath(activeView.file.path),
-					title: `⚡ Note active : ${activeView.file.basename}`,
+					title: t('ctx.activeNote', { name: activeView.file.basename }),
 					desc: activeView.file.path
 				});
 			}
@@ -73,8 +74,8 @@ export class ContextPickerModal extends FuzzySuggestModal<ContextItem> {
 					items.push({
 						type: 'folder',
 						path: normFolder,
-						title: `📂 [Exclu] Dossier : ${f.name}`,
-						desc: `⚠️ ${f.path} • Actuellement exclu — cliquer pour l'inclure temporairement dans ce chat`
+						title: t('ctx.excludedFolder', { name: f.name }),
+						desc: t('ctx.excludedHint', { path: f.path })
 					});
 				} else if (this.filterService && this.filterService.isFolderExcluded(normFolder)) {
 					// Le dossier est un sous-dossier d'un dossier exclu : on ne le propose pas séparément
@@ -83,7 +84,7 @@ export class ContextPickerModal extends FuzzySuggestModal<ContextItem> {
 					items.push({
 						type: 'folder',
 						path: normFolder,
-						title: `📁 Dossier : ${f.name}`,
+						title: t('ctx.folder', { name: f.name }),
 						desc: f.path
 					});
 				}
@@ -102,8 +103,8 @@ export class ContextPickerModal extends FuzzySuggestModal<ContextItem> {
 					items.push({
 						type: 'folder',
 						path: norm,
-						title: `📂 [Exclu] Dossier : ${folderName}`,
-						desc: `⚠️ ${norm} • Configuré comme exclu — cliquer pour l'inclure temporairement dans ce chat`
+						title: t('ctx.excludedFolder2', { name: folderName }),
+						desc: t('ctx.configExcludedHint', { path: norm })
 					});
 				}
 			});
@@ -117,8 +118,8 @@ export class ContextPickerModal extends FuzzySuggestModal<ContextItem> {
 				items.push({
 					type: 'tag',
 					path: cleanTag.replace(/^#/, ''),
-					title: `🏷️ Tag : ${cleanTag}`,
-					desc: `${count} occurrence(s) dans le coffre`
+					title: t('ctx.tag', { tag: cleanTag }),
+					desc: t('ctx.tagCount', { count })
 				});
 			});
 		} catch {
@@ -133,7 +134,7 @@ export class ContextPickerModal extends FuzzySuggestModal<ContextItem> {
 	}
 
 	renderSuggestion(item: { item: ContextItem }, el: HTMLElement): void {
-		const isExcluded = item.item.title.includes('[Exclu]');
+		const isExcluded = item.item.title.includes(t('ctx.excludedTag'));
 		el.createDiv({
 			text: item.item.title,
 			cls: isExcluded ? 'sbm-context-modal-title sbm-context-modal-excluded-title' : 'sbm-context-modal-title'
