@@ -202,7 +202,7 @@ export class SecretsManagementModal extends Modal {
 					provider.setSecretId(this.plugin, secretIdToUse);
 
 					if (provider.id === 'infomaniak') {
-						saveBtn.setDisabled(true);
+						saveBtn.disabled = true;
 						saveBtn.setText('⏳ Test de connexion & Détection...');
 						const check = await InfomaniakService.testConnection(keyValue, this.plugin.settings.llmEndpoint);
 						if (check.success && check.productId) {

@@ -1,5 +1,5 @@
 import { TaskSyntaxConfig, DEFAULT_SYNTAX_CONFIG } from '../models/syntaxConfig';
-import { TaskPriority } from '../models/task';
+import { ObsidianTask, TaskPriority } from '../models/task';
 import { DynamicRegexBuilder } from '../parsers/regexBuilder';
 import { MatrixFeature } from '../adapters/matrixAdapter';
 

@@ -304,7 +304,7 @@ export class ModelDiscoveryService {
 						.map(m => ({
 							id: m.id,
 							name: m.id,
-							provider: 'openai',
+							provider: 'openai' as const,
 							providerName: 'OpenAI',
 							desc: 'Modèle officiel OpenAI',
 							isLive: true
@@ -374,7 +374,7 @@ export class ModelDiscoveryService {
 					return modelsList.map(m => ({
 						id: m.id,
 						name: m.id,
-						provider: 'infomaniak',
+						provider: 'infomaniak' as const,
 						providerName: 'Infomaniak AI',
 						desc: m.owned_by ? `Modèle Infomaniak (${m.owned_by})` : 'Modèle disponible via Infomaniak AI Services',
 						isLive: true

@@ -21,6 +21,7 @@ import { conversationFileName, conversationTitle, parseConversation, replaceConv
 import { ConversationPickerModal } from '../modals/conversationPickerModal';
 import { TaskMatchMode, isTaskMatch } from './chatTaskMatch';
 import { llmLimits } from '../services/llmLimits';
+import type { ObsidianTask } from '../models/task';
 
 import { asyncHandler } from '../utils/asyncHandler';
 export const VIEW_TYPE_CHAT = 'sbm-chat-view';
@@ -1473,10 +1474,7 @@ export class ChatView extends ItemView {
 			setIcon(voiceBtn, 'mic');
 			voiceBtn.title = 'Parler à l\'assistant (Dictée vocale)';
 			this.updateVoiceInlineStatus(null);
-			if (this.recordingBannerEl) {
-				this.recordingBannerEl.remove();
-				this.recordingBannerEl = null;
-			}
+			this.clearRecordingBanner();
 			const msg = err instanceof Error ? err.message : String(err);
 			new Notice(msg);
 		}
@@ -1489,10 +1487,7 @@ export class ChatView extends ItemView {
 		setIcon(voiceBtn, 'loader');
 		voiceBtn.title = 'Transcription en cours...';
 
-		if (this.recordingBannerEl) {
-			this.recordingBannerEl.remove();
-			this.recordingBannerEl = null;
-		}
+		this.clearRecordingBanner();
 
 		this.updateVoiceInlineStatus({ text: '⏳ Initialisation...', isTranscribing: true });
 
@@ -1530,11 +1525,13 @@ export class ChatView extends ItemView {
 			setIcon(voiceBtn, 'mic');
 			voiceBtn.title = 'Parler à l\'assistant (Dictée vocale)';
 			this.updateVoiceInlineStatus(null);
-			if (this.recordingBannerEl) {
-				this.recordingBannerEl.remove();
-				this.recordingBannerEl = null;
-			}
+			this.clearRecordingBanner();
 		}
+	}
+
+	private clearRecordingBanner(): void {
+		this.recordingBannerEl?.remove();
+		this.recordingBannerEl = null;
 	}
 
 	private stopRecordingTimer(): void {

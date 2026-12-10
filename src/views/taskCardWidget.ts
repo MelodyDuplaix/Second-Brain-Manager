@@ -189,7 +189,7 @@ export class TaskCardWidget {
 				initialValue: task.priority || 'normal',
 				onSubmit: async (val) => {
 					await TaskCardWidget.mutateTaskLine(plugin, task, (line) =>
-						TaskMutator.setPrioritySignifier(line, val)
+						TaskMutator.setPriority(line, val as TaskPriority, plugin.settings)
 					);
 					task.priority = val as TaskPriority;
 					priorityBadge.setText(priorityLabelMap[val] || val);

@@ -239,6 +239,19 @@ export class CalendarTaskSyncService {
 		const dailyRes = await vaultContext.getOrCreateDailyNote(targetDate, settings.dailyNoteTemplatePath);
 		const dailyFile = dailyRes.file;
 		const dailyPath = dailyRes.path;
+		if (!dailyFile) {
+			return {
+				success: false,
+				date: targetDate,
+				dailyNotePath: dailyPath,
+				eventsFound: relevantEvents.length,
+				tasksCreated: 0,
+				tasksAlreadyExisting: 0,
+				createdTasks: [],
+				skippedTasks: [],
+				error: `Impossible d'ouvrir la note quotidienne ${dailyPath}`
+			};
+		}
 
 		let fileContent = await app.vault.read(dailyFile);
 		const createdTasks: string[] = [];
@@ -310,6 +323,9 @@ export class CalendarTaskSyncService {
 		const vaultContext = new VaultContextService(app, settings);
 		const dailyRes = await vaultContext.getOrCreateDailyNote(targetDate, settings.dailyNoteTemplatePath);
 		const dailyPath = dailyRes.path;
+		if (!dailyRes.file) {
+			return { proposals: [], eventsFound: relevantEvents.length, alreadyExisting: 0, dailyNotePath: dailyPath };
+		}
 
 		let fileContent = '';
 		try {

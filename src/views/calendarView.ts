@@ -736,7 +736,7 @@ export class CalendarEventModal extends Modal {
 		const isAllDayInit = this.existingEvent ? this.existingEvent.allDay : false;
 
 		const allDayRow = form.createDiv({ cls: 'sbm-form-group-inline' });
-		this.allDayToggle = allDayRow.createEl('input', { type: 'checkbox', id: 'sbm-cal-all-day' });
+		this.allDayToggle = allDayRow.createEl('input', { type: 'checkbox', attr: { id: 'sbm-cal-all-day' } });
 		this.allDayToggle.checked = isAllDayInit;
 		allDayRow.createEl('label', { text: 'Événement sur toute la journée', attr: { for: 'sbm-cal-all-day' } });
 
@@ -798,7 +798,7 @@ export class CalendarEventModal extends Modal {
 		// Description
 		const descGroup = form.createDiv({ cls: 'sbm-form-group' });
 		descGroup.createEl('label', { text: 'Description / Ordre du jour' });
-		this.descInput = descGroup.createEl('textarea', { placeholder: 'Notes, détails...', rows: 3 });
+		this.descInput = descGroup.createEl('textarea', { placeholder: 'Notes, détails...', attr: { rows: 3 } });
 		this.descInput.value = this.existingEvent?.description || '';
 
 		// Boutons

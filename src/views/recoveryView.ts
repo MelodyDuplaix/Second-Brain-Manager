@@ -434,11 +434,7 @@ export class RecoveryView extends ItemView {
 
 			const secretsBtn = actionsBar.createEl('button', { cls: 'sbm-error-action-btn', text: '🔑 Gérer les clés d\'API' });
 			secretsBtn.addEventListener('click', () => {
-				new SecretsManagementModal(
-					this.app,
-					this.plugin,
-					this.plugin.settings.llmProvider
-				).open();
+				new SecretsManagementModal(this.app, this.plugin).open();
 			});
 		} finally {
 			this.isGenerating = false;
@@ -525,8 +521,7 @@ export class RecoveryView extends ItemView {
 				const container = createDiv();
 				container.addClass('sbm-chat-tasks-container');
 				taskLines.forEach(task => {
-					const widget = new TaskCardWidget(task, this.plugin);
-					container.appendChild(widget.render());
+					TaskCardWidget.render(container, task, this.plugin);
 				});
 				pre.replaceWith(container);
 			}
@@ -566,8 +561,7 @@ export class RecoveryView extends ItemView {
 				const container = createDiv();
 				container.addClass('sbm-chat-tasks-container');
 				taskLines.forEach(task => {
-					const widget = new TaskCardWidget(task, this.plugin);
-					container.appendChild(widget.render());
+					TaskCardWidget.render(container, task, this.plugin);
 				});
 				table.replaceWith(container);
 			}
@@ -594,19 +588,17 @@ export class RecoveryView extends ItemView {
 
 			if (matched) {
 				usedTaskIds.add(`${matched.filePath}:${matched.lineNumber}`);
-				const widget = new TaskCardWidget(matched, this.plugin);
 				const wrapper = createDiv();
 				wrapper.addClass('sbm-inline-task-wrapper');
-				wrapper.appendChild(widget.render());
+				TaskCardWidget.render(wrapper, matched, this.plugin);
 				el.replaceWith(wrapper);
 			} else {
 				const cleanLine = TaskMutator.cleanTaskPrefix(rawText);
 				const parsed = TaskParser.parseLine(`- [ ] ${cleanLine}`, 'Coffre', 1, this.plugin.settings);
 				if (parsed) {
-					const widget = new TaskCardWidget(parsed, this.plugin);
 					const wrapper = createDiv();
 					wrapper.addClass('sbm-inline-task-wrapper');
-					wrapper.appendChild(widget.render());
+					TaskCardWidget.render(wrapper, parsed, this.plugin);
 					el.replaceWith(wrapper);
 				}
 			}

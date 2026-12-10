@@ -45,7 +45,7 @@ import {
 import type { CalendarFilterPreset } from './services/calendarFilters';
 import { DelegationFeature, DelegationSettings, DEFAULT_DELEGATION_SETTINGS } from './models/delegation';
 import { AUTO_LIMIT } from './services/llmLimits';
-
+
 import { asyncHandler } from './utils/asyncHandler';
 /** Clé globale de l'instance active (voir `retirePreviousInstance`). */
 const LIVE_INSTANCE_KEY = '__secondBrainManagerInstance';
@@ -330,8 +330,8 @@ const VIEW_TAB_HEADERS: Record<string, { icon: string; title: string }> = {
 };
 
 export default class SecondBrainPlugin extends Plugin {
-	settings: SecondBrainSettings;
-	pluginData: PluginData;
+	settings!: SecondBrainSettings;
+	pluginData!: PluginData;
 
 	private lastUserCheckboxTime = 0;
 	private lastUserCheckboxFilePath: string | null = null;

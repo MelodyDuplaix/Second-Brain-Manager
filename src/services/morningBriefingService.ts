@@ -196,7 +196,7 @@ export class MorningBriefingService {
 		overdueTasks: ObsidianTask[];
 		userPrioritizedTasks: ObsidianTask[];
 		today: string;
-		quadrantOf?: (t: ObsidianTask) => string | undefined;
+		quadrantOf?: (t: ObsidianTask) => string | null | undefined;
 	}): { priorityTasks: ObsidianTask[]; quickWinTasks: ObsidianTask[]; oneThingTask?: ObsidianTask; upcomingTasks: ObsidianTask[] } {
 		const { activeOpenTasks, todayTasks, overdueTasks, userPrioritizedTasks, today } = input;
 		const quadrantOf = input.quadrantOf ?? (() => undefined);
@@ -394,8 +394,7 @@ export class MorningBriefingService {
 			const hasSelectedPriorityTag = normPriorityTags.some(tag => {
 				const tagWithHash = '#' + tag;
 				return (t.domainTags && t.domainTags.some(dt => dt.toLowerCase() === tagWithHash || dt.toLowerCase().replace(/^#/, '') === tag)) ||
-					(t.rawText && t.rawText.toLowerCase().includes(tagWithHash)) ||
-					(t.rawLine && t.rawLine.toLowerCase().includes(tagWithHash));
+					(t.rawText && t.rawText.toLowerCase().includes(tagWithHash));
 			});
 			return inPriorityFolder || inPriorityFile || hasPriorityTagOrProp || hasSelectedPriorityTag;
 		});
@@ -443,7 +442,7 @@ export class MorningBriefingService {
 		// Condition spéciale : le LLM peut suggérer les tâches en pause UNIQUEMENT s'il y a très peu de tâches actives (< 3)
 		const canSuggestPausedTasks = actionableTasks.length < 3 && pausedTasks.length > 0;
 
-		const looseNotes = structure.looseNotes || [];
+		const looseNotes: string[] = [];
 
 		// Récupération des dossiers et des aperçus des notes en boîte de réception / vrac pour donner du contexte à l'IA
 		// Mode « traiter » : un aperçu plus long, pour proposer l'action concrète qu'appelle la note

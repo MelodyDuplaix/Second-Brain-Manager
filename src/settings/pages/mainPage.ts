@@ -1007,7 +1007,8 @@ export class MainPage extends BaseSettingsPage {
 						.addOption('ollama', 'Ollama (Local sans clé API)')
 						.addOption('lmstudio', 'LM Studio (Local sans clé API)')
 						.setValue(this.plugin.settings.llmProvider)
-						.onChange(async (value: 'gemini' | 'openai' | 'openrouter' | 'infomaniak' | 'ollama' | 'lmstudio') => {
+						.onChange(async (raw) => {
+							const value = raw as 'gemini' | 'openai' | 'openrouter' | 'infomaniak' | 'ollama' | 'lmstudio';
 							this.plugin.settings.llmProvider = value;
 							if (value === 'gemini') {
 								this.plugin.settings.llmModel = 'gemini-2.5-flash';
@@ -1428,7 +1429,8 @@ export class MainPage extends BaseSettingsPage {
 						.addOption('dataview', 'Tasks Dataview ([due:: ...], [scheduled:: ...], [completion:: ...])')
 						.addOption('tag', 'Tags (#due/..., #scheduled/..., #done/...)')
 						.setValue(this.plugin.settings.taskFormat || 'emoji')
-						.onChange(async (value: 'emoji' | 'dataview' | 'tag') => {
+						.onChange(async (raw) => {
+							const value = raw as 'emoji' | 'dataview' | 'tag';
 							this.plugin.settings.taskFormat = value;
 							if (value === 'dataview') {
 								this.plugin.settings.priorityMode = 'emoji';
@@ -1450,7 +1452,8 @@ export class MainPage extends BaseSettingsPage {
 						.addOption('emoji', 'Emojis Obsidian Tasks (🔺 ⏫ 🔼 🔽 ⏬)')
 						.addOption('tag', 'Tags (#priorite/haute, #priority/high...)')
 						.setValue(this.plugin.settings.priorityMode)
-						.onChange(async (value: 'emoji' | 'tag') => {
+						.onChange(async (raw) => {
+							const value = raw as 'emoji' | 'tag';
 							this.plugin.settings.priorityMode = value;
 							await this.plugin.saveSettings();
 							this.rerender();
@@ -1552,7 +1555,8 @@ export class MainPage extends BaseSettingsPage {
 						.addOption('tag', '🏷️ Tag dédié (ex: #pause)')
 						.addOption('status', '🔣 Symbole de statut Markdown (ex: - [?], - [p])')
 						.setValue(this.plugin.settings.pauseMode || 'tag')
-						.onChange(async (value: 'tag' | 'status') => {
+						.onChange(async (raw) => {
+							const value = raw as 'tag' | 'status';
 							this.plugin.settings.pauseMode = value;
 							await this.plugin.saveSettings();
 							this.rerender();
@@ -1709,7 +1713,8 @@ export class MainPage extends BaseSettingsPage {
 						.addOption('focus-first', 'Focus First (#focus, #qN)')
 						.addOption('custom', 'Tags personnalisés (#q1, #q2...)')
 						.setValue(this.plugin.settings.matrixProvider)
-						.onChange(async (value: 'focus-first' | 'task-matrix' | 'quad-tasks' | '4d-matrix' | 'custom') => {
+						.onChange(async (raw) => {
+							const value = raw as 'focus-first' | 'task-matrix' | 'quad-tasks' | '4d-matrix' | 'custom';
 							this.plugin.settings.matrixProvider = value;
 							await this.plugin.saveSettings();
 						});
