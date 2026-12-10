@@ -40,6 +40,14 @@ export function t(key: TranslationKey, vars?: Vars): string {
 	return text.replace(/\{(\w+)\}/g, (match, name: string) => (name in vars ? String(vars[name]) : match));
 }
 
+/**
+ * Texte par défaut resté tel quel ? Vrai si `value` est le texte de `key` dans l'une des langues.
+ * Sert à faire suivre la langue d'Obsidian aux réglages par défaut que l'utilisateur n'a pas modifiés.
+ */
+export function isDefaultText(key: TranslationKey, value: string | undefined): boolean {
+	return value !== undefined && (Object.keys(TABLES) as Locale[]).some(loc => TABLES[loc][key] === value);
+}
+
 /** Nom de la langue de l'interface, pour demander au modèle de répondre dans cette langue. */
 export function languageName(): string {
 	return locale() === 'fr' ? 'français' : 'English';

@@ -1,7 +1,9 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import en from '../../src/i18n/locales/en';
 import fr from '../../src/i18n/locales/fr';
-import { t, setLocale, dateLocale, languageName, weekdayName } from '../../src/i18n';
+import { t, setLocale, dateLocale, languageName, weekdayName, isDefaultText } from '../../src/i18n';
+import { localizeDefaultPrompts, type ConfiguredPrompt } from '../../src/models/prompt';
+import { seedFilterPresets } from '../../src/services/calendarFilters';
 import { withLanguageDirective } from '../../src/services/llmService';
 
 const placeholders = (text: string): string[] => (text.match(/\{(\w+)\}/g) ?? []).sort();
@@ -67,5 +69,35 @@ describe('withLanguageDirective', () => {
 		const out = withLanguageDirective([{ role: 'user', content: 'Hi' }]);
 		expect(out[0].role).toBe('system');
 		expect(out[1].content).toBe('Hi');
+	});
+	it('recognises a default text in any language', () => {
+		expect(isDefaultText('prompt.summarize.name', fr['prompt.summarize.name'])).toBe(true);
+		expect(isDefaultText('prompt.summarize.name', en['prompt.summarize.name'])).toBe(true);
+		expect(isDefaultText('prompt.summarize.name', 'My summary')).toBe(false);
+		expect(isDefaultText('prompt.summarize.name', undefined)).toBe(false);
+	});
+
+	it('switches untouched built-in prompts to the current language and keeps edited ones', () => {
+		setLocale('en');
+		const prompts = [
+			{ id: 'summarize', name: fr['prompt.summarize.name'], description: fr['prompt.summarize.desc'], systemInstruction: fr['prompt.summarize.instruction'] },
+			{ id: 'correct', name: 'Fix my typos', description: fr['prompt.correct.desc'], systemInstruction: 'Only fix typos.' }
+		] as ConfiguredPrompt[];
+		localizeDefaultPrompts(prompts);
+		expect(prompts[0].name).toBe(en['prompt.summarize.name']);
+		expect(prompts[0].systemInstruction).toBe(en['prompt.summarize.instruction']);
+		expect(prompts[1].name).toBe('Fix my typos');
+		expect(prompts[1].description).toBe(en['prompt.correct.desc']);
+		expect(prompts[1].systemInstruction).toBe('Only fix typos.');
+	});
+
+	it('renames untouched default filter presets to the current language', () => {
+		setLocale('en');
+		const seeded = seedFilterPresets([
+			{ id: 'builtin:all', name: fr['cf.preset.all'], icon: 'layers', builtin: true } as never,
+			{ id: 'builtin:mine', name: 'Just me', icon: 'user', builtin: true } as never
+		]);
+		expect(seeded.find(p => p.id === 'builtin:all')?.name).toBe(en['cf.preset.all']);
+		expect(seeded.find(p => p.id === 'builtin:mine')?.name).toBe('Just me');
 	});
 });

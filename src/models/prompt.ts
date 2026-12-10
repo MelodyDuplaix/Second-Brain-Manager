@@ -1,4 +1,4 @@
-import { t } from '../i18n';
+import { t, isDefaultText } from '../i18n';
 export type BuiltinPromptType = 'correct' | 'summarize' | 'rephrase' | 'extract_tasks' | 'breakdown_task';
 
 /** Texte traité par le prompt (la « cible ») : c'est lui que « Remplacer » remplace. */
@@ -264,6 +264,23 @@ export function describeOutput(spec: OutputSpec): string {
 		case 'new-note': return spec.folder ? t('out.newNoteIn', { folder: spec.folder }) : OUTPUT_LABELS['new-note'];
 		case 'daily-note': return spec.heading ? t('out.dailyUnder', { heading: spec.heading }) : OUTPUT_LABELS['daily-note'];
 		default: return OUTPUT_LABELS[spec.kind];
+	}
+}
+
+const BUILTIN_TEXT_IDS = ['correct', 'summarize', 'rephrase', 'extract_tasks', 'breakdown_task'] as const;
+
+/**
+ * Les actions intégrées encore à leur texte d'origine (dans n'importe quelle langue) prennent celui
+ * de la langue d'Obsidian ; un nom, une description ou une consigne modifiés restent tels quels.
+ */
+export function localizeDefaultPrompts(prompts: ConfiguredPrompt[]): void {
+	for (const id of BUILTIN_TEXT_IDS) {
+		const prompt = prompts.find(p => p.id === id);
+		if (!prompt) continue;
+		if (isDefaultText(`prompt.${id}.name`, prompt.name)) prompt.name = t(`prompt.${id}.name`);
+		if (isDefaultText(`prompt.${id}.desc`, prompt.description)) prompt.description = t(`prompt.${id}.desc`);
+		if (isDefaultText(`prompt.${id}.instruction`, prompt.systemInstruction)) prompt.systemInstruction = t(`prompt.${id}.instruction`);
+		if (prompt.output && isDefaultText('prompt.extractedHeading', prompt.output.heading)) prompt.output.heading = t('prompt.extractedHeading');
 	}
 }
 

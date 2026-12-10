@@ -1,4 +1,4 @@
-import { t } from '../i18n';
+import { t, isDefaultText, type TranslationKey } from '../i18n';
 import { CalendarRole } from '../models/googleCalendar';
 import { TaskPriority } from '../models/task';
 import { MatrixQuadrant } from '../adapters/matrixAdapter';
@@ -90,8 +90,22 @@ export function copyFilter(filter: CalendarFilter): CalendarFilter {
  * Liste modifiable des préréglages : les préréglages par défaut y sont copiés une seule fois
  * (première utilisation), devant ceux de l'utilisateur. Ils se renomment, se modifient et se suppriment ensuite librement.
  */
+/** Clé du nom de chaque préréglage par défaut, pour qu'un nom jamais modifié suive la langue. */
+const PRESET_NAME_KEYS: Record<string, TranslationKey> = {
+	'builtin:all': 'cf.preset.all',
+	'builtin:mine': 'cf.preset.mine',
+	'builtin:tasks': 'filter.tasks',
+	'builtin:events': 'cf.preset.events',
+	'builtin:todo': 'tstatus.todo'
+};
+
+function localizedName(preset: CalendarFilterPreset): string {
+	const key = PRESET_NAME_KEYS[preset.id];
+	return key && isDefaultText(key, preset.name) ? t(key) : preset.name;
+}
+
 export function seedFilterPresets(stored: CalendarFilterPreset[] | undefined): CalendarFilterPreset[] {
-	const list = (stored || []).map(p => ({ ...p, filter: normalizeFilter(p.filter) }));
+	const list = (stored || []).map(p => ({ ...p, name: localizedName(p), filter: normalizeFilter(p.filter) }));
 	const ids = new Set(list.map(p => p.id));
 	return [...BUILTIN_FILTER_PRESETS.filter(p => !ids.has(p.id)).map(copyPreset), ...list];
 }

@@ -246,6 +246,8 @@ export async function gatherReferences(env: PromptEnvironment, refs: ReferenceSo
 }
 
 const BASE_ROLE = 'Tu es l\'assistant de rédaction "Second Brain Manager".';
+/** Le résultat suit la langue de la note, pas celle de ces consignes. */
+const SAME_LANGUAGE = 'Écris dans la langue du texte traité (une note en anglais donne un résultat en anglais), sauf si la consigne demande une autre langue.';
 const PLAIN_OUTPUT = 'Renvoie directement le texte résultant sans méta-commentaire, sans introduction, sans conclusion et sans bloc markdown englobant.';
 
 /** Consigne de sortie JSON des champs multiples. */
@@ -272,7 +274,7 @@ export function buildMessages(input: BuildMessagesInput): { messages: ChatMessag
 	const contextBlock = references.length
 		? `<contexte>\n${references.map(r => `### ${r.label}\n${r.content}`).join('\n\n')}\n</contexte>`
 		: '';
-	const rules = [formatRules, outputRule].filter(Boolean).join('\n\n');
+	const rules = [formatRules, SAME_LANGUAGE, outputRule].filter(Boolean).join('\n\n');
 
 	if (usesTargetVariable(input.instruction)) {
 		const system = `${BASE_ROLE}\n${contextBlock ? 'Le bloc <contexte> sert uniquement de référence.\n' : ''}${rules}`;

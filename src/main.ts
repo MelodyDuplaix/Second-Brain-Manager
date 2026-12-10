@@ -28,7 +28,7 @@ import * as ObsidianApi from 'obsidian';
 import type { SettingDefinitionItem, SettingPage } from 'obsidian';
 import { EnergyLevelModal } from './modals/energyLevelModal';
 import { GoogleCalendarSettings, DEFAULT_GOOGLE_CALENDAR_SETTINGS } from './models/googleCalendar';
-import { ConfiguredPrompt, DEFAULT_CONFIGURED_PROMPTS, LEGACY_CORRECT_INSTRUCTIONS, normalizePrompt } from './models/prompt';
+import { ConfiguredPrompt, DEFAULT_CONFIGURED_PROMPTS, LEGACY_CORRECT_INSTRUCTIONS, localizeDefaultPrompts, normalizePrompt } from './models/prompt';
 import { runPrompt, promptBlocker, editorContextInfo } from './services/prompts/promptRunner';
 import { PromptLauncherModal } from './modals/promptLauncherModal';
 import { VaultContextService } from './services/vaultContextService';
@@ -373,6 +373,7 @@ export default class SecondBrainPlugin extends Plugin {
 			if (correct && newDefault && LEGACY_CORRECT_INSTRUCTIONS.includes(correct.systemInstruction)) {
 				correct.systemInstruction = newDefault.systemInstruction;
 			}
+			localizeDefaultPrompts(this.settings.configuredPrompts);
 		}
 		const prompts = this.settings.configuredPrompts ?? (this.settings.configuredPrompts = []);
 		prompts.forEach(p => normalizePrompt(p));
