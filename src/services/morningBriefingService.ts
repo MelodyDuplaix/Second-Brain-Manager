@@ -73,7 +73,7 @@ export const RECOVERY_THRESHOLDS = {
 	overdue: 10,
 	inboxTasks: 12,
 	inboxNotes: 12,
-	inactivityDays: 3
+	inactivityDays: 7
 } as const;
 
 export interface BriefingVaultData {
@@ -329,8 +329,10 @@ export class MorningBriefingService {
 
 		// Récupération de l'horodatage d'activité le plus récent parmi toutes les sources disponibles
 		const candidateTimestamps: number[] = [];
-		if (plugin.pluginData?.lastActiveSession) {
-			const t = new Date(plugin.pluginData.lastActiveSession).getTime();
+		// La session en cours a déjà été enregistrée au chargement : on se fie à la précédente
+		const lastSession = plugin.previousActiveSession !== undefined ? plugin.previousActiveSession : plugin.pluginData?.lastActiveSession;
+		if (lastSession) {
+			const t = new Date(lastSession).getTime();
 			if (!isNaN(t)) candidateTimestamps.push(t);
 		}
 		if (plugin.pluginData?.completionEvents) {
@@ -496,7 +498,7 @@ export class MorningBriefingService {
 			.filter(p => !dismissed.includes(noteKey(p.path)));
 		const previousFocus = this.resolvePreviousFocus(lastFocusBefore(memory, dateStr), exclusionRules.filter(results.flat()), dateStr);
 
-		// Déclenchement automatique du mode Reprise & Décongestion si fort encombrement ou pause prolongée (>= 3 jours),
+		// Déclenchement automatique du mode Reprise & Décongestion si fort encombrement ou pause prolongée (une semaine),
 		// ou à la demande. Les notes à traiter une par une (mode « traiter ») ne déclenchent pas un tri général
 		const notesClutter = prefs.inboxMode === 'file' && inboxNotePreviews.length >= RECOVERY_THRESHOLDS.inboxNotes;
 		const isCluttered = overdueTasks.length >= RECOVERY_THRESHOLDS.overdue

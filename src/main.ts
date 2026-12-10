@@ -1675,8 +1675,12 @@ export default class SecondBrainPlugin extends Plugin {
 			: energy);
 	}
 
+	/** Session précédente, lue avant que celle-ci ne l'écrase : c'est elle qui mesure la durée d'absence. */
+	public previousActiveSession: string | undefined;
+
 	public async touchActiveSession(): Promise<void> {
 		if (this.pluginData) {
+			if (this.previousActiveSession === undefined) this.previousActiveSession = this.pluginData.lastActiveSession ?? '';
 			this.pluginData.lastActiveSession = new Date().toISOString();
 			await this.savePluginData();
 		}

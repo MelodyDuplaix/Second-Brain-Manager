@@ -197,6 +197,29 @@ describe('MorningBriefingService', () => {
 		expect((await collect(2, true)).isRecoveryMode).toBe(true);
 	});
 
+	it('measures the time away from the previous session, not the one just started', async () => {
+		vi.spyOn(VaultContextService.prototype, 'getFilterService').mockReturnValue({
+			isFolderExcluded: () => false, isFileNameExcluded: () => false, isFileExcluded: () => false,
+			isTaskPrioritized: () => false, getPriorityTags: () => [], getPriorityProperties: () => []
+		} as any);
+		vi.spyOn(VaultContextService.prototype, 'getVaultStructure').mockReturnValue({
+			folders: [], projects: [], contacts: [], domains: [], inboxFiles: [], templates: [], totalMarkdownFiles: 0
+		});
+		vi.spyOn(VaultContextService.prototype, 'getOrCreateDailyNote').mockResolvedValue({ path: 'j.md', content: '' } as any);
+		vi.spyOn(VaultContextService.prototype, 'getDailyNote').mockResolvedValue({ content: '' } as any);
+		const app = { vault: { getMarkdownFiles: () => [], cachedRead: async () => '' } } as unknown as App;
+		const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString();
+		const collect = (previous: string) => MorningBriefingService.collectBriefingData(app, {
+			settings: { ...DEFAULT_SETTINGS, energyLevel: 5 },
+			isFeatureEnabled: () => false,
+			previousActiveSession: previous,
+			pluginData: { lastActiveSession: new Date().toISOString() }
+		} as any);
+
+		expect((await collect(daysAgo(6))).isRecoveryMode).toBe(false);
+		expect((await collect(daysAgo(8))).isRecoveryMode).toBe(true);
+	});
+
 	it('excludes completed and cancelled tasks even if they appear in input sections', () => {
 		const completedTask: ObsidianTask = {
 			...mockTasks[0],

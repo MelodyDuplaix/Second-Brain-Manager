@@ -3,7 +3,7 @@ import { localYmd } from '../utils/date';
 import { ItemView, WorkspaceLeaf, Notice, MarkdownRenderer, setIcon } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import { MatrixFeature } from '../adapters/matrixAdapter';
-import { MorningBriefingService, BriefingVaultData } from '../services/morningBriefingService';
+import { MorningBriefingService, BriefingVaultData, RECOVERY_THRESHOLDS } from '../services/morningBriefingService';
 import { SecretsManagementModal } from '../modals/secretsManagementModal';
 import { ModelPickerModal } from '../modals/modelPickerModal';
 import { ContextPickerModal, ContextItem } from '../modals/contextPickerModal';
@@ -501,7 +501,7 @@ export class BriefingView extends ItemView {
 			if (data.isRecoveryMode || data.isCluttered) {
 				const parts = [
 					plan.decisions.length ? t('brief.decisions', { count: plan.decisions.length }) : '',
-					data.inactivityDays && data.inactivityDays >= 3 ? (data.inactivityText || '') : ''
+					data.inactivityDays && data.inactivityDays >= RECOVERY_THRESHOLDS.inactivityDays ? (data.inactivityText || '') : ''
 				].filter(Boolean);
 				const banner = display.createDiv({ cls: 'sbm-clutter-alert-banner is-recovery-active' });
 				const infoBox = banner.createDiv({ cls: 'sbm-clutter-info' });

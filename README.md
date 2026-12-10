@@ -14,7 +14,7 @@ Plan your day from the notes you already have. Second Brain Manager reads the ta
 
 Pick your energy level for the day, optionally a project to focus on, and the plugin builds a realistic plan: one main task, a few that fit your energy, the overdue items worth a decision, and what is coming up next. It looks at how much you actually finish on a typical day instead of handing you a list of twenty things.
 
-Every task in the plan is a live card: you can complete, pause, postpone or open it without leaving the briefing. You can also answer the briefing ("lighten my day", "move everything overdue to tomorrow") and it adjusts. There is a matching evening review, and a "get back on track" mode after a few days away.
+Every task in the plan is a live card: you can complete, pause, postpone or open it without leaving the briefing. You can also answer the briefing ("lighten my day", "move everything overdue to tomorrow") and it adjusts. There is a matching evening review, and a recovery mode for when things have piled up (after a week away, or on demand).
 
 ![Morning briefing](docs/images/briefing.png)
 
