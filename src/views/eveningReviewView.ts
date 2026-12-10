@@ -179,19 +179,19 @@ export class EveningReviewView extends ItemView {
 		const c1 = statsGrid.createDiv({ cls: 'sbm-evening-preflight-stat-card is-success' });
 		c1.createSpan({ cls: 'sbm-stat-icon', text: '✅' });
 		c1.createSpan({ cls: 'sbm-stat-value', text: `${completedCount}` });
-		c1.createSpan({ cls: 'sbm-stat-label', text: t('eve.doneLabel') });
+		c1.createSpan({ cls: 'sbm-stat-label', text: t('eve.doneLabel', { count: completedCount }) });
 
 		if (this.plugin.isFeatureEnabled('gamification')) {
 			const c2 = statsGrid.createDiv({ cls: 'sbm-evening-preflight-stat-card is-coins' });
 			c2.createSpan({ cls: 'sbm-stat-icon', text: '🪙' });
 			c2.createSpan({ cls: 'sbm-stat-value', text: `+${coinsCount}` });
-			c2.createSpan({ cls: 'sbm-stat-label', text: t('eve.coinsLabel') });
+			c2.createSpan({ cls: 'sbm-stat-label', text: t('eve.coinsLabel', { count: coinsCount }) });
 		}
 
 		const c3 = statsGrid.createDiv({ cls: 'sbm-evening-preflight-stat-card is-pending' });
 		c3.createSpan({ cls: 'sbm-stat-icon', text: '⏳' });
 		c3.createSpan({ cls: 'sbm-stat-value', text: `${unfinishedCount}` });
-		c3.createSpan({ cls: 'sbm-stat-label', text: t('eve.leftLabel') });
+		c3.createSpan({ cls: 'sbm-stat-label', text: t('eve.leftLabel', { count: unfinishedCount }) });
 
 		const c4 = statsGrid.createDiv({ cls: 'sbm-evening-preflight-stat-card is-warning' });
 		c4.createSpan({ cls: 'sbm-stat-icon', text: '⚠️' });

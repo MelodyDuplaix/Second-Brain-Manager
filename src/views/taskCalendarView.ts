@@ -3421,7 +3421,10 @@ export class TaskCalendarView extends ItemView {
 		const section = this.agendaEl.querySelector<HTMLElement>(`.sbm-tcal-agenda-day[data-day="${day}"]`);
 		if (!section) return;
 		const scroller = this.agendaScroller;
-		const offset = section.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 4;
+		// Le séparateur de mois reste collé en haut : le jour visé doit commencer juste en dessous
+		const month = this.agendaEl.querySelector<HTMLElement>('.sbm-tcal-agenda-month');
+		const stickyHeight = month ? month.offsetHeight : 0;
+		const offset = section.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - stickyHeight - 4;
 		this.agendaScrollLockUntil = Date.now() + (smooth ? 1000 : 150);
 		scroller.scrollTo({ top: Math.max(0, offset), behavior: smooth ? 'smooth' : 'auto' });
 		this.updateAgendaTitle();

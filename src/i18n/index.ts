@@ -9,6 +9,14 @@ type Vars = Record<string, string | number>;
 const TABLES: Record<Locale, Record<TranslationKey, string>> = { en, fr };
 
 let cached: Locale | null = null;
+let rules: { locale: Locale; rules: Intl.PluralRules } | null = null;
+
+/** Règle de pluriel de la langue de l'interface (en français, 0 et 1 sont au singulier). */
+function pluralRules(): Intl.PluralRules {
+	const current = locale();
+	if (!rules || rules.locale !== current) rules = { locale: current, rules: new Intl.PluralRules(current) };
+	return rules.rules;
+}
 
 /** Langue de l'interface : celle d'Obsidian si elle est traduite, l'anglais sinon. */
 export function locale(): Locale {
@@ -37,7 +45,12 @@ export function dateLocale(): string {
 export function t(key: TranslationKey, vars?: Vars): string {
 	const text = TABLES[locale()][key] ?? en[key] ?? key;
 	if (!vars) return text;
-	return text.replace(/\{(\w+)\}/g, (match, name: string) => (name in vars ? String(vars[name]) : match));
+	// `{nom}` : valeur ; `{nom|singulier|pluriel}` : forme choisie selon la règle de pluriel de la langue
+	return text.replace(/\{(\w+)(?:\|([^|{}]*)\|([^|{}]*))?\}/g, (match, name: string, one?: string, other?: string) => {
+		if (!(name in vars)) return match;
+		if (one === undefined || other === undefined) return String(vars[name]);
+		return pluralRules().select(Number(vars[name])) === 'one' ? one : other;
+	});
 }
 
 /**

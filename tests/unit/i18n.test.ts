@@ -70,6 +70,23 @@ describe('withLanguageDirective', () => {
 		expect(out[0].role).toBe('system');
 		expect(out[1].content).toBe('Hi');
 	});
+	it('picks the singular or plural form for the count', () => {
+		setLocale('en');
+		expect(t('cal.countEntries', { count: 1 })).toBe('1 entry');
+		expect(t('cal.countEntries', { count: 5 })).toBe('5 entries');
+		expect(t('cal.countEntries', { count: 0 })).toBe('0 entries');
+		setLocale('fr');
+		expect(t('cal.countEntries', { count: 0 })).toBe('0 entrée');
+		expect(t('cal.countEntries', { count: 2 })).toBe('2 entrées');
+	});
+
+	it('leaves no "(s)" style plural behind a count', () => {
+		const leftovers = [...Object.entries(en), ...Object.entries(fr)]
+			.filter(([, text]) => /\{\w+\}[^{]*\w\((s|x|es|y\/ies)\)/.test(text))
+			.map(([key]) => key);
+		expect(leftovers).toEqual([]);
+	});
+
 	it('recognises a default text in any language', () => {
 		expect(isDefaultText('prompt.summarize.name', fr['prompt.summarize.name'])).toBe(true);
 		expect(isDefaultText('prompt.summarize.name', en['prompt.summarize.name'])).toBe(true);
