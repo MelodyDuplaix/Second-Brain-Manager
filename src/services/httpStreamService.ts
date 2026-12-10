@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { toError } from '../utils/text';
 import { requestUrl } from 'obsidian';
 import { LineSplitter, parseOpenAIPayload, readLines, sseData } from './streamParsing';
@@ -98,7 +99,7 @@ export class HttpStreamService {
 				if (isAbort(nodeErr, signal) || (nodeErr instanceof Error && nodeErr.name === 'StreamError')) throw nodeErr;
 				const isHttpError = nodeErr && typeof nodeErr === 'object' && 'isHttpError' in nodeErr;
 				// Si le serveur distant a retourné un code d'erreur HTTP explicite (ex: 400 validation, 401 auth), propager directement
-				if (isHttpError || (nodeErr instanceof Error && nodeErr.message.includes('Erreur API'))) {
+				if (isHttpError) {
 					throw nodeErr;
 				}
 				console.warn('[HttpStreamService] streamViaNode a échoué (module/réseau), repli sur fetch/requestUrl :', nodeErr);
@@ -186,7 +187,7 @@ export class HttpStreamService {
 						} catch {
 							// garder errorBody brut
 						}
-						const err = new Error(`Erreur API (${res.statusCode}) : ${detail}`);
+						const err = new Error(t('http.apiError', { status: res.statusCode ?? 0, detail }));
 						Object.assign(err, { isHttpError: true, statusCode: res.statusCode });
 						reject(toError(err));
 					});
@@ -239,7 +240,7 @@ export class HttpStreamService {
 			if (signal) {
 				signal.addEventListener('abort', () => {
 					req.destroy();
-					const abortErr = new Error('Requête annulée par l\'utilisateur.');
+					const abortErr = new Error(t('http.cancelled'));
 					abortErr.name = 'AbortError';
 					reject(abortErr);
 				});
@@ -275,7 +276,7 @@ export class HttpStreamService {
 		});
 
 		if (response.status < 200 || response.status >= 300) {
-			throw new Error(`Erreur API (${response.status}) : ${response.text}`);
+			throw new Error(t('http.apiError2', { status: response.status, detail: response.text }));
 		}
 
 		let extractedText = '';

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { CalendarRole } from '../models/googleCalendar';
 import { TaskPriority } from '../models/task';
 import { MatrixQuadrant } from '../adapters/matrixAdapter';
@@ -57,11 +58,11 @@ export const DEFAULT_CALENDAR_FILTER: CalendarFilter = {
 const all = (patch: Partial<CalendarFilter>): CalendarFilter => ({ ...DEFAULT_CALENDAR_FILTER, ...patch });
 
 export const BUILTIN_FILTER_PRESETS: CalendarFilterPreset[] = [
-	{ id: 'builtin:all', name: 'Tout', icon: 'layers', builtin: true, filter: all({}) },
-	{ id: 'builtin:mine', name: 'Mon agenda', icon: 'user', builtin: true, filter: all({ hiddenRoles: ['secondary', 'other_person'] }) },
-	{ id: 'builtin:tasks', name: 'Tâches', icon: 'list-checks', builtin: true, filter: all({ showEvents: false, showEntries: false }) },
-	{ id: 'builtin:events', name: 'Rendez-vous', icon: 'calendar', builtin: true, filter: all({ showTasks: false }) },
-	{ id: 'builtin:todo', name: 'À faire', icon: 'circle', builtin: true, filter: all({ showDone: false, showEvents: false }) }
+	{ id: 'builtin:all', name: t('cf.preset.all'), icon: 'layers', builtin: true, filter: all({}) },
+	{ id: 'builtin:mine', name: t('cf.preset.mine'), icon: 'user', builtin: true, filter: all({ hiddenRoles: ['secondary', 'other_person'] }) },
+	{ id: 'builtin:tasks', name: t('filter.tasks'), icon: 'list-checks', builtin: true, filter: all({ showEvents: false, showEntries: false }) },
+	{ id: 'builtin:events', name: t('cf.preset.events'), icon: 'calendar', builtin: true, filter: all({ showTasks: false }) },
+	{ id: 'builtin:todo', name: t('tstatus.todo'), icon: 'circle', builtin: true, filter: all({ showDone: false, showEvents: false }) }
 ];
 
 /** Préréglages qui n'ont de sens qu'avec Google Agenda connecté */
@@ -121,15 +122,15 @@ export function isPresetModified(preset: CalendarFilterPreset): boolean {
 }
 
 export const ROLE_LABELS: Record<Exclude<CalendarRole, 'ignore'>, string> = {
-	primary: 'Principal',
-	secondary: 'Secondaires',
-	other_person: 'Autres personnes'
+	primary: t('cf.role.primary'),
+	secondary: t('cf.role.secondary'),
+	other_person: t('cf.role.others')
 };
 
 const ROLE_HIDDEN_LABELS: Record<Exclude<CalendarRole, 'ignore'>, string> = {
-	primary: 'Sans agenda principal',
-	secondary: 'Sans secondaires',
-	other_person: 'Sans autres personnes'
+	primary: t('cf.hide.primary'),
+	secondary: t('cf.hide.secondary'),
+	other_person: t('cf.hide.others')
 };
 
 const ROLES: CalendarRole[] = ['primary', 'secondary', 'other_person'];
@@ -190,7 +191,7 @@ export function matchesDelegationFilter(
 
 /** Libellé d'une catégorie de personnes, à partir des personnes connues. */
 export function delegationLabel(key: string, people: Array<{ key: string; name: string }> = []): string {
-	if (key === DELEGATION_SELF) return 'Les miennes';
+	if (key === DELEGATION_SELF) return t('filter.mine');
 	if (key === DELEGATION_OTHERS) return DelegationFeature.labels().othersChip;
 	const person = people.find(p => p.key === key);
 	return person ? person.name : key.slice(7);
@@ -291,7 +292,7 @@ export interface TaskGroupOption {
 }
 
 const PRIORITY_ORDER: Array<[Exclude<TaskPriority, 'normal'>, string]> = [
-	['highest', '🔺 Maximale'], ['high', '⏫ Haute'], ['medium', '🔼 Moyenne'], ['low', '🔽 Basse'], ['lowest', '⏬ Minimale']
+	['highest', t('cf.prio.highest')], ['high', t('prio.high')], ['medium', t('prio.medium')], ['low', t('prio.low')], ['lowest', t('cf.prio.lowest')]
 ];
 
 export function taskGroupOptions(matrixEnabled: boolean): TaskGroupOption[] {
@@ -301,12 +302,12 @@ export function taskGroupOptions(matrixEnabled: boolean): TaskGroupOption[] {
 			{ key: 'q2', label: 'Q2', color: 'var(--tcal-q2)' },
 			{ key: 'q3', label: 'Q3', color: 'var(--tcal-q3)' },
 			{ key: 'q4', label: 'Q4', color: 'var(--tcal-q4)' },
-			{ key: 'none', label: 'Sans quadrant', color: 'var(--tcal-task)' }
+			{ key: 'none', label: t('cf.noQuadrant'), color: 'var(--tcal-task)' }
 		];
 	}
 	return [
 		...PRIORITY_ORDER.map(([p, label]) => ({ key: `prio:${p}`, label, color: `var(--tcal-prio-${p})` })),
-		{ key: 'none', label: 'Sans priorité', color: 'var(--tcal-task)' }
+		{ key: 'none', label: t('cf.noPriority'), color: 'var(--tcal-task)' }
 	];
 }
 
@@ -390,7 +391,7 @@ export function describeFilter(
 		chips.push({
 			id: 'text',
 			label: `« ${text.length > 18 ? `${text.slice(0, 17)}…` : text} »`,
-			detail: `Description contenant « ${text} »`,
+			detail: t('cf.textDetail', { text }),
 			icon: 'search'
 		});
 	}
@@ -399,7 +400,7 @@ export function describeFilter(
 		chips.push({
 			id: 'tags',
 			label: wanted.length <= 2 ? wanted.map(t => `#${t}`).join(', ') : `${wanted.length} tags`,
-			detail: `Au moins un de : ${wanted.map(t => `#${t}`).join(', ')}`,
+			detail: t('cf.tagsDetail', { tags: wanted.map(tag => `#${tag}`).join(', ') }),
 			icon: 'tag'
 		});
 	}
@@ -407,18 +408,18 @@ export function describeFilter(
 	if (excluded.length) {
 		chips.push({
 			id: 'tags-excluded',
-			label: excluded.length === 1 ? `Sans #${excluded[0]}` : `${excluded.length} tags exclus`,
-			detail: `Sans : ${excluded.map(t => `#${t}`).join(', ')}`,
+			label: excluded.length === 1 ? t('cf.withoutTag', { tag: excluded[0] }) : t('cf.excludedTags', { count: excluded.length }),
+			detail: t('cf.withoutDetail', { tags: excluded.map(tag => `#${tag}`).join(', ') }),
 			icon: 'tag'
 		});
 	}
-	if (!filter.showTasks) chips.push({ id: 'tasks', label: 'Sans tâches', icon: 'list-checks' });
-	if (!filter.showDone) chips.push({ id: 'done', label: 'Terminées masquées', icon: 'check-circle-2' });
+	if (!filter.showTasks) chips.push({ id: 'tasks', label: t('cf.noTasks'), icon: 'list-checks' });
+	if (!filter.showDone) chips.push({ id: 'done', label: t('cf.doneHidden'), icon: 'check-circle-2' });
 	if (filter.showTasks) {
 		const groups = activeTaskGroups(filter, ctx.matrixEnabled);
 		if (groups) {
 			const labels = taskGroupOptions(ctx.matrixEnabled).filter(o => groups.has(o.key)).map(o => o.label);
-			const kind = ctx.matrixEnabled ? 'quadrants' : 'priorités';
+			const kind = ctx.matrixEnabled ? t('cf.quadrantsWord') : t('cf.prioritiesWord');
 			chips.push({
 				id: 'groups',
 				label: labels.length <= 2 ? labels.join(', ') : `${labels.length} ${kind}`,
@@ -431,15 +432,15 @@ export function describeFilter(
 		const labels = filter.delegation.map(k => delegationLabel(k, ctx.people));
 		chips.push({
 			id: 'delegation',
-			label: labels.length <= 2 ? labels.join(', ') : `${labels.length} personnes`,
+			label: labels.length <= 2 ? labels.join(', ') : t('cf.people', { count: labels.length }),
 			detail: `${DelegationFeature.labels().section} : ${labels.join(', ')}`,
 			icon: 'user-check'
 		});
 	}
-	if (ctx.entriesAvailable && !filter.showEntries) chips.push({ id: 'entries', label: 'Sans entrées', icon: 'clock' });
+	if (ctx.entriesAvailable && !filter.showEntries) chips.push({ id: 'entries', label: t('cf.noEntries'), icon: 'clock' });
 	if (ctx.googleReady) {
 		if (!filter.showEvents) {
-			chips.push({ id: 'events', label: 'Sans événements', icon: 'calendar-off' });
+			chips.push({ id: 'events', label: t('cf.noEvents'), icon: 'calendar-off' });
 		} else {
 			const present = new Set(ctx.legend.map(l => l.role));
 			for (const role of filter.hiddenRoles) {
@@ -447,8 +448,8 @@ export function describeFilter(
 				chips.push({ id: `role:${role}`, label: ROLE_HIDDEN_LABELS[role], icon: 'eye-off' });
 			}
 			const hiddenOne = ctx.legend.filter(l => filter.hiddenCalendars.includes(l.id) && !filter.hiddenRoles.includes(l.role));
-			if (hiddenOne.length === 1) chips.push({ id: 'calendars', label: `${hiddenOne[0].name} masqué`, icon: 'eye-off' });
-			else if (hiddenOne.length > 1) chips.push({ id: 'calendars', label: `${hiddenOne.length} agendas masqués`, icon: 'eye-off' });
+			if (hiddenOne.length === 1) chips.push({ id: 'calendars', label: t('cf.calHidden', { name: hiddenOne[0].name }), icon: 'eye-off' });
+			else if (hiddenOne.length > 1) chips.push({ id: 'calendars', label: t('cf.calsHidden', { count: hiddenOne.length }), icon: 'eye-off' });
 		}
 	}
 	return chips;

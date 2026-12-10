@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { toError } from '../utils/text';
 export interface AudioRecordingResult {
 	blob: Blob;
@@ -79,9 +80,9 @@ export class AudioRecorderService {
 			this.cleanup();
 			const msg = err instanceof Error ? err.message : String(err);
 			if (msg.includes('Permission denied') || msg.includes('NotAllowedError')) {
-				throw new Error('Accès au microphone refusé. Veuillez autoriser l\'accès au micro dans les réglages.');
+				throw new Error(t('audio.denied'));
 			}
-			throw new Error(`Impossible de démarrer l'enregistrement audio : ${msg}`);
+			throw new Error(t('audio.startFailed', { message: msg }));
 		}
 	}
 

@@ -1,3 +1,4 @@
+import { dateLocale } from '../i18n';
 import { App, TFile, normalizePath } from 'obsidian';
 import { ObsidianTask, TaskPriority } from '../models/task';
 import { TaskParser } from '../parsers/taskParser';
@@ -98,7 +99,7 @@ export class CalendarDate {
 	}
 
 	public static format(iso: string, opts: Intl.DateTimeFormatOptions): string {
-		return new Intl.DateTimeFormat('fr-FR', opts).format(this.fromISO(iso));
+		return new Intl.DateTimeFormat(dateLocale(), opts).format(this.fromISO(iso));
 	}
 
 	/** Libellé relatif court : "Aujourd'hui", "Demain", "Hier", sinon "mar. 12 nov.". */

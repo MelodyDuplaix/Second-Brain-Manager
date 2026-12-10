@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { App } from 'obsidian';
 import { GoogleCalendarEvent } from '../models/googleCalendar';
 import { GoogleCalendarService } from './googleCalendarService';
@@ -198,7 +199,7 @@ export class CalendarTaskSyncService {
 				tasksAlreadyExisting: 0,
 				createdTasks: [],
 				skippedTasks: [],
-				error: 'Google Calendar n\'est pas configuré ou connecté. Veuillez renseigner vos identifiants dans les réglages du plugin.'
+				error: t('csync.notConfigured')
 			};
 		}
 
@@ -219,7 +220,7 @@ export class CalendarTaskSyncService {
 				tasksAlreadyExisting: 0,
 				createdTasks: [],
 				skippedTasks: [],
-				error: `Erreur lors de la récupération des événements Google Calendar : ${errorMsg}`
+				error: t('csync.fetchError', { message: errorMsg })
 			};
 		}
 

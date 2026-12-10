@@ -1,4 +1,4 @@
-import { t } from '../i18n';
+import { t, dateLocale } from '../i18n';
 import { ItemView, WorkspaceLeaf, Notice, MarkdownRenderer, setIcon } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import { TaskParser } from '../parsers/taskParser';
@@ -12,7 +12,7 @@ import { ChatMessage } from '../models/llm';
 import SecondBrainPlugin from '../main';
 import { renderBriefingTuneBar } from './briefingTuneBar';
 import { normalizeBriefingMemory, setFocusOutcome } from '../models/briefingMemory';
-
+
 import { asyncHandler } from '../utils/asyncHandler';
 export const VIEW_TYPE_EVENING_REVIEW = 'sbm-evening-review-view';
 
@@ -69,7 +69,7 @@ export class EveningReviewView extends ItemView {
 		container.addClass('sbm-briefing-view-container');
 		container.addClass('sbm-evening-view-container');
 
-		const todayFormatted = new Date().toLocaleDateString('fr-FR', {
+		const todayFormatted = new Date().toLocaleDateString(dateLocale(), {
 			weekday: 'long',
 			day: 'numeric',
 			month: 'long',

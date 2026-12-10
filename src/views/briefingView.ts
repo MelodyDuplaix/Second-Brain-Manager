@@ -1,4 +1,4 @@
-import { t } from '../i18n';
+import { t, dateLocale } from '../i18n';
 import { ItemView, WorkspaceLeaf, Notice, MarkdownRenderer, setIcon } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import { MatrixFeature } from '../adapters/matrixAdapter';
@@ -16,7 +16,7 @@ import { buildDayPlan, planToMarkdown } from '../services/briefingPlan';
 import { localDateStr } from '../services/briefingContext';
 import { DEFAULT_BRIEFING_PREFERENCES } from '../models/briefingPreferences';
 import { DecisionList, PlanCardsContext, renderAgenda, renderPlan, renderPreviousFocus, renderUpcoming } from './briefingPlanCards';
-
+
 import { asyncHandler } from '../utils/asyncHandler';
 export const VIEW_TYPE_BRIEFING = 'sbm-briefing-view';
 
@@ -94,7 +94,7 @@ export class BriefingView extends ItemView {
 		container.addClass('sbm-briefing-view-container');
 
 		const currentEnergy = this.selectedEnergy;
-		const todayFormatted = new Date().toLocaleDateString('fr-FR', {
+		const todayFormatted = new Date().toLocaleDateString(dateLocale(), {
 			weekday: 'long',
 			day: 'numeric',
 			month: 'long',

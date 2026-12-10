@@ -1,4 +1,4 @@
-import { t } from '../i18n';
+import { t, dateLocale } from '../i18n';
 import { ItemView, WorkspaceLeaf, Notice, MarkdownRenderer, setIcon } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import { TaskParser } from '../parsers/taskParser';
@@ -11,7 +11,7 @@ import { RecoveryService, RecoveryVaultData } from '../services/recoveryService'
 import { SecretsManagementModal } from '../modals/secretsManagementModal';
 import { ChatMessage } from '../models/llm';
 import SecondBrainPlugin from '../main';
-
+
 import { asyncHandler } from '../utils/asyncHandler';
 export const VIEW_TYPE_RECOVERY = 'sbm-recovery-view';
 
@@ -76,7 +76,7 @@ export class RecoveryView extends ItemView {
 		container.addClass('sbm-briefing-view-container');
 		container.addClass('sbm-recovery-view-container');
 
-		const todayFormatted = new Date().toLocaleDateString('fr-FR', {
+		const todayFormatted = new Date().toLocaleDateString(dateLocale(), {
 			weekday: 'long',
 			day: 'numeric',
 			month: 'long',

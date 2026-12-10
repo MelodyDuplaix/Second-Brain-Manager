@@ -1,10 +1,10 @@
-import { t } from '../i18n';
+import { t, dateLocale } from '../i18n';
 import { ItemView, WorkspaceLeaf, Notice, setIcon, Modal, App } from 'obsidian';
 import { GamificationService } from '../services/gamificationService';
 import { DomUtils } from '../utils/domUtils';
 import { BADGE_CATEGORY_LABELS, BadgeDefinition, RewardPurchase, getActiveBadgeDefinitions } from '../models/gamification';
 import SecondBrainPlugin from '../main';
-
+
 import { asyncHandler } from '../utils/asyncHandler';
 export const VIEW_TYPE_GAMIFICATION_HISTORY = 'sbm-gamification-history-view';
 
@@ -199,7 +199,7 @@ export class GamificationHistoryView extends ItemView {
 
 		const footerEl = card.createDiv({ cls: 'sbm-badge-footer' });
 		if (isUnlocked) {
-			const dateStr = userBadge.unlockedAt ? new Date(userBadge.unlockedAt).toLocaleDateString('fr-FR') : t('gam.obtained');
+			const dateStr = userBadge.unlockedAt ? new Date(userBadge.unlockedAt).toLocaleDateString(dateLocale()) : t('gam.obtained');
 			footerEl.createSpan({ text: t('gam.unlockedOn', { date: dateStr }), cls: 'sbm-badge-unlocked-tag' });
 		} else {
 			const progressWrap = footerEl.createDiv({ cls: 'sbm-badge-progress-wrap' });
@@ -282,7 +282,7 @@ export class GamificationHistoryView extends ItemView {
 			row.createSpan({ cls: 'sbm-shop-history-name', text: `🎁 ${p.rewardName}` });
 			row.createSpan({
 				cls: 'sbm-shop-history-date',
-				text: new Date(p.purchasedAt).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
+				text: new Date(p.purchasedAt).toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' })
 			});
 			row.createSpan({ cls: 'sbm-shop-history-cost', text: `−${p.cost} 🪙` });
 			const undo = row.createEl('button', { cls: 'sbm-shop-undo-btn clickable-icon' });
@@ -383,7 +383,7 @@ export class GamificationHistoryView extends ItemView {
 			mainInfo.createDiv({ cls: 'sbm-history-task-text', text: item.taskText });
 
 			const metaInfo = mainInfo.createDiv({ cls: 'sbm-history-meta' });
-			const dateFormatted = new Date(item.completedAt).toLocaleString('fr-FR', {
+			const dateFormatted = new Date(item.completedAt).toLocaleString(dateLocale(), {
 				dateStyle: 'short',
 				timeStyle: 'short'
 			});
@@ -425,7 +425,7 @@ export class GamificationHistoryView extends ItemView {
 		const metaInfo = mainInfo.createDiv({ cls: 'sbm-history-meta' });
 		metaInfo.createSpan({
 			cls: 'sbm-history-date',
-			text: new Date(p.purchasedAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
+			text: new Date(p.purchasedAt).toLocaleString(dateLocale(), { dateStyle: 'short', timeStyle: 'short' })
 		});
 		metaInfo.createSpan({ cls: 'sbm-tag-pill sbm-history-purchase-pill', text: t('gam.reward') });
 

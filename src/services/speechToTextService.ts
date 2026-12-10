@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import SecondBrainPlugin from '../main';
 import { AudioRecorderService } from './audioRecorderService';
 
@@ -155,7 +156,7 @@ export class SpeechToTextService {
 				this.workerInstance = worker;
 				resolve(worker);
 			} catch (err) {
-				reject(new Error(`Impossible de démarrer le worker Whisper : ${err instanceof Error ? err.message : String(err)}`));
+				reject(new Error(t('stt.workerStart', { message: err instanceof Error ? err.message : String(err) })));
 			}
 		});
 	}
@@ -212,7 +213,7 @@ export class SpeechToTextService {
 					cleanup();
 					onProgress?.({
 						stage: 'success',
-						message: 'Terminé'
+						message: t('stt.done')
 					});
 					resolve({
 						text: data.text || '',
@@ -233,9 +234,9 @@ export class SpeechToTextService {
 				cleanup();
 				onProgress?.({
 					stage: 'error',
-					message: err.message || 'Échec du worker'
+					message: err.message || t('stt.workerFailed')
 				});
-				reject(new Error(`Erreur Worker Whisper : ${err.message || 'Échec du worker'}`));
+				reject(new Error(t('stt.workerError', { message: err.message || t('stt.workerFailed') })));
 			};
 
 			const cleanup = () => {

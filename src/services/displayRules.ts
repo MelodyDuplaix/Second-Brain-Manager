@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 /**
  * Règles d'affichage du calendrier, définies dans les réglages.
  *
@@ -71,41 +72,41 @@ export interface PriorityRule extends DisplayRuleBase {
 }
 
 export const PRIORITY_LEVELS: Array<{ value: PriorityLevel; label: string }> = [
-	{ value: 'first', label: 'En premier' },
-	{ value: 'higher', label: 'Plus haut' },
-	{ value: 'lower', label: 'Plus bas' },
-	{ value: 'last', label: 'En dernier' },
-	{ value: 'hidden', label: 'Masquer' }
+	{ value: 'first', label: t('dr.first') },
+	{ value: 'higher', label: t('dr.higher') },
+	{ value: 'lower', label: t('dr.lower') },
+	{ value: 'last', label: t('dr.last') },
+	{ value: 'hidden', label: t('dr.hide') }
 ];
 
 export const CONDITION_FIELDS: Array<{ value: ConditionField; label: string }> = [
-	{ value: 'text', label: 'Texte' },
-	{ value: 'tag', label: 'Tag' },
-	{ value: 'kind', label: 'Type de bloc' },
-	{ value: 'date', label: 'Date' },
-	{ value: 'status', label: 'Statut' },
-	{ value: 'path', label: 'Note / dossier' },
-	{ value: 'calendar', label: 'Agenda' }
+	{ value: 'text', label: t('entry.text') },
+	{ value: 'tag', label: t('ref.tag') },
+	{ value: 'kind', label: t('dr.blockType') },
+	{ value: 'date', label: t('common.date') },
+	{ value: 'status', label: t('dr.status') },
+	{ value: 'path', label: t('dr.path') },
+	{ value: 'calendar', label: t('plan.agenda') }
 ];
 
 export const KIND_OPTIONS: Array<{ value: RuleItemKind; label: string }> = [
-	{ value: 'task', label: 'Tâche' },
-	{ value: 'event', label: 'Événement' },
-	{ value: 'entry', label: 'Entrée de journal' }
+	{ value: 'task', label: t('newTask.task') },
+	{ value: 'event', label: t('gcal.event') },
+	{ value: 'entry', label: t('dr.entry') }
 ];
 
 export const DATE_OPTIONS: Array<{ value: DateCondition; label: string }> = [
-	{ value: 'none', label: 'Sans date' },
-	{ value: 'past', label: 'Passée' },
-	{ value: 'today', label: 'Aujourd’hui' },
-	{ value: 'tomorrow', label: 'Demain' },
-	{ value: 'next7', label: 'Dans les 7 jours' },
-	{ value: 'future', label: 'À venir' }
+	{ value: 'none', label: t('gcal.noDate') },
+	{ value: 'past', label: t('dr.past') },
+	{ value: 'today', label: t('date.today') },
+	{ value: 'tomorrow', label: t('date.tomorrow') },
+	{ value: 'next7', label: t('dr.next7') },
+	{ value: 'future', label: t('dr.future') }
 ];
 
 export const STATUS_OPTIONS: Array<{ value: 'open' | 'done'; label: string }> = [
-	{ value: 'open', label: 'À faire' },
-	{ value: 'done', label: 'Terminé' }
+	{ value: 'open', label: t('tstatus.todo') },
+	{ value: 'done', label: t('dr.done') }
 ];
 
 /** Rang d'une priorité : les blocs sont triés du plus grand au plus petit, 0 sans règle. */
@@ -227,20 +228,20 @@ export function newRuleId(): string {
 
 /** Résumé lisible des conditions d'une règle, pour la liste des réglages. */
 export function describeConditions(rule: DisplayRuleBase): string {
-	if (!rule.conditions.length) return 'Aucune condition : la règle ne s’applique pas';
+	if (!rule.conditions.length) return t('dr.noCondition');
 	const label = (list: Array<{ value: string; label: string }>, v: string) => list.find(o => o.value === v)?.label || v;
 	const parts = rule.conditions.map(c => {
 		const not = c.negate;
 		switch (c.field) {
-			case 'text': return `${not ? 'ne contient pas' : 'contient'} « ${c.value} »`;
-			case 'tag': return `${not ? 'sans le tag' : 'tag'} ${c.value.startsWith('#') ? c.value : `#${c.value}`}`;
-			case 'kind': return `${not ? 'pas ' : ''}${label(KIND_OPTIONS, c.value).toLowerCase()}`;
-			case 'date': return `date ${not ? 'autre que ' : ''}${label(DATE_OPTIONS, c.value).toLowerCase()}`;
-			case 'status': return `${not ? 'pas ' : ''}${label(STATUS_OPTIONS, c.value).toLowerCase()}`;
-			case 'path': return `note ${not ? 'hors de' : 'dans'} « ${c.value} »`;
-			case 'calendar': return `agenda ${not ? 'autre que' : ''} « ${c.value} »`.replace('  ', ' ');
+			case 'text': return t('dr.contains', { verb: not ? t('dr.notContains') : t('dr.containsWord'), value: c.value });
+			case 'tag': return t('dr.tag', { verb: not ? t('dr.withoutTag') : t('dr.tagWord'), tag: c.value.startsWith('#') ? c.value : `#${c.value}` });
+			case 'kind': return t('dr.kind', { not: not ? t('dr.notWord') : '', value: label(KIND_OPTIONS, c.value).toLowerCase() });
+			case 'date': return t('dr.date', { not: not ? t('dr.otherThan') : '', value: label(DATE_OPTIONS, c.value).toLowerCase() });
+			case 'status': return t('dr.status2', { not: not ? t('dr.notWord') : '', value: label(STATUS_OPTIONS, c.value).toLowerCase() });
+			case 'path': return t('dr.pathCond', { where: not ? t('dr.outside') : t('dr.inside'), value: c.value });
+			case 'calendar': return t('dr.calCond', { not: not ? t('dr.otherThan') : '', value: c.value });
 			default: return '';
 		}
 	}).filter(Boolean);
-	return parts.join(rule.match === 'any' ? ' ou ' : ' et ');
+	return parts.join(rule.match === 'any' ? t('dr.or') : t('exec.and'));
 }

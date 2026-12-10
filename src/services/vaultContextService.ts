@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { App, MarkdownView, TFile, TFolder, WorkspaceLeaf, normalizePath, moment } from 'obsidian';
 import { TemplaterPlugin, communityPlugin, corePluginOptions, executeCommand, isInRootSplit, listCommands } from '../utils/obsidianInternals';
 
@@ -1003,7 +1004,7 @@ export class VaultContextService {
 
 			return executeCommand(this.app, targetCmd.id)
 				? { success: true, commandName: targetCmd.name }
-				: { success: false, error: 'Impossible d\'exécuter la commande demandée.' };
+				: { success: false, error: t('vctx.cmdFailed') };
 		} catch (err) {
 			console.warn('[Second Brain Manager] Erreur lors de l\'exécution de la commande Obsidian:', err);
 			return { success: false, error: String(err) };

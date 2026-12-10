@@ -273,7 +273,7 @@ export class CalendarView extends ItemView {
 		}));
 
 		const monthLabel = miniHeader.createSpan({ cls: 'sbm-mini-cal-month-label' });
-		const monthName = this.miniCalMonth.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+		const monthName = this.miniCalMonth.toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric' });
 		monthLabel.setText(monthName.charAt(0).toUpperCase() + monthName.slice(1));
 		monthLabel.addEventListener('click', asyncHandler(async () => {
 			this.currentDate = new Date();
@@ -361,7 +361,7 @@ export class CalendarView extends ItemView {
 			const eventSummaries = dayEvents.map(e => `• ${e.summary}`).join('\n');
 			cell.title = t('gcal.cellTitle', { date: date.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' }), count: dayEvents.length, list: eventSummaries });
 		} else {
-			cell.title = date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+			cell.title = date.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' });
 		}
 
 		// Clic sur la date -> Déplace la sélection sur ce jour et bascule en mode Jour
@@ -410,7 +410,7 @@ export class CalendarView extends ItemView {
 			});
 
 			const dayHeader = dayCard.createDiv({ cls: 'sbm-week-day-header' });
-			const dayLabel = dayDate.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' });
+			const dayLabel = dayDate.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'short' });
 			dayHeader.createSpan({
 				cls: `sbm-week-day-title ${isToday ? 'is-today' : ''}`,
 				text: isToday ? t('gcal.todayLabel', { date: dayLabel }) : dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1)
@@ -485,7 +485,7 @@ export class CalendarView extends ItemView {
 			else if (diffDays >= 14) relativeLabel = t('gcal.inWeeks', { count: Math.round(diffDays / 7) });
 
 			const sectionHeader = section.createDiv({ cls: 'sbm-schedule-header' });
-			const formattedDate = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+			const formattedDate = d.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' });
 			const titleText = formattedDate.charAt(0).toUpperCase() + formattedDate.slice(1);
 
 			const leftGroup = sectionHeader.createDiv({ cls: 'sbm-schedule-header-left' });
@@ -525,13 +525,13 @@ export class CalendarView extends ItemView {
 		const options: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' };
 		if (this.currentViewMode === 'day') {
 			const isToday = this.formatDateKey(this.currentDate) === this.formatDateKey(new Date());
-			const formatted = this.currentDate.toLocaleDateString('fr-FR', options);
+			const formatted = this.currentDate.toLocaleDateString(dateLocale(), options);
 			const title = formatted.charAt(0).toUpperCase() + formatted.slice(1);
 			return isToday ? t('gcal.todayTitle', { date: title }) : `📅 ${title}`;
 		} else if (this.currentViewMode === 'week') {
 			const { timeMin, timeMax } = this.calculateDateRange();
-			const startStr = timeMin.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-			const endStr = timeMax.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+			const startStr = timeMin.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' });
+			const endStr = timeMax.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' });
 			return t('gcal.weekOf', { start: startStr, end: endStr });
 		} else {
 			return t('gcal.next30');
@@ -585,8 +585,8 @@ export class CalendarView extends ItemView {
 		// Horaires
 		let timeStr = t('gcal.allDay');
 		if (ev.start.dateTime && ev.end.dateTime) {
-			const startTime = new Date(ev.start.dateTime).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-			const endTime = new Date(ev.end.dateTime).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+			const startTime = new Date(ev.start.dateTime).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
+			const endTime = new Date(ev.end.dateTime).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
 			timeStr = `${startTime} - ${endTime}`;
 		}
 

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { GoogleCalendarEvent, GoogleCalendarSettings, CalendarRole } from '../models/googleCalendar';
 import { CalendarDate } from './taskCalendarService';
 
@@ -242,7 +243,7 @@ export function buildCalendarColors(
 }
 
 export function formatEventTime(ev: GoogleCalendarEvent, day: string): { label: string; continues: boolean } {
-	if (ev.allDay || !ev.start?.dateTime) return { label: 'Journée', continues: false };
+	if (ev.allDay || !ev.start?.dateTime) return { label: t('cev.allDayShort'), continues: false };
 	const start = localParts(ev.start.dateTime);
 	if (start.date < day) return { label: '↳', continues: true };
 	return { label: start.time, continues: false };
@@ -251,8 +252,8 @@ export function formatEventTime(ev: GoogleCalendarEvent, day: string): { label: 
 export function formatEventRange(ev: GoogleCalendarEvent): string {
 	if (ev.allDay || !ev.start?.dateTime) {
 		const span = eventDaySpan(ev);
-		if (!span || span.first === span.last) return 'Toute la journée';
-		return `Du ${CalendarDate.format(span.first, { day: 'numeric', month: 'short' })} au ${CalendarDate.format(span.last, { day: 'numeric', month: 'short' })}`;
+		if (!span || span.first === span.last) return t('gcal.allDay');
+		return t('cev.range', { start: CalendarDate.format(span.first, { day: 'numeric', month: 'short' }), end: CalendarDate.format(span.last, { day: 'numeric', month: 'short' }) });
 	}
 	const s = localParts(ev.start.dateTime);
 	if (!ev.end?.dateTime) return s.time;

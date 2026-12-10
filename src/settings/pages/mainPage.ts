@@ -1,4 +1,4 @@
-import { t } from '../../i18n';
+import { t, dateLocale } from '../../i18n';
 import { DropdownComponent, Setting, TextComponent, setIcon, Notice, normalizePath, debounce } from 'obsidian';
 import { BaseSettingsPage } from '../baseSettingsPage';
 import { SettingGroup, SectionOptions } from '../settingGroup';
@@ -1182,7 +1182,7 @@ export class MainPage extends BaseSettingsPage {
 	private renderLlmLimitSettings(aiGroup: SettingGroup): void {
 		const provider = this.plugin.settings.llmProvider;
 		const auto = autoLimits(provider);
-		const fmt = (n: number) => n.toLocaleString('fr-FR');
+		const fmt = (n: number) => n.toLocaleString(dateLocale());
 		const isOllama = provider === 'ollama';
 		const isLmStudio = provider === 'lm-studio' || provider === 'lmstudio';
 		const providerHint = isOllama
