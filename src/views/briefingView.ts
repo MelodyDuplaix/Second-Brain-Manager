@@ -18,6 +18,7 @@ import { DEFAULT_BRIEFING_PREFERENCES } from '../models/briefingPreferences';
 import { DecisionList, PlanCardsContext, renderAgenda, renderPlan, renderPreviousFocus, renderUpcoming } from './briefingPlanCards';
 
 import { asyncHandler } from '../utils/asyncHandler';
+import { cleanAiMarkdown } from '../utils/text';
 export const VIEW_TYPE_BRIEFING = 'sbm-briefing-view';
 
 export class BriefingView extends ItemView {
@@ -519,7 +520,7 @@ export class BriefingView extends ItemView {
 				}
 				wordEl.removeClass('sbm-msg-streaming');
 				wordBody.empty();
-				const cleaned = cleanText.replace(/`(\[\[[^`\]]+\]\])`/g, '$1').trim();
+				const cleaned = cleanAiMarkdown(cleanText).trim();
 				if (cleaned) {
 					await MarkdownRenderer.render(this.app, cleaned, wordBody, '', this);
 				} else {

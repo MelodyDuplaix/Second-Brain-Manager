@@ -1,0 +1,266 @@
+# Second Brain Manager: user guide
+
+This guide covers every feature, including the shortcuts and gestures that are easy to miss. For an overview with screenshots, see the [README](README.md).
+
+- [Tasks: the syntax the plugin reads](#tasks-the-syntax-the-plugin-reads)
+- [Morning briefing](#morning-briefing)
+- [Evening review](#evening-review)
+- [Calendar](#calendar)
+- [AI chat](#ai-chat)
+- [AI actions on notes](#ai-actions-on-notes)
+- [Dashboard](#dashboard)
+- [Rewards](#rewards)
+- [Voice dictation](#voice-dictation)
+- [Settings](#settings)
+- [On mobile](#on-mobile)
+
+---
+
+## Tasks: the syntax the plugin reads
+
+The plugin reads ordinary Markdown tasks anywhere in your vault. Three metadata formats are supported, and you can mix them:
+
+```markdown
+- [ ] Draft the homepage copy ⏫ 📅 2026-12-10 #tm/q1 #energie/6 #coins/8
+- [ ] Draft the homepage copy [priority:: high] [due:: 2026-12-10] [energy:: 6]
+- [ ] Draft the homepage copy #priority/high #due/2026-12-10 #energie/6
+```
+
+The first line uses [Tasks plugin](https://github.com/obsidian-tasks-group/obsidian-tasks) emojis, the second [Dataview](https://github.com/blacksmithgu/obsidian-dataview) inline fields, the third plain tags. All three are always read. **Settings → Tasks → Main task metadata format** picks the one the plugin uses when it writes (new tasks, postponed dates, completion), and the AI is told to use it too. Dates can also be written as links (`[[2026-12-10]]`).
+
+| Element | Meaning |
+| --- | --- |
+| `📅` `⏳` `🛫` `🔁` `➕` `✅` | Due, scheduled, start date, recurrence, created, done (Tasks format; `[due:: ]`, `[scheduled:: ]`, `[start:: ]`, `[created:: ]` in Dataview format) |
+| `🔺 ⏫ 🔼 🔽 ⏬` | Priority. You can use tags such as `#priority/high` instead (*Settings → Tasks*) |
+| `#energie/1` to `#energie/10` | How much energy the task takes. The prefix is configurable |
+| `#coins/N` | Coins earned when the task is checked. Without it, an automatic scale is used |
+| `#difficulty/…` | Effort level, used by the automatic coin scale |
+| `#tm/q1` … `#tm/q4` | Eisenhower quadrant (optional, see below) |
+| `#pause` or a status symbol | Task on hold: hidden from briefings until you resume it |
+
+- **Statuses.** The custom statuses defined in the Tasks plugin (`[/]`, `[-]`, `[>]`…) and its global filter are read directly from the Tasks settings.
+- **Tags** can contain accents and non-Latin characters (`#santé`, `#日本`).
+- **Eisenhower quadrants** are optional (*Settings → Tasks → Eisenhower matrix*). They work with TaskMatrix tags, Focus First, or your own tags. When they are off, they disappear everywhere: cards, dashboard, AI prompts, coin scale and trophies. Subtasks keep their indentation when a quadrant changes.
+- **Pausing** a task (the ⏸ button on any task card) marks it with a tag or a status symbol, your choice in *Settings → Tasks → Pausing*. Paused tasks have their own tab in the dashboard.
+- **Exclusions** (*Settings → Tasks → Task exclusions*): tasks ignored everywhere (dashboard, calendar, briefings, AI searches), by tag (subtags and note tags included), word or `/regular expression/`, folder or file (with `*` wildcards) and status. Use **Test the rules** to see what gets excluded. Checking an excluded task earns no coins.
+- **People in tasks** (off by default, *Settings → Features*): `@Sam` in a task. In *Settings → Tasks* you choose what a mention means: the task is **assigned** to that person (it leaves your plan, briefings and coins), they **gave** it to you, or it is just **context**. Fill in your own names so tasks that mention you stay yours. `@[[Claire Dupont]]` and `@"Jean Dupont"` also work, the token (`@`, `de:`, `👤`…) can be changed, and a first name alone is linked to the matching contact note when there is only one.
+
+---
+
+## Morning briefing
+
+Command **Open morning briefing**, or the sun icon in the ribbon.
+
+1. **Prepare**: pick your energy (1 to 10), optionally a focus (folders, files or tags) and a priority or instruction for today ("only the website", "I have a dentist at 3pm").
+2. **Start the briefing.** The AI reads your tasks, your calendar and what you usually get done, and writes a short summary followed by **Today's plan**:
+   - a **main task**, then a few more that fit your energy;
+   - **to decide**: overdue items that need a choice (do, postpone, drop);
+   - **coming up**: what is due in the next few days.
+
+   The number of tasks follows your real pace (tasks finished per active day over the last 14 days) and your energy, not a fixed list.
+3. **Act on the plan.** Each task is a live card: complete, pause, postpone (tomorrow, next work day, next Monday, in a month), open its note, delete. **Schedule for today** gives the recommended tasks today's date.
+4. **Talk to it.** The box at the bottom works like the chat: "lighten my day", "move everything overdue to tomorrow, guilt-free", or the chips above it.
+
+Good to know:
+
+- **Coming back after a break**: when you haven't opened the briefing for a few days, it switches to a "get back on track" mode. It triages what piled up instead of handing you everything at once. The command **Get back on track after a break** opens it directly.
+- **Continuity**: the briefing reads last night's review, and the evening review compares the day with the morning plan.
+- **Nothing is created behind your back**: changes are proposed and you check what to apply. Proposals that duplicate an existing task or appointment are dropped. Accepted tasks go into the note's body (never its properties), at the end of its task section or under the heading set in *Settings → General → New tasks section*.
+- **Daily note**: by default, starting the briefing creates today's daily note from your template and opens it (*Settings → General*). On mobile, the briefing panel stays open.
+- What the AI receives matches your setup: without Google Calendar, rewards or quadrants, it doesn't mention them. A quiet day gives a short briefing.
+
+---
+
+## Evening review
+
+Command **Open evening review**, or the moon icon.
+
+- The header sums up the day: tasks done, coins earned, tasks left.
+- **This morning your priority was "…". Done?** Answer *Done* or *Not yet*. The review takes it into account.
+- **Start the evening review** writes a short recap, a triage of what's left (as task cards you can act on), a look at tomorrow (it knows what is already planned, so it won't overload it) and your inbox notes waiting to be filed.
+- **Save to my daily note** writes the review into today's note. **Move the remaining tasks to tomorrow** does what it says.
+- Chips: *Wrap up my day*, *Move everything to tomorrow*, *Sort my inbox notes*, *Log it in my journal*, *Debrief my day*, or type your own request.
+
+---
+
+## Calendar
+
+Commands **Open calendar in the main area** and **Open calendar (sidebar)**. The calendar shows your dated tasks, the timed lines of your daily notes, and, if connected, your Google Calendar events.
+
+### Views and keyboard shortcuts
+
+Click inside the calendar first so it has focus.
+
+| Key | Action |
+| --- | --- |
+| `←` `→` | Previous / next day, week or month |
+| `T` | Back to today |
+| `D` (or `J`) | Day view |
+| `W` (or `S`) | Week view |
+| `M` | Month view |
+| `A` | Agenda (continuous list) |
+| `F` | Open the filters |
+| `/` | Jump to the filter box |
+| `+` `-` or `Ctrl` + mouse wheel | Zoom the time grid in and out |
+| `Esc` | Leave the filter box, cancel a drag |
+
+In a narrow sidebar, the calendar switches to a compact layout: a week strip, the **Overdue** and **No date** trays, and the agenda. Tap a day in the strip to jump to it.
+
+### Creating
+
+- **Drag on an empty slot** of the day or week grid to pick a time range, then choose what to create: a daily-note entry, a timed task or a Google event.
+- **Double-click a day** (month view) to open the **New task** window.
+- The **+** button on each day header does the same.
+- In the **New task** window: the text field autocompletes `[[notes]]` (and their aliases) and `#tags`. Pick the day with the shortcuts (*Today*, *Tomorrow*, *In 2 days*… *In 1 month*), choose between a due date and a scheduled date, and set a priority. The task gets its creation date `➕` and goes into the "new tasks" section of today's daily note.
+
+### Moving and editing
+
+- **Drag** a task, entry or event to another day or time. **Drag its top or bottom edge** to change the start or end.
+- The small **chevron buttons** on a selected block move it while **pushing** the neighbouring blocks: up arrow changes the start and pushes the blocks above, down arrow changes the end and pushes the blocks below.
+- Drag a task from the **All day** strip into the grid to give it a time (it joins the daily note). Drag it back to make it an all-day task again.
+- **Click** an item for its details. **Ctrl+click** (Cmd+click on Mac) opens its note in a new tab.
+- **Right-click** an item for every action: complete, reschedule, change priority or quadrant, assign to someone, delete… On a timed task, the menu combines the entry and task actions.
+- Moves snap to the interval set in *Settings → Calendar → Snap* (also used when selecting a slot).
+
+### Daily-note entries
+
+Timed lines in your daily notes appear at their time, checkboxes included:
+
+```markdown
+- 11:30 - 12:00 Dentist
+- 13:16 [[Website redesign]]
+```
+
+The section read, line formats (`{start}`, `{end}`, `{text}`), time format, the template used when writing and where new lines go can all be changed in *Settings → Calendar*, with a test field to check your format. Entries can be added, edited, moved and deleted from the calendar. `Ctrl+Enter` saves an entry.
+
+### Filters and presets
+
+Open the panel with the filter button or `F`.
+
+- **Show**: tasks, completed (or cancelled) items, daily-note entries, Google events.
+- **Description**: text searched in task titles, entries, and event titles, locations and notes. Tags: type `#tag` and press Enter to keep only that tag, or `-tag` to exclude it. A parent tag includes its subtags. Your vault's tags are listed as chips: **click** a chip to keep only that tag, **Alt+click** or **right-click** it to exclude it.
+- **Google calendars**: hide them by role in one click (main, secondary, other people's), or one by one with *Only* to keep a single calendar.
+- **Quadrants** (or **priorities** when quadrants are off).
+- **People** (when people in tasks is on): mine, the ones given to others, or a specific person.
+
+Active filters are summed up in the button's tooltip, and **Show all** resets everything.
+
+**Presets** save a combination of filters:
+
+- **Right-click the filter button** to switch preset directly, without opening the panel.
+- **Save…** stores the current filters as a new preset.
+- **Edit** (or **right-click a preset**) to rename, update with the current filters, move left or right, delete, or set it to **apply when the calendar opens**.
+- Built-in presets (*All*, *My calendar*, *Tasks*, *Appointments*, *To do*) can be modified, and restored from *Settings → Calendar* if you delete them.
+
+### Trays, colors and more
+
+- **Overdue** and **No date** trays stay pinned at the top of the sidebar calendar, and can be collapsed.
+- **Colors** (*Settings → Calendar*): tasks by quadrant or priority, uncategorised tasks, daily-note entries, today, your main calendar, other people's calendars, and a color per Google calendar (or Google's own colors).
+- **Display rules** move items up, down or hide them in the lists (all-day strip, no date, overdue, month cells and agenda). The time grid always stays chronological.
+- The **energy gauge** under each day compares its load (tasks by ⚡, events and entries by duration; a task without ⚡ counts as 3) with your daily capacity. The solid part is done, the light part is still ahead, and it turns orange around 80% and red past capacity. Toggle it from the calendar's ⋯ menu. With **Adjust today to my energy level**, today's capacity follows the energy you set (5/10 = normal, 10/10 = double).
+- When the calendar refreshes (task checked, sync), it stays on the day you were looking at.
+
+### Google Calendar
+
+Optional, in *Settings → Google Calendar*. Signing in is only available on desktop; once connected, events also appear on mobile. Choose which calendars are read and the role of each one (main, secondary, other person). Events present in several calendars are shown once. **Import calendar events as tasks into the daily note** turns today's events into tasks.
+
+---
+
+## AI chat
+
+Command **Open AI chat**, or the robot icon.
+
+- **Suggestions** at the top start common requests: *Make sense of this note*, *Contacts & meetings*, *Today's focus*.
+- **Add context**: the **@ Add context** button, or type `@` in the message, to attach notes. **+ Active note** attaches the note you are on.
+- **Excluded folders**: folders excluded in the settings are invisible to the AI. **+ Excluded folder** (or `/include`, or the command *Temporarily include an excluded folder in the chat*) opens one up for the current conversation. Click ✕ on it to take access back.
+- **Slash commands**: type `/` to see them. `/ActionName some text` runs one of your [AI actions](#ai-actions-on-notes) on that text, `/ActionName` alone runs it on the active note. The result shows up in the conversation with a button to apply it.
+- `Enter` sends, `Shift+Enter` adds a new line. The model menu under the input switches model for the next messages, and the microphone starts [dictation](#voice-dictation).
+- **Proposals**: when the assistant wants to change something (create a note or a task, edit a section, move or link notes, update a task, create a calendar event), it shows a **suggested plan** instead of doing it. Each line has its own buttons (*Apply*, *Tomorrow*, *Today*, *No date*, quadrant, *Edit*) and a checkbox. **Apply selected changes** applies the checked ones. Updates show the old value next to the new one.
+- **Messages**: copy, regenerate or delete any answer, edit your own messages. The view doesn't force-scroll while you read further up; a button brings you back down.
+- **Saving**: the save icon writes the conversation as a readable Markdown note (in the folder set in the settings) and keeps it updated on later saves. The history icon reopens a saved conversation. The trash icon starts a new one.
+
+---
+
+## AI actions on notes
+
+Fix spelling, summarize, rephrase, extract tasks, break down a task, plus any action you create. Run them from:
+
+- the **right-click menu** in the editor;
+- the **command palette** (each action is a command, so it can get a hotkey or a mobile toolbar button);
+- the **Run an AI action…** command, which lists only the actions that apply where you are, with their real destination. Handy in the mobile toolbar;
+- the chat, with `/ActionName`.
+
+**The preview window** opens before anything is written (as a bottom sheet on mobile). You can change the text processed or the context, edit the result, and pick another destination with the ▾ arrow (`Ctrl+Shift+Enter`). Drag the window to move it, double-click its header to recenter it. The original text is found again at the moment you apply: if the selection changed in the meantime, it is never overwritten, and `Ctrl+Z` undoes the whole change in one step.
+
+**Direct mode** (per action) applies the result without the window and shows an *Undo* button in the notification.
+
+**Creating or editing an action** (*Settings → Artificial intelligence → Custom AI prompts & actions*, or **New AI action**):
+
+- **Text processed**: selection, line, paragraph, section or whole note, with a fallback ("the selection, otherwise the note").
+- **Extra context**, read but never modified: title, properties, open notes, links, backlinks, today's note, clipboard, or a question asked when you run it.
+- **Destination**: replace, insert before or after, at the cursor, top or end of the note, under a heading, into one or several properties (and the title, in one call), as the note's title, a new note, today's note, the clipboard or the chat.
+- **Instruction variables**: `{{text}}` (the text processed), `{{title}}`, `{{date}}`, `{{input}}` (what you type when running it), `{{prop.name}}` for a property. Without `{{text}}`, the text is sent after the instruction.
+- **Conditions**: offer the action only when text is selected, when the cursor is on a task, or in a given folder or tag.
+- Built-in actions can be edited, disabled, or restored to their default.
+
+---
+
+## Dashboard
+
+Command **Open dashboard**.
+
+- **Energy** (1 to 10): sets the mode, *Low-energy* or *Full-power*, which changes the tasks recommended. Also available from the command **Set my energy level**.
+- **Wallet**: balance, coins earned today, coins per category and the last 7 days. *View coin history* opens the rewards view (handy to undo a misclick).
+- **Counters**: tasks found, active, paused, with a due date, with an energy level. Click *paused* to see only those.
+- **Search** by title, tag or note, and **tabs** *Active*, *Paused*, *All*.
+- **Sections**: main task, secondary tasks, deadlines and urgent items, tasks to sort (no tag or due date), all active tasks. Each card has the same actions as everywhere else, plus a popover to change the priority.
+
+---
+
+## Rewards
+
+Optional (*Settings → Features → Gamification*).
+
+- **Coins**: checking a task earns the amount in its `#coins/N` tag, or an automatic amount that rewards important tasks more. This also works for tasks checked in Tasks plugin queries. Tasks that were already checked before (with a past ✅ date) are never counted again.
+- **Streak**: complete at least one task a day to keep the flame going. Your best streak is kept.
+- **History**: every task and purchase, with search and a *Cancel* button to refund a misclick.
+- **Trophies**: 45, grouped by family (regularity, volume, time of day, effort, variety, matrix, shop…). They are computed from your history, so past work counts.
+- **Shop**: rewards you define yourself, each with a price. Redeem with two clicks; a purchase can be undone. Manage the catalog with *Manage rewards* or in the settings.
+- **Stats**: earnings over 14 days, coins by category, activity over the last 7 days.
+- **Reset** archives your progress (balance, streak, tasks) into a note and starts over.
+
+---
+
+## Voice dictation
+
+The microphone in the chat and the briefing turns speech into text. In *Settings → Voice dictation*:
+
+- **Local Whisper**: transcription runs on your device, nothing is uploaded. The first use downloads the engine and the model you pick (*Tiny*, *Base*, *Small*…; *Base*, about 73 MB, is a good balance), then they are cached.
+- **System speech recognition**: uses the browser engine instead, with no download. It is not available everywhere.
+- **Language**, and **Send automatically after dictation** to send the message as soon as you stop recording.
+
+---
+
+## Settings
+
+- **Search settings** finds any setting, sub-pages included.
+- **Features**: turn whole parts of the plugin on or off (calendar, AI, briefings, gamification, people in tasks). A feature that is off disappears from the ribbon, the command palette, the settings and the AI's instructions. Nothing is deleted.
+- **General**: density (*Comfortable*, *Compact*, *Very compact*) for every view, views opened at startup, folders (journal, inbox, templates…), daily note template, new tasks section.
+- **Tasks**: syntax and prefixes, priorities, statuses, pausing, Eisenhower matrix, exclusions, people.
+- **Calendar**: time grid, daily-note entries, colors, display rules, filter presets.
+- **Google Calendar**: connection, calendars read, role and color of each one.
+- **Energy**: the daily energy gauge and your capacity.
+- **Artificial intelligence**: API keys (stored in Obsidian's secret storage), provider and model, context window and answer length, AI actions, privacy.
+- **Briefings & reviews**: your profile and goals, working days, tone and sections of the briefing and the review.
+- **Voice dictation** and **Gamification & shop**.
+
+The interface follows Obsidian's language (English or French). Built-in names you haven't changed (actions, presets) follow it too.
+
+---
+
+## On mobile
+
+- Everything works on phones and tablets. The calendar uses the compact layout, and the AI action preview opens as a bottom sheet.
+- In the calendar, **tap** an item for its menu and **long-press** (finger still) to move it. **Long-press an empty slot, then drag** to select a time range. Swiping to close the sidebar never moves anything by accident.
+- Add **Run an AI action…** to the mobile toolbar (*Settings → Mobile*) to reach your actions in one tap.
+- Google Calendar sign-in is done on desktop; events then show up on mobile too.

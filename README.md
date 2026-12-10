@@ -4,6 +4,8 @@ Plan your day from the notes you already have. Second Brain Manager reads the ta
 
 > **A note on how this was made:** I built this plugin for my own vault, and a good part of the code was written with the help of AI tools. I review, test and use every feature daily, but please keep that in mind and report anything that looks off.
 
+**New here?** The [user guide](GUIDE.md) walks through every feature, including the shortcuts that are easy to miss (right-click the filter button to switch presets, Alt+click a tag to exclude it, `/ActionName` in the chat…).
+
 ![Morning briefing being generated](docs/images/brief.gif)
 
 ## What it does
@@ -16,6 +18,10 @@ Every task in the plan is a live card: you can complete, pause, postpone or open
 
 ![Morning briefing](docs/images/briefing.png)
 
+In the evening, the review sums up the day, asks whether the morning's priority got done, sorts what is left and looks at tomorrow without overloading it. It can save itself to your daily note.
+
+![Evening review](docs/images/evening-review.png)
+
 ### Task calendar
 
 Day, week, month and agenda views for your tasks, with timed entries from your daily notes and, optionally, your Google Calendar events. Drag to reschedule, resize to change a duration, drag on an empty slot to create something. Overdue and undated tasks stay in their own trays so they don't get lost.
@@ -23,6 +29,12 @@ Day, week, month and agenda views for your tasks, with timed entries from your d
 ![Week view](docs/images/calendar-week.png)
 
 ![Month view](docs/images/calendar-month.png)
+
+In a narrow sidebar, the calendar switches to a compact layout with a week strip and the agenda. Double-click a day (or use its **+**) to add a task: the window suggests your notes and tags as you type and has one-click dates.
+
+| Sidebar | New task |
+| --- | --- |
+| ![Calendar in the sidebar](docs/images/calendar-sidebar.png) | ![New task window](docs/images/new-task.png) |
 
 The filter panel (`F`) narrows the calendar down to what you need right now:
 
@@ -97,9 +109,13 @@ Every major part of the plugin can be switched off in *Settings → Second Brain
 
 Smaller parts are optional as well: Eisenhower quadrants, Google Calendar, voice dictation, the views opened at startup.
 
+**Voice dictation** in the chat and the briefing runs Whisper locally on your device (downloaded on first use), or uses the system's speech recognition.
+
+![Voice dictation settings](docs/images/settings-voice.png)
+
 ## Your tasks stay plain Markdown
 
-The plugin reads and writes the [Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) format: `📅` due dates, `⏳` scheduled, `🛫` start, `🔁` recurrence, priority emojis, and the custom statuses you defined in the Tasks plugin. Energy is an ordinary tag (`#energie/3` by default, the prefix is configurable). Nothing is hidden in a database: uninstall the plugin and your notes are still readable.
+The plugin reads and writes the [Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) format: `📅` due dates, `⏳` scheduled, `🛫` start, `🔁` recurrence, priority emojis, and the custom statuses you defined in the Tasks plugin. If you prefer [Dataview](https://github.com/blacksmithgu/obsidian-dataview) inline fields (`[due:: 2026-12-10]`) or plain tags (`#due/2026-12-10`), choose that format in the settings: all three are read, and the plugin writes in the one you picked. Energy is an ordinary tag (`#energie/3` by default, the prefix is configurable). Nothing is hidden in a database: uninstall the plugin and your notes are still readable.
 
 Also supported, all optional:
 
@@ -150,6 +166,10 @@ npx eslint .
 ```
 
 Copy `main.js`, `styles.css` and `manifest.json` into `<your vault>/.obsidian/plugins/second-brain-manager/`.
+
+## Full guide
+
+Shortcuts, gestures, every setting and how each view works: see [GUIDE.md](GUIDE.md).
 
 ## License
 

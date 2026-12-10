@@ -6,7 +6,8 @@ import { localizeDefaultPrompts, type ConfiguredPrompt } from '../../src/models/
 import { seedFilterPresets } from '../../src/services/calendarFilters';
 import { withLanguageDirective } from '../../src/services/llmService';
 
-const placeholders = (text: string): string[] => (text.match(/\{(\w+)\}/g) ?? []).sort();
+// {{name}} are AI prompt variables (translated on purpose), not interpolation placeholders.
+const placeholders = (text: string): string[] => (text.replace(/\{\{\w+\}\}/g, '').match(/\{(\w+)\}/g) ?? []).sort();
 
 describe('i18n', () => {
 	afterEach(() => setLocale(null));

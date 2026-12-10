@@ -14,6 +14,7 @@ import { renderBriefingTuneBar } from './briefingTuneBar';
 import { normalizeBriefingMemory, setFocusOutcome } from '../models/briefingMemory';
 
 import { asyncHandler } from '../utils/asyncHandler';
+import { cleanAiMarkdown } from '../utils/text';
 export const VIEW_TYPE_EVENING_REVIEW = 'sbm-evening-review-view';
 
 export class EveningReviewView extends ItemView {
@@ -329,7 +330,7 @@ export class EveningReviewView extends ItemView {
 			}
 
 			// 2. Rendu du corps Markdown
-			const cleanedText = result.text.replace(/`(\[\[[^`\]]+\]\])`/g, '$1');
+			const cleanedText = cleanAiMarkdown(result.text);
 			const textBodyContainer = textDisplayEl.createDiv({ cls: 'sbm-briefing-rendered-body' });
 			await MarkdownRenderer.render(this.app, cleanedText, textBodyContainer, '', this);
 

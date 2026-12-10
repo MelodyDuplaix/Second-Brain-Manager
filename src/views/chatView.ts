@@ -27,6 +27,7 @@ import type { ObsidianTask } from '../models/task';
 
 
 import { asyncHandler } from '../utils/asyncHandler';
+import { cleanAiMarkdown } from '../utils/text';
 export const VIEW_TYPE_CHAT = 'sbm-chat-view';
 
 export class ChatView extends ItemView {
@@ -556,7 +557,7 @@ export class ChatView extends ItemView {
 
 	private cleanWikilinkSyntax(rawText: string): string {
 		// Supprime les accents graves/backticks autour des wikilinks (ex: `[[Claire]]` -> [[Claire]])
-		return rawText.replace(/`(\[\[[^`\]]+\]\])`/g, '$1');
+		return cleanAiMarkdown(rawText);
 	}
 
 	private renderSingleMessageElement(msg: ChatMessage, msgIndex: number): HTMLElement {

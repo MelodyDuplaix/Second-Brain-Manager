@@ -555,7 +555,7 @@ const en = {
 	"prompts.instruction": "Instruction",
 	"prompts.instructionPlaceholder": "E.g. Translate the text into French, professional tone.",
 	"prompts.variables": "Variables:",
-	"prompts.noTextVar": "Without {{texte}}, the processed text is sent after the instruction.",
+	"prompts.noTextVar": "Without {{text}}, the processed text is sent after the instruction.",
 	"prompts.where": "Where to offer this action",
 	"prompts.contextMenu": "Right-click menu",
 	"prompts.palette": "Command palette",

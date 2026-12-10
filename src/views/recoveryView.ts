@@ -13,6 +13,7 @@ import { ChatMessage } from '../models/llm';
 import SecondBrainPlugin from '../main';
 
 import { asyncHandler } from '../utils/asyncHandler';
+import { cleanAiMarkdown } from '../utils/text';
 export const VIEW_TYPE_RECOVERY = 'sbm-recovery-view';
 
 export class RecoveryView extends ItemView {
@@ -285,7 +286,7 @@ export class RecoveryView extends ItemView {
 		}
 
 		// 3. Rendu du corps Markdown
-		const cleanedText = text.replace(/`(\[\[[^`\]]+\]\])`/g, '$1');
+		const cleanedText = cleanAiMarkdown(text);
 		const textBodyContainer = this.responseAreaEl.createDiv({ cls: 'sbm-briefing-rendered-body' });
 		await MarkdownRenderer.render(this.app, cleanedText, textBodyContainer, '', this);
 
