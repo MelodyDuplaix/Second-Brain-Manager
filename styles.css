@@ -11594,6 +11594,48 @@ textarea.sbm-briefing-pref-textarea {
 	text-align: start;
 }
 
+/* Premier pas : le geste de deux minutes qui lance la tâche principale (proposé par l'IA) */
+.sbm-plan-first-step {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	column-gap: 6px;
+	align-items: center;
+	margin: -2px 0 2px 12px;
+	padding: 6px 10px;
+	border-left: 2px solid var(--interactive-accent);
+	border-radius: 0 var(--radius-s) var(--radius-s) 0;
+	background: var(--background-primary-alt);
+}
+
+.sbm-plan-first-step-icon {
+	display: flex;
+	color: var(--interactive-accent);
+}
+
+.sbm-plan-first-step-icon svg {
+	width: 14px;
+	height: 14px;
+}
+
+.sbm-plan-first-step-label {
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-semibold);
+	color: var(--text-accent);
+}
+
+.sbm-plan-first-step-text {
+	grid-column: 1 / -1;
+	margin-top: 2px;
+}
+
+.sbm-plan-first-step-text p {
+	margin: 0;
+}
+
+.sbm-plan-first-step.is-loading .sbm-plan-first-step-text {
+	color: var(--text-faint);
+}
+
 /* Tags d'une tâche : de petites étiquettes discrètes après le titre */
 .sbm-tag-chip {
 	display: inline-block;

@@ -1488,6 +1488,8 @@ const fr: Record<TranslationKey, string> = {
 	"plan.soon": "Bientôt",
 	"plan.advance": "Pour avancer",
 	"plan.advanceHint": "Sans date, mais ça compte",
+	"plan.firstStep": "Premier pas",
+	"plan.mdFirstStep": "Premier pas : {step}",
 	"plan.soonCount": "{count} {count|tâche|tâches}",
 	"plan.soonBusy": "chargé",
 	"plan.soonBusyHint": "Journée chargée : en avancer une aujourd’hui l’allège.",

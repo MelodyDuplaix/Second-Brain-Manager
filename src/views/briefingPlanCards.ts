@@ -193,12 +193,16 @@ export function renderAgenda(parent: HTMLElement, items: Array<{ time: string; t
 
 /* ----- Plan du jour ----- */
 
-export function renderPlan(parent: HTMLElement, plan: DayPlan, ctx: PlanCardsContext): void {
+/**
+ * Plan du jour. Renvoie l'emplacement du « premier pas » sous la tâche principale (écrit par l'IA),
+ * vide tant qu'elle n'a pas répondu.
+ */
+export function renderPlan(parent: HTMLElement, plan: DayPlan, ctx: PlanCardsContext): HTMLElement | undefined {
 	const tasks = [plan.focus, ...plan.next].filter((tk): tk is ObsidianTask => Boolean(tk));
 	const { header, body } = section(parent, 'list-checks', t('plan.today'));
 	if (!tasks.length && !plan.starter) {
 		body.createDiv({ cls: 'sbm-plan-empty', text: t('plan.free') });
-		return;
+		return undefined;
 	}
 
 	// Inscrire le plan à aujourd'hui (tâches sans date ou en retard)
@@ -224,7 +228,15 @@ export function renderPlan(parent: HTMLElement, plan: DayPlan, ctx: PlanCardsCon
 	};
 
 	// La tâche principale et de quoi démarrer ; le reste du jour (souvent déjà dans la note du jour) est replié
-	if (plan.focus) taskRow(body, plan.focus, true);
+	let firstStep: HTMLElement | undefined;
+	if (plan.focus) {
+		taskRow(body, plan.focus, true);
+		// Premier pas : un geste de deux minutes pour lancer la tâche principale, proposé par l'IA
+		firstStep = body.createDiv({ cls: 'sbm-plan-first-step is-loading' });
+		setIcon(firstStep.createSpan({ cls: 'sbm-plan-first-step-icon' }), 'footprints');
+		firstStep.createSpan({ cls: 'sbm-plan-first-step-label', text: t('plan.firstStep') });
+		firstStep.createDiv({ cls: 'sbm-plan-first-step-text', text: '…' });
+	}
 	if (plan.starter) {
 		const row = body.createDiv({ cls: 'sbm-plan-task is-starter' });
 		row.createDiv({ cls: 'sbm-plan-task-label', text: t('plan.starter') });
@@ -236,6 +248,7 @@ export function renderPlan(parent: HTMLElement, plan: DayPlan, ctx: PlanCardsCon
 		more.createEl('summary', { text: t('plan.alsoToday', { count: rest.length }) });
 		rest.forEach(tk => taskRow(more, tk, false));
 	}
+	return firstStep;
 }
 
 /* ----- Pour avancer ----- */

@@ -3,7 +3,7 @@ import { localYmd } from '../utils/date';
 import { ItemView, WorkspaceLeaf, Notice, MarkdownRenderer, setIcon } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import { MatrixFeature } from '../adapters/matrixAdapter';
-import { MorningBriefingService, BriefingVaultData, RECOVERY_THRESHOLDS, isNothingToSay, mayBeNothingToSay } from '../services/morningBriefingService';
+import { MorningBriefingService, BriefingVaultData, RECOVERY_THRESHOLDS, isNothingToSay, mayBeLabel, mayBeNothingToSay, splitBriefingWord } from '../services/morningBriefingService';
 import { SecretsManagementModal } from '../modals/secretsManagementModal';
 import { ModelPickerModal } from '../modals/modelPickerModal';
 import { ContextPickerModal, ContextItem } from '../modals/contextPickerModal';
@@ -519,7 +519,15 @@ export class BriefingView extends ItemView {
 			renderPreviousFocus(display, data.previousFocus, plan, ctx);
 
 			renderAgenda(display, agenda, ctx, planTasks);
-			renderPlan(display, plan, ctx);
+			const firstStepEl = renderPlan(display, plan, ctx);
+			const firstStepText = firstStepEl?.querySelector<HTMLElement>('.sbm-plan-first-step-text') ?? null;
+			// Avec une tâche principale, la réponse a deux parties : « PREMIER PAS : … » puis « À NOTER : … »
+			const wordParts = (text: string): { firstStep: string; note: string } => {
+				if (!firstStepEl) return { firstStep: '', note: text };
+				const labelled = /premier\s+pas\s*[*_]*\s*:|[àa]\s+noter\s*[*_]*\s*:/i.test(text);
+				if (!labelled && mayBeLabel(text)) return { firstStep: '', note: '' };
+				return splitBriefingWord(text);
+			};
 			renderAdvance(display, plan.advance, ctx);
 			renderStalledGoals(display, plan.stalledGoals, ctx);
 			renderInbox(display, plan.inbox, plan.inboxTotal, ctx);
@@ -544,9 +552,11 @@ export class BriefingView extends ItemView {
 			try {
 				const text = await MorningBriefingService.streamBriefingText(this.plugin, data, signal, (_chunk, fullText) => {
 					const clean = visibleWhileStreaming(fullText).replace(/`(\[\[[^`\]]+\]\])`/g, '$1');
+					const { firstStep, note } = wordParts(clean);
+					firstStepText?.setText(firstStep || '…');
 					// « RIEN » en cours d'écriture : rien à montrer
-					wordEl.toggleClass('sbm-hidden', mayBeNothingToSay(clean));
-					wordBody.setText(clean || '…');
+					wordEl.toggleClass('sbm-hidden', mayBeNothingToSay(note));
+					wordBody.setText(note || '…');
 				});
 				const { cleanText, proposals, unreadable } = MorningBriefingService.extractProposalsFromResponse(
 					text,
@@ -560,8 +570,14 @@ export class BriefingView extends ItemView {
 				}
 				wordEl.removeClass('sbm-msg-streaming');
 				wordBody.empty();
-				const said = cleanAiMarkdown(cleanText).trim();
-				const cleaned = isNothingToSay(said) ? '' : said;
+				const { firstStep, note } = wordParts(cleanAiMarkdown(cleanText).trim());
+				const cleaned = isNothingToSay(note) ? '' : note.trim();
+				if (firstStepEl && firstStepText) {
+					firstStepEl.removeClass('is-loading');
+					firstStepText.empty();
+					if (firstStep) await MarkdownRenderer.render(this.app, firstStep, firstStepText, '', this);
+					else firstStepEl.remove();
+				}
 				if (cleaned) {
 					wordEl.removeClass('sbm-hidden');
 					await MarkdownRenderer.render(this.app, cleaned, wordBody, '', this);
@@ -569,8 +585,9 @@ export class BriefingView extends ItemView {
 					wordEl.remove();
 				}
 				decisions.addNotes(proposals);
-				this.generatedBriefingText = planToMarkdown(plan, cleaned, data.dateStr, agenda, ctx.slots);
+				this.generatedBriefingText = planToMarkdown(plan, cleaned, data.dateStr, agenda, ctx.slots, firstStep);
 			} catch (err: unknown) {
+				firstStepEl?.remove();
 				wordEl.removeClass('sbm-msg-streaming');
 				wordBody.empty();
 				if (err instanceof DOMException && err.name === 'AbortError') {

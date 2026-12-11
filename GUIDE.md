@@ -66,6 +66,8 @@ Command **Open morning briefing**, or the sun icon in the ribbon.
 
    The number of tasks follows your real pace (tasks finished per active day over the last 14 days) and your energy, not a fixed list.
 
+   Under the main task, the AI writes a **first step**: the very first two-minute action that gets it going (what to open, write, look up or who to call), starting from its first open subtask if it has some, and smaller still when the task keeps being carried over. It is saved with the plan in your daily note.
+
    Under the plan, the AI adds **Worth noting** only when it sees something the cards don't show: an appointment that leaves little time, a deadline to start now, a task carried over for days. When there is nothing, it stays silent.
 3. **Act on the plan.** Each task fits on one line: tick it to complete it, click its title to open the note, and **…** to postpone it (tomorrow, next work day, next Monday, in a week, in a month), pause it, have the AI split it into small steps, or go to it. Full editing (dates, energy, priority) stays in the dashboard. **Schedule for today** gives the recommended tasks today's date.
 4. **Talk to it.** The box at the bottom works like the chat: "lighten my day", "move everything overdue to tomorrow, guilt-free", or the chips above it.

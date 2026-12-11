@@ -19,6 +19,7 @@ import { BriefingFocusRecord, activeDismissals, dismissUntil, lastFocusBefore, n
 import { DayPlan, buildDayPlan, goalsWithoutTask, groupUpcoming, lastCompletionByFile, planSlots } from './briefingPlan';
 import { TimeSlot, slotText } from './briefingSlots';
 import { InboxNote, inboxCreated, inboxKind } from './briefingInbox';
+import { splitTitleTags } from '../utils/text';
 import { ActionDraft, ActionProposal } from '../models/actions';
 import { DelegationFeature } from '../models/delegation';
 import { CalendarDate } from './taskCalendarService';
@@ -64,6 +65,40 @@ export function isNothingToSay(text: string): boolean {
 export function mayBeNothingToSay(partial: string): boolean {
 	const word = partial.trim().replace(/^[*_]+|[*_.!]+$/g, '').toLowerCase();
 	return word === '' || 'rien'.startsWith(word) || 'nothing'.startsWith(word);
+}
+
+/** Étiquettes de la réponse : le premier pas de la tâche principale, puis le point d'attention. */
+const FIRST_STEP_LABEL = 'PREMIER PAS';
+const NOTE_LABEL = 'À NOTER';
+const FIRST_STEP_RE = /[*_]*\s*premier\s+pas\s*[*_]*\s*:\s*[*_]*/i;
+const NOTE_RE = /[*_]*\s*[àa]\s+noter\s*[*_]*\s*:\s*[*_]*/i;
+
+/**
+ * Sépare la réponse de l'IA : « PREMIER PAS : … » (geste de deux minutes pour lancer la tâche principale)
+ * et « À NOTER : … » (point d'attention, facultatif). Sans étiquette, tout est le point d'attention.
+ * « RIEN » vaut une partie vide.
+ */
+export function splitBriefingWord(text: string): { firstStep: string; note: string } {
+	const tidy = (part: string) => {
+		const out = part.trim().replace(/^[*_\s]+|[*_\s]+$/g, '').trim();
+		return isNothingToSay(out) ? '' : out;
+	};
+	const step = text.match(FIRST_STEP_RE);
+	const note = text.match(NOTE_RE);
+	if (!step && !note) return { firstStep: '', note: tidy(text) };
+	const stepAt = step?.index ?? -1;
+	const noteAt = note?.index ?? -1;
+	const partAfter = (at: number, len: number, other: number) => text.slice(at + len, other > at ? other : text.length);
+	return {
+		firstStep: step ? tidy(partAfter(stepAt, step[0].length, noteAt)) : '',
+		note: note ? tidy(partAfter(noteAt, note[0].length, stepAt)) : ''
+	};
+}
+
+/** Pendant l'écriture : le début reçu peut encore devenir une étiquette (« PREMIER PAS : ») — rien à montrer. */
+export function mayBeLabel(partial: string): boolean {
+	const head = partial.trim().replace(/^[*_]+/, '').toLowerCase();
+	return [FIRST_STEP_LABEL, NOTE_LABEL, 'A NOTER'].some(label => `${label.toLowerCase()} :`.startsWith(head) || `${label.toLowerCase()}:`.startsWith(head));
 }
 
 /** Début lisible d'une note : sans propriétés, titres ni blocs de code. */
@@ -725,6 +760,8 @@ export class MorningBriefingService {
 		if (plan.focus) {
 			const carried = plan.focusCarried ? ` (reprise du briefing précédent, ${plan.focusCarry} jour(s) d'affilée sans être faite)` : '';
 			planLines.push(`Tâche principale${carried}${at(plan.focus)} : ${formatTaskLine(plan.focus)}`);
+			const openSubtasks = (plan.focus.subtasks || []).filter(isOpenBriefingTask).slice(0, 5);
+			if (openSubtasks.length) planLines.push(`   Sous-tâches ouvertes de la tâche principale : ${openSubtasks.map(st => `« ${st.title} »`).join(', ')}`);
 		}
 		plan.next.forEach(t => planLines.push(`Ensuite${at(t)} : ${formatTaskLine(t)}`));
 		if (plan.starter) planLines.push(`Pour démarrer (quelques minutes) : ${formatTaskLine(plan.starter)}`);
@@ -808,7 +845,10 @@ export class MorningBriefingService {
 			? `Voici la situation de mon coffre ce ${data.formattedDate} (${data.inactivityText || 'reprise'}).`
 			: `Voici l'état de mon coffre ce ${data.formattedDate}.`;
 		const timeContext = data.currentTime ? `HEURE LOCALE AU MOMENT DE LA GÉNÉRATION : ${data.currentTime}\n` : '';
-		const userMessage = [intro, timeContext, context, taskSections, dailyNoteSnippet, `Donne le point d'attention du jour, ou ${NOTHING_TO_SAY}.`].filter(s => s && s.trim()).map(s => s.trim()).join('\n\n');
+		const ask = plan.focus
+			? `Donne le premier pas de la tâche principale, puis, s'il y en a un, le point d'attention du jour.`
+			: `Donne le point d'attention du jour, ou ${NOTHING_TO_SAY}.`;
+		const userMessage = [intro, timeContext, context, taskSections, dailyNoteSnippet, ask].filter(s => s && s.trim()).map(s => s.trim()).join('\n\n');
 
 		// ----- Consignes (message système) -----
 		let directives = '';
@@ -840,7 +880,6 @@ export class MorningBriefingService {
 			hasCalendar ? 'un rendez-vous qui laisse peu de temps pour le plan, ou un conflit d\'agenda' : '',
 			sections.vigilance ? 'une échéance importante des prochains jours qu\'il faut commencer dès maintenant' : '',
 			sections.vigilance ? 'un engagement envers quelqu\'un (tâche donnée par une personne, promesse)' : '',
-			plan.focusCarried && plan.focusCarry >= 2 ? `la tâche principale, reprise ${plan.focusCarry} jours d'affilée sans être faite : propose une première étape concrète de quelques minutes pour la débloquer` : '',
 			recovery ? `beaucoup de retards à remettre en ordre (${data.inactivityText || 'reprise'}) : reconnais-le sans dramatiser et invite à trancher les cartes « À décider » en quelques minutes` : '',
 			pausedDirectives ? 'des tâches en pause qu\'il serait temps de reprendre' : ''
 		].filter(Boolean);
@@ -851,8 +890,18 @@ export class MorningBriefingService {
 - N'en parle pas dans le texte : chaque proposition s'affiche en carte (« Ranger » ou « Plus tard »). Sans destination évidente, n'ajoute aucun bloc.`
 			: '';
 
+		const focusTitle = plan.focus ? (splitTitleTags(plan.focus.title).text || plan.focus.title) : '';
+		const firstStepRules = plan.focus
+			? `CE QUE TU ÉCRIS D'ABORD — une ligne « ${FIRST_STEP_LABEL} : » suivie d'une seule phrase (25 mots au plus) :
+le tout premier geste, de deux minutes, pour lancer la tâche principale « ${focusTitle} ». Un geste physique et précis, propre à cette tâche (ouvrir quoi, écrire quoi, chercher quoi, appeler qui), jamais un conseil général (« commence par t'organiser », « prends le temps de… »).
+- Si la tâche a des sous-tâches ouvertes, pars de la première.${plan.focusCarried && plan.focusCarry >= 2 ? `\n- Cette tâche est reprise ${plan.focusCarry} jours d'affilée sans être faite : propose une première étape concrète encore plus petite, qui la débloque.` : ''}
+- N'invente ni nom, ni numéro, ni adresse, ni site que tu ne connais pas avec certitude ; un service très connu et évident pour ce besoin est permis.
+- Commence ta réponse par « ${FIRST_STEP_LABEL} : ».
+
+`
+			: '';
 		const systemPrompt = `Tu es "Second Brain Manager", le copilote d'organisation personnelle de l'utilisateur.
-Son Briefing du Matin est déjà affiché sous forme de cartes calculées par le plugin : ses rendez-vous, le plan du jour (tâche principale puis suivantes), les actions sans date à faire avancer, les tâches en retard sur lesquelles trancher (garder, reporter, abandonner), les échéances des prochains jours${prefs.inboxMode === 'process' ? ' et les plus anciennes notes de la boîte de réception à traiter' : ''}. Ton seul rôle : signaler ce que ces cartes ne montrent pas, s'il y a quelque chose. Un texte qui redit les cartes est pire que pas de texte.${recovery ? '\nLe coffre a besoin d\'un peu de remise en ordre (retards, notes en vrac ou pause prolongée).' : ''}
+Son Briefing du Matin est déjà affiché sous forme de cartes calculées par le plugin : ses rendez-vous, le plan du jour (tâche principale puis suivantes), les actions sans date à faire avancer, les tâches en retard sur lesquelles trancher (garder, reporter, abandonner), les échéances des prochains jours${prefs.inboxMode === 'process' ? ' et les plus anciennes notes de la boîte de réception à traiter' : ''}. ${plan.focus ? 'Ton rôle : donner le tout premier geste pour lancer la tâche principale, puis signaler ce que les cartes ne montrent pas, s\'il y a quelque chose.' : 'Ton seul rôle : signaler ce que ces cartes ne montrent pas, s\'il y a quelque chose.'} Un texte qui redit les cartes est pire que pas de texte.${recovery ? '\nLe coffre a besoin d\'un peu de remise en ordre (retards, notes en vrac ou pause prolongée).' : ''}
 
 CE QUE TU SAIS DE L'UTILISATEUR :
 ${[
@@ -872,12 +921,14 @@ ${describeVaultConventions({
 	gamificationEnabled: data.gamificationEnabled !== false
 })}
 ${agendaRules}
-CE QUE TU ÉCRIS (${maxSentences} phrase${maxSentences > 1 ? 's' : ''} au plus, en prose) :
+${plan.focus ? firstStepRules : ''}CE QUE TU ÉCRIS ${plan.focus ? `ENSUITE, FACULTATIF — une ligne « ${NOTE_LABEL} : » suivie de ` : '('}${maxSentences} phrase${maxSentences > 1 ? 's' : ''} au plus, en prose${plan.focus ? '' : ')'} :
 UN seul point d'attention que l'utilisateur risque de ne pas voir en regardant les cartes${watchPoints.length ? `, par exemple :\n${watchPoints.map(w => `   - ${w} ;`).join('\n')}` : '.'}${sections.closing ? '\nFacultatif : une courte phrase pratique liée à ce point (jamais un encouragement générique).' : ''}
-S'il n'y a rien de tel dans les données, réponds exactement ${NOTHING_TO_SAY}${filing ? ' (suivi, le cas échéant, du bloc json:actions)' : ''}, sans rien d'autre. N'invente rien pour remplir.${directives ? `\n\nCONSIGNES PARTICULIÈRES DU JOUR :${directives}` : ''}
+${plan.focus
+	? `S'il n'y a rien de tel dans les données, n'écris pas cette ligne : ta réponse s'arrête au premier pas${filing ? ' (suivi, le cas échéant, du bloc json:actions)' : ''}.`
+	: `S'il n'y a rien de tel dans les données, réponds exactement ${NOTHING_TO_SAY}${filing ? ' (suivi, le cas échéant, du bloc json:actions)' : ''}, sans rien d'autre.`} N'invente rien pour remplir.${directives ? `\n\nCONSIGNES PARTICULIÈRES DU JOUR :${directives}` : ''}
 
 RÈGLES :
-- Prose uniquement : ni titre, ni liste, ni tableau, ni case à cocher, ni ligne de tâche Markdown.
+- Prose uniquement : ni titre, ni liste, ni tableau, ni case à cocher, ni ligne de tâche Markdown${plan.focus ? ` (seules les étiquettes « ${FIRST_STEP_LABEL} : » et « ${NOTE_LABEL} : » commencent une ligne)` : ''}.
 - Ne liste pas les tâches du plan, ne dis pas pourquoi la tâche principale passe en premier, ne résume pas la journée : les cartes le montrent. Une tâche se cite par son intitulé exact, intégré à une phrase.
 - Chaque tâche fournie commence par une étiquette d'échéance calculée ([EN RETARD de N j], [AUJOURD'HUI], [demain]…) : elle est fiable, mais ne la recopie pas, dis-le en mots (« en retard depuis lundi »).
 - Ne recommande jamais une tâche terminée ou annulée, ni une tâche marquée « pas pour aujourd'hui » ou « pas encore à faire ».

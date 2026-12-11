@@ -405,7 +405,7 @@ export function rescheduleLine(line: string, task: ObsidianTask, today: string, 
 
 /* ----- Texte du briefing (copie, note quotidienne, chat) ----- */
 
-export function planToMarkdown(plan: DayPlan, commentary: string, today: string, agenda: Array<{ time: string; title: string }> = [], slots: DaySlots | null = null): string {
+export function planToMarkdown(plan: DayPlan, commentary: string, today: string, agenda: Array<{ time: string; title: string }> = [], slots: DaySlots | null = null, firstStep = ''): string {
 	const parts: string[] = [];
 	if (commentary.trim()) parts.push(commentary.trim());
 	if (agenda.length) parts.push(t('plan.mdAgenda', { list: agenda.map(a => `- ${a.time} : ${a.title}`).join('\n') }));
@@ -415,6 +415,7 @@ export function planToMarkdown(plan: DayPlan, commentary: string, today: string,
 		return slot ? `${humanTiming(tk, today)} · ${slotText(slot)}` : humanTiming(tk, today);
 	};
 	if (plan.focus) lines.push(t('plan.mdMain', { title: plan.focus.title, when: when(plan.focus) }));
+	if (plan.focus && firstStep.trim()) lines.push(`  - ${t('plan.mdFirstStep', { step: firstStep.trim() })}`);
 	plan.next.forEach(tk => lines.push(`- ${tk.title} (${when(tk)})`));
 	if (plan.starter) lines.push(t('plan.mdStarter', { title: plan.starter.title }));
 	if (lines.length) parts.push(t('plan.mdPlan', { list: lines.join('\n') }));

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ObsidianTask } from '../../src/models/task';
 import { compareUrgency, isRelevantToday, stripGeneratedSections, taskTiming, timingLabel } from '../../src/services/briefingContext';
-import { BriefingVaultData, MorningBriefingService, isNothingToSay, mayBeNothingToSay, notePreview } from '../../src/services/morningBriefingService';
+import { BriefingVaultData, MorningBriefingService, isNothingToSay, mayBeNothingToSay, notePreview, splitBriefingWord, mayBeLabel } from '../../src/services/morningBriefingService';
 import { EveningReviewService, EveningVaultData } from '../../src/services/eveningReviewService';
 import { DEFAULT_BRIEFING_PREFERENCES, normalizeBriefingPreferences } from '../../src/models/briefingPreferences';
 
@@ -127,11 +127,21 @@ describe('Données envoyées au briefing du matin', () => {
 		expect(user.content).toContain('Tâche principale : [EN RETARD de 3 j] - [ ] Appeler Grand Papa');
 		expect(user.content).not.toContain('Ensuite : [dans 3 j] - [ ] Chercher un dentiste');
 		expect(user.content).toContain('AFFICHÉES DANS « BIENTÔT » JOUR PAR JOUR :\n[dans 3 j] - [ ] Chercher un dentiste');
-		expect(system.content).toContain('CE QUE TU ÉCRIS (2 phrases au plus');
+		expect(system.content).toContain('une ligne « PREMIER PAS : » suivie d\'une seule phrase');
+		expect(system.content).toContain('pour lancer la tâche principale « Appeler Grand Papa »');
+		expect(system.content).toContain('ENSUITE, FACULTATIF — une ligne « À NOTER : » suivie de 2 phrases au plus');
 		expect(system.content).toContain('UN seul point d\'attention');
-		expect(system.content).toContain('réponds exactement RIEN');
+		expect(system.content).toContain('ta réponse s\'arrête au premier pas');
 		expect(system.content).not.toContain('Le sens de la journée');
 		expect(system.content).toContain('Ne liste pas les tâches du plan');
+		expect(user.content).toMatch(/Donne le premier pas de la tâche principale, puis, s'il y en a un, le point d'attention du jour\.$/);
+	});
+
+	it('sans tâche principale : un point d’attention, ou RIEN', () => {
+		const [system, user] = MorningBriefingService.buildBriefingMessages(base({ overdueTasks: [], oneThingTask: undefined }));
+		expect(system.content).toContain('CE QUE TU ÉCRIS (2 phrases au plus');
+		expect(system.content).toContain('réponds exactement RIEN');
+		expect(system.content).not.toContain('PREMIER PAS');
 		expect(user.content).toMatch(/Donne le point d'attention du jour, ou RIEN\.$/);
 	});
 
@@ -214,5 +224,24 @@ describe('Contexte envoyé', () => {
 		const raw = '---\ntags: [inbox]\n---\n# Demande CPAM\n\nEnvoyer le formulaire S3705.\n```js\nx\n```\nAvant le 15.';
 		expect(notePreview(raw, 300)).toBe('Envoyer le formulaire S3705. Avant le 15.');
 		expect(notePreview(raw, 10)).toBe('Envoyer le…');
+	});
+});
+
+describe('Premier pas de la tâche principale', () => {
+	it('sépare le premier pas du point d’attention', () => {
+		expect(splitBriefingWord('PREMIER PAS : Ouvre Doctolib et note deux noms.\nÀ NOTER : Demain est chargé.'))
+			.toEqual({ firstStep: 'Ouvre Doctolib et note deux noms.', note: 'Demain est chargé.' });
+		expect(splitBriefingWord('**Premier pas :** Ouvre Doctolib.'))
+			.toEqual({ firstStep: 'Ouvre Doctolib.', note: '' });
+		expect(splitBriefingWord('PREMIER PAS : Ouvre Doctolib.\nA noter : RIEN'))
+			.toEqual({ firstStep: 'Ouvre Doctolib.', note: '' });
+		expect(splitBriefingWord('Rien ne presse, mais [[Dentiste]] attend.'))
+			.toEqual({ firstStep: '', note: 'Rien ne presse, mais [[Dentiste]] attend.' });
+	});
+
+	it('n’affiche pas une étiquette en cours d’écriture', () => {
+		expect(mayBeLabel('PREMI')).toBe(true);
+		expect(mayBeLabel('**À NO')).toBe(true);
+		expect(mayBeLabel('Ton rendez')).toBe(false);
 	});
 });

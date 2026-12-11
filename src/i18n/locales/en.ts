@@ -1486,6 +1486,8 @@ const en = {
 	"plan.soon": "Coming up",
 	"plan.advance": "To move forward",
 	"plan.advanceHint": "No date, but it matters",
+	"plan.firstStep": "First step",
+	"plan.mdFirstStep": "First step: {step}",
 	"plan.soonCount": "{count} {count|task|tasks}",
 	"plan.soonBusy": "busy",
 	"plan.soonBusyHint": "A full day: bringing one task forward to today lightens it.",
