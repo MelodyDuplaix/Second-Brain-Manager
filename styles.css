@@ -11535,6 +11535,60 @@ textarea.sbm-briefing-pref-textarea {
 	border-color: var(--interactive-accent);
 }
 
+/* Tâche du plan en une ligne : case, titre, état, « … » */
+.sbm-plan-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 4px 6px 10px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
+}
+
+.sbm-plan-task.is-focus .sbm-plan-row {
+	border-color: var(--interactive-accent);
+}
+
+.sbm-plan-row-check {
+	flex: 0 0 auto;
+	margin: 0;
+}
+
+.sbm-plan-row-title {
+	flex: 1 1 auto;
+	min-width: 0;
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+
+.sbm-plan-row-title:hover {
+	color: var(--text-accent);
+}
+
+.sbm-plan-row-status {
+	flex: 0 0 auto;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.sbm-plan-row-status:empty {
+	display: none;
+}
+
+.sbm-plan-row-more {
+	flex: 0 0 auto;
+}
+
+.sbm-plan-row.is-done .sbm-plan-row-title {
+	text-decoration: line-through;
+	color: var(--text-faint);
+}
+
+.sbm-plan-row.is-moved {
+	opacity: 0.6;
+}
+
 /* Pour avancer : d'où vient la proposition, et « Plus tard » à droite */
 .sbm-plan-task.is-advance .sbm-plan-task-label {
 	display: flex;

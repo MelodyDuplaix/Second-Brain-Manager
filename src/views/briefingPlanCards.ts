@@ -94,6 +94,64 @@ export function renderPreviousFocus(parent: HTMLElement, previous: PreviousFocus
 	}
 }
 
+/* ----- Tâche du plan : une ligne, le reste dans un menu ----- */
+
+/**
+ * Une tâche du briefing en une ligne : case à cocher, titre (ouvre la note) et « … »
+ * (reporter, mettre en pause, découper avec l'IA, ouvrir). L'édition complète reste au tableau de bord.
+ */
+export function renderPlanTask(parent: HTMLElement, task: ObsidianTask, ctx: PlanCardsContext): HTMLElement {
+	const { app, plugin, today, prefs } = ctx;
+	const row = parent.createDiv({ cls: 'sbm-plan-row' });
+	const checkbox = row.createEl('input', { type: 'checkbox', cls: 'sbm-plan-row-check' });
+	checkbox.setAttribute('aria-label', t('plan.rowDone', { title: plainLinks(task.title) }));
+	checkbox.addEventListener('change', asyncHandler(async () => {
+		await TaskCardWidget.setTaskCompleted(plugin, task, checkbox.checked);
+		row.toggleClass('is-done', checkbox.checked);
+	}));
+
+	const title = row.createSpan({ cls: 'sbm-plan-row-title', text: plainLinks(task.title) });
+	title.title = t('card.openAt', { path: task.filePath, line: task.lineNumber });
+	title.addEventListener('click', () => void TaskCardWidget.openTaskLocation(app, task));
+
+	const status = row.createSpan({ cls: 'sbm-plan-row-status' });
+	const more = row.createEl('button', { cls: 'sbm-plan-row-more clickable-icon' });
+	setIcon(more, 'more-horizontal');
+	more.setAttribute('aria-label', t('plan.rowMore'));
+	more.addEventListener('click', (evt) => {
+		const menu = new Menu();
+		for (const opt of deferOptions(today, prefs)) {
+			menu.addItem(item => item.setTitle(t('plan.deferTo', { when: opt.label.toLowerCase() })).setIcon('calendar').onClick(async () => {
+				const change = await changeTaskLine(app, task, line => rescheduleLine(line, task, today, opt.date, plugin.settings));
+				if (!change) {
+					new Notice(t('plan.taskMissing', { path: task.filePath }));
+					return;
+				}
+				row.addClass('is-moved');
+				status.setText(t('plan.deferred', { when: opt.label.toLowerCase() }));
+			}));
+		}
+		menu.addSeparator();
+		menu.addItem(item => item.setTitle(t('preview.pause')).setIcon('pause').onClick(async () => {
+			await TaskCardWidget.mutateTaskLine(plugin, task, line => TaskMutator.setPaused(line, true, plugin.settings));
+			row.addClass('is-moved');
+			status.setText(t('plan.rowPaused'));
+		}));
+		menu.addItem(item => item.setTitle(t('plan.split')).setIcon('list-tree').onClick(() => {
+			ctx.openChat(t('plan.splitTaskPrompt', { title: task.title }));
+		}));
+		menu.addItem(item => item.setTitle(t('card.goTo')).setIcon('external-link').onClick(() => {
+			void TaskCardWidget.openTaskLocation(app, task);
+		}));
+		menu.showAtMouseEvent(evt);
+	});
+	if (task.completed) {
+		checkbox.checked = true;
+		row.addClass('is-done');
+	}
+	return row;
+}
+
 /* ----- Agenda ----- */
 
 export function renderAgenda(parent: HTMLElement, items: Array<{ time: string; title: string }>, ctx?: PlanCardsContext, planTasks: ObsidianTask[] = []): void {
@@ -150,13 +208,13 @@ export function renderPlan(parent: HTMLElement, plan: DayPlan, ctx: PlanCardsCon
 		label.setText((i === 0 && plan.focus ? t('plan.mainTask', { when }) : when.charAt(0).toLocaleUpperCase() + when.slice(1)) + slotSuffix(tk, ctx));
 		const timing = taskTiming(tk, ctx.today).kind;
 		if (timing === 'overdue') label.addClass('is-overdue');
-		TaskCardWidget.render(row, tk, ctx.plugin, () => {});
+		renderPlanTask(row, tk, ctx);
 	});
 
 	if (plan.starter) {
 		const row = body.createDiv({ cls: 'sbm-plan-task is-starter' });
 		row.createDiv({ cls: 'sbm-plan-task-label', text: t('plan.starter') });
-		TaskCardWidget.render(row, plan.starter, ctx.plugin, () => {});
+		renderPlanTask(row, plan.starter, ctx);
 	}
 }
 
@@ -185,7 +243,7 @@ export function renderAdvance(parent: HTMLElement, items: AdvanceItem[], ctx: Pl
 			row.remove();
 			new Notice(t('plan.setAside'));
 		}));
-		TaskCardWidget.render(row, item.task, ctx.plugin, () => {});
+		renderPlanTask(row, item.task, ctx);
 	}
 }
 
