@@ -20,6 +20,7 @@ import { DecisionList, PlanCardsContext, renderAgenda, renderPlan, renderPreviou
 
 import { asyncHandler } from '../utils/asyncHandler';
 import { cleanAiMarkdown } from '../utils/text';
+import { keepInputAboveKeyboard } from '../utils/keyboardInset';
 export const VIEW_TYPE_BRIEFING = 'sbm-briefing-view';
 
 export class BriefingView extends ItemView {
@@ -66,6 +67,7 @@ export class BriefingView extends ItemView {
 
 	async onOpen(): Promise<void> {
 		this.selectedEnergy = this.plugin.settings.energyLevel || 5;
+		keepInputAboveKeyboard(this, this.containerEl.children[1] as HTMLElement);
 		await this.render();
 	}
 

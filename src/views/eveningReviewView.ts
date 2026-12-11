@@ -16,6 +16,7 @@ import { normalizeBriefingMemory, setFocusOutcome } from '../models/briefingMemo
 
 import { asyncHandler } from '../utils/asyncHandler';
 import { cleanAiMarkdown } from '../utils/text';
+import { keepInputAboveKeyboard } from '../utils/keyboardInset';
 export const VIEW_TYPE_EVENING_REVIEW = 'sbm-evening-review-view';
 
 export class EveningReviewView extends ItemView {
@@ -49,6 +50,7 @@ export class EveningReviewView extends ItemView {
 	}
 
 	async onOpen(): Promise<void> {
+		keepInputAboveKeyboard(this, this.containerEl.children[1] as HTMLElement);
 		await this.render();
 	}
 

@@ -29,6 +29,7 @@ import type { ObsidianTask } from '../models/task';
 
 import { asyncHandler } from '../utils/asyncHandler';
 import { cleanAiMarkdown } from '../utils/text';
+import { keepInputAboveKeyboard } from '../utils/keyboardInset';
 export const VIEW_TYPE_CHAT = 'sbm-chat-view';
 
 export class ChatView extends ItemView {
@@ -93,6 +94,8 @@ export class ChatView extends ItemView {
 	}
 
 	async onOpen(): Promise<void> {
+		// Zone de saisie collée au clavier ; la conversation reste sur ses derniers messages
+		keepInputAboveKeyboard(this, this.containerEl.children[1] as HTMLElement, () => this.scrollToBottom());
 		this.registerEvent(this.app.workspace.on('file-open', (file) => {
 			if (file instanceof TFile) {
 				this.lastActiveFile = file;
