@@ -1,5 +1,5 @@
 import { t, dateLocale } from '../i18n';
-import { plainLinks } from '../utils/text';
+import { plainLinks, splitTitleTags } from '../utils/text';
 import { App, Menu, Notice, TFile, normalizePath, setIcon } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import { ActionProposal } from '../models/actions';
@@ -50,6 +50,16 @@ const dayLabel = (date: string, today: string): string => {
 	const name = CalendarDate.fromISO(date).toLocaleDateString(dateLocale(), { weekday: 'long' });
 	return name.charAt(0).toUpperCase() + name.slice(1);
 };
+
+/** Titre d'une tâche : le texte, puis ses tags en petites étiquettes discrètes. */
+const fillTitle = (el: HTMLElement, raw: string): void => {
+	const { text, tags } = splitTitleTags(plainLinks(raw));
+	el.createSpan({ text: text || plainLinks(raw) });
+	for (const tag of tags) el.createSpan({ cls: 'sbm-tag-chip', text: tag });
+};
+
+/** Titre sans tags, pour une phrase (créneau, info-bulle). */
+const bareTitle = (raw: string): string => splitTitleTags(plainLinks(raw)).text || plainLinks(raw);
 
 const section = (parent: HTMLElement, icon: string, title: string, extraCls = ''): { el: HTMLElement; header: HTMLElement; body: HTMLElement } => {
 	const el = parent.createDiv({ cls: `sbm-plan-section ${extraCls}`.trim() });
@@ -106,13 +116,14 @@ export function renderPlanTask(parent: HTMLElement, task: ObsidianTask, ctx: Pla
 	const { app, plugin, today, prefs } = ctx;
 	const row = parent.createDiv({ cls: 'sbm-plan-row' });
 	const checkbox = row.createEl('input', { type: 'checkbox', cls: 'sbm-plan-row-check' });
-	checkbox.setAttribute('aria-label', t('plan.rowDone', { title: plainLinks(task.title) }));
+	checkbox.setAttribute('aria-label', t('plan.rowDone', { title: bareTitle(task.title) }));
 	checkbox.addEventListener('change', asyncHandler(async () => {
 		await TaskCardWidget.setTaskCompleted(plugin, task, checkbox.checked);
 		row.toggleClass('is-done', checkbox.checked);
 	}));
 
-	const title = row.createSpan({ cls: 'sbm-plan-row-title', text: plainLinks(task.title) });
+	const title = row.createSpan({ cls: 'sbm-plan-row-title' });
+	fillTitle(title, task.title);
 	title.title = t('card.openAt', { path: task.filePath, line: task.lineNumber });
 	title.addEventListener('click', () => void TaskCardWidget.openTaskLocation(app, task));
 
@@ -170,7 +181,7 @@ export function renderAgenda(parent: HTMLElement, items: Array<{ time: string; t
 		...items.map(item => ({ at: parseClock(item.time) ?? -1, time: item.time, title: item.title, free: false })),
 		...(ctx?.slots?.free ?? []).map(slot => {
 			const tk = taskBySlot.get(slot);
-			return { at: slot.start, time: slotText(slot), title: tk ? t('plan.freeSlotFor', { title: plainLinks(tk.title) }) : t('plan.freeSlot'), free: true };
+			return { at: slot.start, time: slotText(slot), title: tk ? t('plan.freeSlotFor', { title: bareTitle(tk.title) }) : t('plan.freeSlot'), free: true };
 		})
 	].sort((a, b) => a.at - b.at);
 	for (const item of rows) {
@@ -448,7 +459,8 @@ export class DecisionList {
 	private addTask(task: ObsidianTask): void {
 		const { handle, main, actions } = this.card();
 		const { today, app, plugin, prefs } = this.ctx;
-		const title = main.createSpan({ cls: 'sbm-decision-title', text: plainLinks(task.title) });
+		const title = main.createSpan({ cls: 'sbm-decision-title' });
+		fillTitle(title, task.title);
 		title.title = t('card.open', { path: task.filePath });
 		title.addEventListener('click', () => void TaskCardWidget.openTaskLocation(app, task));
 		const when = main.createSpan({ cls: 'sbm-decision-when', text: humanTiming(task, today) });
@@ -529,7 +541,8 @@ export function renderUpcoming(parent: HTMLElement, tasks: ObsidianTask[], ctx: 
 	for (const tk of tasks) {
 		const row = body.createDiv({ cls: 'sbm-plan-upcoming-row' });
 		row.createSpan({ cls: 'sbm-plan-upcoming-when', text: humanTiming(tk, ctx.today) });
-		const title = row.createSpan({ cls: 'sbm-plan-upcoming-title', text: plainLinks(tk.title) });
+		const title = row.createSpan({ cls: 'sbm-plan-upcoming-title' });
+		fillTitle(title, tk.title);
 		title.title = t('plan.openTask', { path: tk.filePath });
 		title.addEventListener('click', () => void TaskCardWidget.openTaskLocation(ctx.app, tk));
 	}

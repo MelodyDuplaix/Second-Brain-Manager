@@ -11594,6 +11594,20 @@ textarea.sbm-briefing-pref-textarea {
 	text-align: start;
 }
 
+/* Tags d'une tâche : de petites étiquettes discrètes après le titre */
+.sbm-tag-chip {
+	display: inline-block;
+	margin-left: 6px;
+	padding: 0 6px;
+	border-radius: var(--radius-s);
+	background: var(--background-modifier-hover);
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.5;
+	white-space: nowrap;
+	vertical-align: 1px;
+}
+
 /* Le reste du jour, replié sous la tâche principale */
 .sbm-plan-more > summary {
 	cursor: pointer;

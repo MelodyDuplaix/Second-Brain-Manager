@@ -24,6 +24,21 @@ export function plainLinks(text: string): string {
 }
 
 /**
+ * Sépare les #tags d'un titre de tâche, pour les afficher à part en étiquettes discrètes.
+ * « Passer la serpillère #context/home #ménage » → texte « Passer la serpillère », tags context/home et ménage.
+ * Un « #12 » (nombre seul) n'est pas un tag : il reste dans le texte.
+ */
+export function splitTitleTags(text: string): { text: string; tags: string[] } {
+	const tags: string[] = [];
+	const rest = text.replace(/(^|\s)#([\p{L}\p{N}_/-]+)/gu, (match: string, space: string, tag: string) => {
+		if (/^[\d/_-]+$/.test(tag)) return match;
+		tags.push(tag);
+		return space;
+	});
+	return { text: rest.replace(/\s{2,}/g, ' ').trim(), tags };
+}
+
+/**
  * Nettoie les liens écrits par l'IA avant l'affichage : retire les accents graves autour
  * d'un lien (`[[Claire]]`) et aplatit les liens imbriqués qu'elle produit en entourant
  * un titre de tâche qui contient déjà un lien ([[Écrire à [[Sam]]]] → Écrire à [[Sam]]),
