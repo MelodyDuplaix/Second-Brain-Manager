@@ -170,6 +170,12 @@ describe('Pour avancer : ce qui compte sans date', () => {
 		expect(titles).toContain('Réserver le train');
 	});
 
+	it('devient la tâche principale quand rien n’est dû aujourd’hui', () => {
+		const plan = buildDayPlan(data({ undatedTasks: base.tasks, projects: base.projects }));
+		expect(plan.focus?.title).toBe('Relire le chapitre 3');
+		expect(plan.advance.map(a => a.task.title)).toEqual(['Écrire la page d’accueil']);
+	});
+
 	it('retrouve le dernier jour coché de chaque note', () => {
 		expect(lastCompletionByFile({
 			a: { taskId: 'Livre.md::Relire', completedAt: '2026-11-10T10:00:00' },
@@ -179,12 +185,41 @@ describe('Pour avancer : ce qui compte sans date', () => {
 	});
 
 	it('entre dans le plan affiché, sauf en reprise et les jours de faible énergie à une seule', () => {
-		const over = { undatedTasks: base.tasks, projects: base.projects };
+		const due = task('Appeler la banque', { scheduledDate: TODAY });
+		const over = { undatedTasks: base.tasks, projects: base.projects, todayTasks: [due], oneThingTask: due };
 		expect(buildDayPlan(data(over)).advance).toHaveLength(2);
 		expect(buildDayPlan(data({ ...over, energy: 2 })).advance).toHaveLength(1);
 		expect(buildDayPlan(data({ ...over, isRecoveryMode: true })).advance).toHaveLength(0);
 		const [, user] = MorningBriefingService.buildBriefingMessages(data(over));
 		expect(user.content).toContain('Pour avancer (note « Livre », aucune tâche cochée dans cette note) : [sans date] - [ ] Relire le chapitre 3');
+	});
+});
+
+describe('Un plan cohérent', () => {
+	const demain = task('Préparer le plan de sécurité', { dueDate: '2026-12-05' });
+	const lundi = task('Appeler la secrétaire du médecin', { dueDate: '2026-12-07', priority: 'high' });
+	const retard = task('Renvoyer le formulaire', { dueDate: '2026-12-02' });
+
+	it('ne complète pas le plan avec une échéance à venir, même prioritaire', () => {
+		const plan = buildDayPlan(data({
+			oneThingTask: retard,
+			overdueTasks: [retard],
+			priorityTasks: [lundi],
+			upcomingTasks: [lundi, demain]
+		}));
+		expect(plan.focus?.title).toBe('Renvoyer le formulaire');
+		expect(plan.next).toHaveLength(0);
+		// « Bientôt » suit le calendrier : demain avant lundi
+		expect(plan.upcoming.map(t => t.title)).toEqual(['Préparer le plan de sécurité', 'Appeler la secrétaire du médecin']);
+	});
+
+	it('ne reprend pas une priorité d’hier devenue une échéance à venir', () => {
+		const plan = buildDayPlan(data({
+			upcomingTasks: [lundi],
+			previousFocus: { date: '2026-12-03', title: lundi.title, done: false, carry: 0, task: lundi }
+		}));
+		expect(plan.focus).toBeUndefined();
+		expect(plan.upcoming.map(t => t.title)).toEqual(['Appeler la secrétaire du médecin']);
 	});
 });
 

@@ -87,7 +87,7 @@ describe('Choix des tâches mises en avant', () => {
 		expect(selection.upcomingTasks.map(t => t.title)).toEqual(['Passer la serpillère', 'Chercher un dentiste']);
 	});
 
-	it('se rabat sur une tâche importante proche quand rien ne presse', () => {
+	it('ne fait pas d’une échéance à venir la tâche principale quand rien ne presse', () => {
 		const calm = MorningBriefingService.selectKeyTasks({
 			activeOpenTasks: [formulaire, dentiste],
 			todayTasks: [],
@@ -95,7 +95,8 @@ describe('Choix des tâches mises en avant', () => {
 			userPrioritizedTasks: [],
 			today: TODAY
 		});
-		expect(calm.oneThingTask?.title).toBe('Chercher un dentiste');
+		expect(calm.oneThingTask).toBeUndefined();
+		expect(calm.upcomingTasks.map(t => t.title)).toEqual(['Chercher un dentiste']);
 	});
 });
 
@@ -122,7 +123,8 @@ describe('Données envoyées au briefing du matin', () => {
 		const [system, user] = MorningBriefingService.buildBriefingMessages(base());
 		expect(user.content).toContain('PLAN DU JOUR DÉJÀ AFFICHÉ');
 		expect(user.content).toContain('Tâche principale : [EN RETARD de 3 j] - [ ] Appeler Grand Papa');
-		expect(user.content).toContain('Ensuite : [dans 3 j] - [ ] Chercher un dentiste');
+		expect(user.content).not.toContain('Ensuite : [dans 3 j] - [ ] Chercher un dentiste');
+		expect(user.content).toContain('AFFICHÉES DANS « BIENTÔT » :\n[dans 3 j] - [ ] Chercher un dentiste');
 		expect(system.content).toContain('CE QUE TU ÉCRIS (2 phrases au plus');
 		expect(system.content).toContain('UN seul point d\'attention');
 		expect(system.content).toContain('réponds exactement RIEN');

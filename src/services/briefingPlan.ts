@@ -8,7 +8,6 @@ import {
 	compareUrgency,
 	dayCapacityFactor,
 	isOpenBriefingTask,
-	isRelevantToday,
 	localDateStr,
 	suggestedTaskCount,
 	taskTiming
@@ -177,10 +176,19 @@ export function selectAdvanceTasks(input: {
 		.map(({ score: _score, ...item }) => item);
 }
 
+/** Ordre de « Bientôt » : la date d'abord (demain avant lundi), la priorité ensuite. */
+function compareByDate(a: ObsidianTask, b: ObsidianTask): number {
+	const da = [a.dueDate, a.scheduledDate].filter(Boolean).sort()[0] ?? '9999-12-31';
+	const db = [b.dueDate, b.scheduledDate].filter(Boolean).sort()[0] ?? '9999-12-31';
+	return da < db ? -1 : da > db ? 1 : compareUrgency(a, b);
+}
+
 /**
  * Construit le plan du jour à partir des données du briefing.
- * Ordre : tâche principale, puis le jour, les retards, le projet choisi, les tâches importantes, les prochains jours,
- * jusqu'à la capacité du jour. Les retards et tâches du jour qui n'y entrent pas deviennent des décisions.
+ * Ordre : tâche principale, puis le jour, les retards, le projet choisi et les tâches importantes dues,
+ * jusqu'à la capacité du jour. Les retards et tâches du jour qui n'y entrent pas deviennent des décisions ;
+ * une échéance à venir n'entre jamais dans le plan, elle reste dans « Bientôt ». Sans rien de dû,
+ * la première action « Pour avancer » devient la tâche principale.
  */
 export function buildDayPlan(data: BriefingVaultData): DayPlan {
 	const today = data.dateStr;
@@ -191,35 +199,34 @@ export function buildDayPlan(data: BriefingVaultData): DayPlan {
 	const dismissed = new Set(data.dismissed || []);
 	const open = (list: ObsidianTask[] | undefined) => (list || []).filter(isOpenBriefingTask);
 	const byUrgency = (list: ObsidianTask[]) => [...list].sort(compareUrgency);
-	const relevant = (t: ObsidianTask) => isRelevantToday(t, today);
-	const dueNow = (t: ObsidianTask) => {
-		const kind = taskTiming(t, today).kind;
-		return kind === 'overdue' || kind === 'today';
-	};
+	const kindOf = (t: ObsidianTask) => taskTiming(t, today).kind;
+	const dueNow = (t: ObsidianTask) => kindOf(t) === 'overdue' || kindOf(t) === 'today';
+	// Ce qui peut se faire aujourd'hui : dû maintenant, ou sans date. Une échéance à venir reste dans « Bientôt »
+	const doableToday = (t: ObsidianTask) => dueNow(t) || kindOf(t) === 'undated';
 
 	const todayTasks = byUrgency(open(data.todayTasks));
 	const overdue = byUrgency(open(data.overdueTasks));
-	const projectTasks = data.focusProject ? byUrgency(open(data.projectTasks).filter(relevant)) : [];
+	const projectTasks = data.focusProject ? byUrgency(open(data.projectTasks).filter(doableToday)) : [];
 
 	// Tâche principale : le projet choisi d'abord ; sinon la priorité d'hier pas encore faite, si elle presse toujours
 	const previous = data.previousFocus && !data.previousFocus.done && data.previousFocus.task && isOpenBriefingTask(data.previousFocus.task)
 		? data.previousFocus.task
 		: undefined;
-	const oneThing = data.oneThingTask && isOpenBriefingTask(data.oneThingTask) ? data.oneThingTask : undefined;
+	const oneThing = data.oneThingTask && isOpenBriefingTask(data.oneThingTask) && dueNow(data.oneThingTask) ? data.oneThingTask : undefined;
 	let focus: ObsidianTask | undefined;
 	if (projectTasks.length) focus = projectTasks[0];
-	else if (previous && (dueNow(previous) || !oneThing || !dueNow(oneThing)) && relevant(previous)) focus = previous;
+	else if (previous && doableToday(previous) && (dueNow(previous) || !oneThing)) focus = previous;
 	else focus = oneThing;
 	const focusCarried = Boolean(focus && previous && keyOf(focus) === keyOf(previous));
 
 	const used = new Set<string>(focus ? [keyOf(focus)] : []);
 	const next: ObsidianTask[] = [];
+	// Le plan ne se complète qu'avec ce qui est dû aujourd'hui ou en retard (et le projet choisi)
 	const candidates = [
 		...todayTasks,
 		...overdue,
 		...projectTasks,
-		...open(data.priorityTasks).filter(relevant),
-		...open(data.upcomingTasks)
+		...open(data.priorityTasks).filter(dueNow)
 	];
 	for (const t of candidates) {
 		if (next.length >= (focus ? capacity - 1 : capacity)) break;
@@ -239,16 +246,17 @@ export function buildDayPlan(data: BriefingVaultData): DayPlan {
 	const decided = new Set(decisions.map(keyOf));
 
 	const starter = sections.quickWins
-		? open(data.quickWinTasks).find(t => !used.has(keyOf(t)) && !decided.has(keyOf(t)))
+		? open(data.quickWinTasks).find(t => doableToday(t) && !used.has(keyOf(t)) && !decided.has(keyOf(t)))
 		: undefined;
 	if (starter) used.add(keyOf(starter));
 
 	const upcoming = sections.vigilance
-		? open(data.upcomingTasks).filter(t => !used.has(keyOf(t))).slice(0, 4)
+		? [...open(data.upcomingTasks)].sort(compareByDate).filter(t => !used.has(keyOf(t))).slice(0, 4)
 		: [];
 
 	// Pour avancer : pas en reprise (le tri passe d'abord), une seule action les jours de faible énergie
 	const advanceLimit = !sections.advance || data.isRecoveryMode ? 0 : data.energy <= 3 ? 1 : 2;
+	// Rien ne presse : la première action à faire avancer devient la tâche principale
 	const advance = selectAdvanceTasks({
 		tasks: data.undatedTasks || [],
 		today,
@@ -257,8 +265,9 @@ export function buildDayPlan(data: BriefingVaultData): DayPlan {
 		prioritized: data.userPrioritizedTasks,
 		lastDoneByFile: data.lastDoneByFile,
 		exclude: new Set([...used, ...decided, ...[...dismissed].map(k => k.replace(/^task:/, ''))]),
-		limit: advanceLimit
+		limit: focus ? advanceLimit : advanceLimit + 1
 	});
+	if (!focus && advance.length) focus = advance.shift()?.task;
 
 	return {
 		focus,

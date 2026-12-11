@@ -256,14 +256,13 @@ export class MorningBriefingService {
 			return (isLowEnergy || isEasy || q === 'q3' || q === 'q4') && relevant(t);
 		})).slice(0, 3);
 
-		// Tâche principale : ce qui presse et compte le plus, jamais une échéance lointaine
+		// Tâche principale : ce qui est dû et compte le plus. Une échéance à venir n'en est jamais une :
+		// sans rien de dû, le plan prend une action « Pour avancer »
 		const pick = (list: ObsidianTask[]) => byUrgency(list)[0];
 		const oneThingTask = pick(userPrioritizedTasks.filter(dueNow))
 			?? pick(activeOpenTasks.filter(t => important(t) && dueNow(t)))
 			?? pick(todayTasks)
-			?? pick(overdueTasks)
-			?? pick(userPrioritizedTasks.filter(relevant))
-			?? pick(activeOpenTasks.filter(t => important(t) && relevant(t)));
+			?? pick(overdueTasks);
 
 		// À surveiller : ce qui tombe dans les prochains jours
 		const upcomingTasks = byUrgency(activeOpenTasks.filter(t => taskTiming(t, today).kind === 'soon'));
