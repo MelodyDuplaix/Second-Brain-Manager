@@ -126,7 +126,7 @@ describe('Données envoyées au briefing du matin', () => {
 		expect(user.content).toContain('PLAN DU JOUR DÉJÀ AFFICHÉ');
 		expect(user.content).toContain('Tâche principale : [EN RETARD de 3 j] - [ ] Appeler Grand Papa');
 		expect(user.content).not.toContain('Ensuite : [dans 3 j] - [ ] Chercher un dentiste');
-		expect(user.content).toContain('AFFICHÉES DANS « BIENTÔT » :\n[dans 3 j] - [ ] Chercher un dentiste');
+		expect(user.content).toContain('AFFICHÉES DANS « BIENTÔT » JOUR PAR JOUR :\n[dans 3 j] - [ ] Chercher un dentiste');
 		expect(system.content).toContain('CE QUE TU ÉCRIS (2 phrases au plus');
 		expect(system.content).toContain('UN seul point d\'attention');
 		expect(system.content).toContain('réponds exactement RIEN');

@@ -197,6 +197,32 @@ export function selectAdvanceTasks(input: {
 		.map(({ score: _score, ...item }) => item);
 }
 
+/** Tâches de « Bientôt » au plus (sept jours). */
+const UPCOMING_MAX = 20;
+
+export interface UpcomingDay {
+	/** Jour concerné (AAAA-MM-JJ) */
+	date: string;
+	/** Le jour en mots (« demain », « lundi ») */
+	label: string;
+	tasks: ObsidianTask[];
+	/** Plus de tâches ce jour-là que la capacité habituelle : en avancer une aujourd'hui allège */
+	busy: boolean;
+}
+
+/** « Bientôt » jour par jour ; un jour est chargé à partir de la capacité du jour (3 au moins). */
+export function groupUpcoming(tasks: ObsidianTask[], today: string, capacity: number): UpcomingDay[] {
+	const days = new Map<string, ObsidianTask[]>();
+	for (const tk of tasks) {
+		const date = taskTiming(tk, today).date ?? '';
+		days.set(date, [...(days.get(date) ?? []), tk]);
+	}
+	const threshold = Math.max(3, capacity);
+	return [...days.entries()]
+		.sort(([a], [b]) => a.localeCompare(b))
+		.map(([date, list]) => ({ date, label: humanTiming(list[0], today), tasks: list, busy: list.length >= threshold }));
+}
+
 /** Ordre de « Bientôt » : la date d'abord (demain avant lundi), la priorité ensuite. */
 function compareByDate(a: ObsidianTask, b: ObsidianTask): number {
 	const da = [a.dueDate, a.scheduledDate].filter(Boolean).sort()[0] ?? '9999-12-31';
@@ -272,8 +298,9 @@ export function buildDayPlan(data: BriefingVaultData): DayPlan {
 		: undefined;
 	if (starter) used.add(keyOf(starter));
 
+	// Bientôt : toute la semaine qui vient, regroupée par jour à l'affichage (groupUpcoming)
 	const upcoming = sections.vigilance
-		? [...open(data.upcomingTasks)].sort(compareByDate).filter(t => !used.has(keyOf(t))).slice(0, 4)
+		? [...open(data.upcomingTasks)].sort(compareByDate).filter(t => !used.has(keyOf(t))).slice(0, UPCOMING_MAX)
 		: [];
 
 	// Pour avancer : pas en reprise (le tri passe d'abord), une seule action les jours de faible énergie

@@ -6,7 +6,7 @@ import { ActionProposal } from '../models/actions';
 import { TaskMutator } from '../mutators/taskMutator';
 import { TaskCardWidget } from './taskCardWidget';
 import { ActionExecutor } from '../services/actionExecutor';
-import { AdvanceItem, DayPlan, deferOptions, humanTiming, rescheduleLine } from '../services/briefingPlan';
+import { AdvanceItem, DayPlan, deferOptions, groupUpcoming, humanTiming, rescheduleLine } from '../services/briefingPlan';
 import { DaySlots, TimeSlot, slotText } from '../services/briefingSlots';
 import { InboxItem, inboxActionText } from '../services/briefingInbox';
 import { FolderPickerModal } from '../modals/folderPickerModal';
@@ -535,15 +535,54 @@ export class DecisionList {
 
 /* ----- Prochains jours ----- */
 
-export function renderUpcoming(parent: HTMLElement, tasks: ObsidianTask[], ctx: PlanCardsContext): void {
+/** Tâches visibles par jour dans « Bientôt » ; les suivantes sont repliées. */
+const VISIBLE_PER_DAY = 3;
+
+/**
+ * « Bientôt » jour par jour. Un jour chargé le dit, et chacune de ses tâches peut être avancée
+ * à aujourd'hui (date prévue mise à aujourd'hui, l'échéance ne bouge pas).
+ */
+export function renderUpcoming(parent: HTMLElement, tasks: ObsidianTask[], ctx: PlanCardsContext, capacity = 3): void {
 	if (!tasks.length) return;
+	const { app, plugin, today } = ctx;
 	const { body } = section(parent, 'calendar-range', t('plan.soon'));
-	for (const tk of tasks) {
-		const row = body.createDiv({ cls: 'sbm-plan-upcoming-row' });
-		row.createSpan({ cls: 'sbm-plan-upcoming-when', text: humanTiming(tk, ctx.today) });
-		const title = row.createSpan({ cls: 'sbm-plan-upcoming-title' });
-		fillTitle(title, tk.title);
-		title.title = t('plan.openTask', { path: tk.filePath });
-		title.addEventListener('click', () => void TaskCardWidget.openTaskLocation(ctx.app, tk));
+	for (const day of groupUpcoming(tasks, today, capacity)) {
+		const dayEl = body.createDiv({ cls: `sbm-plan-upcoming-day ${day.busy ? 'is-busy' : ''}`.trim() });
+		const head = dayEl.createDiv({ cls: 'sbm-plan-upcoming-head' });
+		head.createSpan({ cls: 'sbm-plan-upcoming-when', text: day.label.charAt(0).toLocaleUpperCase() + day.label.slice(1) });
+		head.createSpan({ cls: 'sbm-plan-upcoming-count', text: t('plan.soonCount', { count: day.tasks.length }) });
+		if (day.busy) {
+			head.createSpan({ cls: 'sbm-plan-upcoming-busy', text: t('plan.soonBusy') });
+			dayEl.createDiv({ cls: 'sbm-plan-upcoming-hint', text: t('plan.soonBusyHint') });
+		}
+
+		const row = (host: HTMLElement, tk: ObsidianTask) => {
+			const r = host.createDiv({ cls: 'sbm-plan-upcoming-row' });
+			const title = r.createSpan({ cls: 'sbm-plan-upcoming-title' });
+			fillTitle(title, tk.title);
+			title.title = t('plan.openTask', { path: tk.filePath });
+			title.addEventListener('click', () => void TaskCardWidget.openTaskLocation(app, tk));
+			if (!day.busy) return;
+			const bring = r.createEl('button', { cls: 'sbm-decision-undo', text: t('plan.bringToday') });
+			bring.title = t('plan.bringTodayTooltip');
+			bring.addEventListener('click', asyncHandler(async () => {
+				const change = await changeTaskLine(app, tk, line => TaskMutator.setScheduledDate(line, today, plugin.settings));
+				if (!change) {
+					new Notice(t('plan.taskMissing', { path: tk.filePath }));
+					return;
+				}
+				r.addClass('is-moved');
+				bring.remove();
+				r.createSpan({ cls: 'sbm-plan-row-status', text: t('plan.forToday') });
+			}));
+		};
+
+		day.tasks.slice(0, VISIBLE_PER_DAY).forEach(tk => row(dayEl, tk));
+		const rest = day.tasks.slice(VISIBLE_PER_DAY);
+		if (rest.length) {
+			const more = dayEl.createEl('details', { cls: 'sbm-plan-more' });
+			more.createEl('summary', { text: t('plan.showMore', { count: rest.length }) });
+			rest.forEach(tk => row(more, tk));
+		}
 	}
 }

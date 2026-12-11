@@ -58,7 +58,9 @@ Command **Open morning briefing**, or the sun icon in the ribbon.
    - **your goal**: when none of your open tasks moves one of your goals forward (matched on the words of the goal in the task, its tags or its note), a card says so. *Define the next step* opens the chat to pick a concrete step and add it as a task; *Later* hides it for a week;
    - **to process** (inbox set to *Process before filing*): your three oldest inbox notes (one on low-energy days), each with a concrete step: watch a video, skim a post, read a page, finish an idea, or decide whether a month-old note is still worth keeping. *Done, file it…* asks for a folder and moves the note there; *Later* sets it aside for a week; **…** leaves it where it is or deletes it. Notes with an excluded tag show up here too, but are never sent to the AI;
    - **to decide**: every overdue item except the main task, plus today's tasks that don't fit, each with a choice (today, postpone, drop);
-   - **coming up**: what is due in the next few days, in date order. A task due on Monday stays here even if it is high priority: it never sneaks into today's plan.
+   - **coming up**: the next seven days, day by day (three tasks shown per day, the rest folded). A task due on Monday stays here even if it is high priority: it never sneaks into today's plan. A day with as many tasks as you usually finish (three at least) is marked *busy*, and each of its tasks gets a *Today* button that plans it for today without touching its deadline.
+
+   Task tags appear as small labels after the title rather than inside it.
 
    With Google Calendar connected and at least one timed appointment today, the briefing also finds the **free slots** between your appointments (from now on, within your working hours when set) and suggests one for each task: the main task gets the first slot of 45 minutes or more. The agenda lists them between the appointments.
 

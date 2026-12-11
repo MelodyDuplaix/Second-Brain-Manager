@@ -11646,6 +11646,58 @@ textarea.sbm-briefing-pref-textarea {
 	display: flex;
 	gap: 10px;
 	align-items: baseline;
+	padding-left: 12px;
+}
+
+.sbm-plan-upcoming-row .sbm-plan-upcoming-title {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.sbm-plan-upcoming-row.is-moved {
+	opacity: 0.6;
+}
+
+/* Bientôt, jour par jour : le jour, le nombre de tâches, « chargé » s'il y en a beaucoup */
+.sbm-plan-upcoming-day {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.sbm-plan-upcoming-head {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+}
+
+.sbm-plan-upcoming-head .sbm-plan-upcoming-when {
+	min-width: 0;
+	color: var(--text-normal);
+	font-weight: var(--font-semibold);
+}
+
+.sbm-plan-upcoming-count {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+}
+
+.sbm-plan-upcoming-busy {
+	padding: 0 6px;
+	border-radius: var(--radius-s);
+	background: rgba(var(--color-orange-rgb), 0.15);
+	color: var(--color-orange);
+	font-size: var(--font-ui-smaller);
+}
+
+.sbm-plan-upcoming-hint {
+	padding-left: 12px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.sbm-plan-upcoming-day .sbm-plan-more {
+	padding-left: 12px;
 }
 
 .sbm-plan-agenda-time,

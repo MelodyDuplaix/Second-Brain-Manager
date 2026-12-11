@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { App, TFile } from 'obsidian';
 import { ObsidianTask } from '../../src/models/task';
-import { buildDayPlan, deferOptions, goalsWithoutTask, humanTiming, lastCompletionByFile, matchGoal, planToMarkdown, rescheduleLine, selectAdvanceTasks } from '../../src/services/briefingPlan';
+import { buildDayPlan, deferOptions, goalsWithoutTask, groupUpcoming, humanTiming, lastCompletionByFile, matchGoal, planToMarkdown, rescheduleLine, selectAdvanceTasks } from '../../src/services/briefingPlan';
 import { changeTaskLine } from '../../src/services/briefingDecisions';
 import { BriefingVaultData, MorningBriefingService } from '../../src/services/morningBriefingService';
 import { EveningReviewService, EveningVaultData } from '../../src/services/eveningReviewService';
@@ -363,5 +363,24 @@ describe('Objectif sans tâche', () => {
 		const prefs = normalizeBriefingPreferences({ ...DEFAULT_BRIEFING_PREFERENCES, goals: objectif });
 		expect(buildDayPlan(data({ prefs, stalledGoals: [objectif] })).stalledGoals).toEqual([objectif]);
 		expect(buildDayPlan(data({ prefs, stalledGoals: [objectif], dismissed: [`goal:${objectif}`] })).stalledGoals).toEqual([]);
+	});
+});
+
+describe('Bientôt, jour par jour', () => {
+	const demain = ['Aspirateur', 'Serpillère', 'Plan de sécurité', 'Tock'].map(x => task(x, { dueDate: '2026-12-05' }));
+	const lundi = task('Appeler la secrétaire', { dueDate: '2026-12-07' });
+
+	it('regroupe par jour, dans l’ordre, et signale un jour chargé', () => {
+		const days = groupUpcoming([lundi, ...demain], TODAY, 3);
+		expect(days.map(d => [d.label, d.tasks.length, d.busy])).toEqual([['demain', 4, true], ['lundi', 1, false]]);
+	});
+
+	it('ne juge pas chargé un jour sous trois tâches, même à faible capacité', () => {
+		expect(groupUpcoming(demain.slice(0, 2), TODAY, 1)[0].busy).toBe(false);
+	});
+
+	it('garde toute la semaine dans le plan', () => {
+		const plan = buildDayPlan(data({ upcomingTasks: [lundi, ...demain] }));
+		expect(plan.upcoming).toHaveLength(5);
 	});
 });

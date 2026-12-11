@@ -532,7 +532,7 @@ export class BriefingView extends ItemView {
 			const wordBody = wordEl.createDiv({ cls: 'sbm-briefing-word-body', text: '…' });
 			const decisions = new DecisionList(display, ctx);
 			decisions.addTasks(plan.decisions);
-			renderUpcoming(display, plan.upcoming, ctx);
+			renderUpcoming(display, plan.upcoming, ctx, plan.capacity);
 
 			const actionBar = display.createDiv({ cls: 'sbm-briefing-document-actions' });
 			const tuneHost = display.createDiv();

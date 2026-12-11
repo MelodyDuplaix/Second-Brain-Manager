@@ -16,7 +16,7 @@ import { GoogleCalendarService } from './googleCalendarService';
 import SecondBrainPlugin from '../main';
 import { extractActionBlocks } from '../utils/actionBlocks';
 import { BriefingFocusRecord, activeDismissals, dismissUntil, lastFocusBefore, normalizeBriefingMemory, noteKey, pruneDismissals, recordFocus } from '../models/briefingMemory';
-import { DayPlan, buildDayPlan, goalsWithoutTask, lastCompletionByFile, planSlots } from './briefingPlan';
+import { DayPlan, buildDayPlan, goalsWithoutTask, groupUpcoming, lastCompletionByFile, planSlots } from './briefingPlan';
 import { TimeSlot, slotText } from './briefingSlots';
 import { InboxNote, inboxCreated, inboxKind } from './briefingInbox';
 import { ActionDraft, ActionProposal } from '../models/actions';
@@ -742,7 +742,9 @@ export class MorningBriefingService {
 		const decisionsSection = plan.decisions.length
 			? `EN RETARD OU PRÉVUES AUJOURD'HUI, HORS DU PLAN (${plan.decisions.length}${staleCount ? `, dont ${staleCount} en souffrance depuis plus de 7 jours` : ''}) — affichées en cartes « À décider » (garder aujourd'hui, reporter, abandonner) :\n${plan.decisions.slice(0, recovery ? 25 : 12).map(formatTaskLine).join('\n')}${plan.decisions.length > (recovery ? 25 : 12) ? `\n… et ${plan.decisions.length - (recovery ? 25 : 12)} autre(s)` : ''}\n`
 			: '';
-		const upcomingSection = block('ÉCHÉANCES DES PROCHAINS JOURS, AFFICHÉES DANS « BIENTÔT »', plan.upcoming);
+		const busyDays = groupUpcoming(plan.upcoming, data.dateStr, plan.capacity).filter(d => d.busy);
+		const upcomingSection = block('ÉCHÉANCES DES PROCHAINS JOURS, AFFICHÉES DANS « BIENTÔT » JOUR PAR JOUR', plan.upcoming.slice(0, 10))
+			+ (busyDays.length ? `Jour(s) chargé(s), signalé(s) dans « Bientôt » avec un bouton pour avancer une tâche à aujourd'hui : ${busyDays.map(d => `${d.label} (${d.tasks.length} tâches)`).join(', ')}\n` : '');
 		// Retards ou tâches du jour non affichés (tri désactivé dans les réglages)
 		const otherDue = take([...data.todayTasks, ...[...data.overdueTasks].sort(compareUrgency)], 10);
 		const moreUpcoming = take(data.upcomingTasks, 6);
