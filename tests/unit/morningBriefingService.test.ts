@@ -93,7 +93,7 @@ describe('MorningBriefingService', () => {
 		const filterService = {
 			isFolderExcluded: () => false,
 			isFileNameExcluded: () => false,
-			isFileExcluded: () => false,
+			isFileExcluded: () => false, excludesTasksOf: () => false, hasExcludedTaskTag: () => false,
 			isTaskPrioritized: () => false,
 			getPriorityTags: () => [],
 			getPriorityProperties: () => []
@@ -139,7 +139,7 @@ describe('MorningBriefingService', () => {
 		vi.spyOn(VaultContextService.prototype, 'getFilterService').mockReturnValue({
 			isFolderExcluded: () => false,
 			isFileNameExcluded: () => false,
-			isFileExcluded: () => false,
+			isFileExcluded: () => false, excludesTasksOf: () => false, hasExcludedTaskTag: () => false,
 			isTaskPrioritized: () => false,
 			getPriorityTags: () => [],
 			getPriorityProperties: () => []
@@ -173,7 +173,7 @@ describe('MorningBriefingService', () => {
 		vi.spyOn(VaultContextService.prototype, 'getFilterService').mockReturnValue({
 			isFolderExcluded: () => false,
 			isFileNameExcluded: () => false,
-			isFileExcluded: () => false,
+			isFileExcluded: () => false, excludesTasksOf: () => false, hasExcludedTaskTag: () => false,
 			isTaskPrioritized: () => false,
 			getPriorityTags: () => [],
 			getPriorityProperties: () => []
@@ -199,7 +199,7 @@ describe('MorningBriefingService', () => {
 
 	it('measures the time away from the previous session, not the one just started', async () => {
 		vi.spyOn(VaultContextService.prototype, 'getFilterService').mockReturnValue({
-			isFolderExcluded: () => false, isFileNameExcluded: () => false, isFileExcluded: () => false,
+			isFolderExcluded: () => false, isFileNameExcluded: () => false, isFileExcluded: () => false, excludesTasksOf: () => false, hasExcludedTaskTag: () => false,
 			isTaskPrioritized: () => false, getPriorityTags: () => [], getPriorityProperties: () => []
 		} as any);
 		vi.spyOn(VaultContextService.prototype, 'getVaultStructure').mockReturnValue({

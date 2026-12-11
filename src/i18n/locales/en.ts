@@ -385,7 +385,7 @@ const en = {
 	"settings.privacy.filesDesc": "Files or wildcard (*) patterns to keep out of AI requests entirely (comma- or line-separated).",
 	"settings.privacy.filesPlaceholder": "e.g. Passwords.md, Diary.md, *.secret.md, *Confidential*",
 	"settings.privacy.tags": "Tags excluded from the AI",
-	"settings.privacy.tagsDesc": "Tags that keep a note or task from being sent to the AI (comma- or line-separated, e.g. #secret, #private).",
+	"settings.privacy.tagsDesc": "A note carrying one of these tags is never sent to the AI. Its tasks still appear in the morning briefing and evening review, except those that carry the tag themselves (comma- or line-separated, e.g. #secret, #private).",
 	"settings.privacy.tagsPlaceholder": "e.g. #secret, #private, #confidential, #personal, #no-ai",
 	"settings.privacy.props": "Properties excluded from the AI",
 	"settings.privacy.propsDesc": "Note properties that keep the note away from the AI (e.g. private, secret: true, publish: false, no-ai).",

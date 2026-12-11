@@ -390,10 +390,11 @@ export class MorningBriefingService {
 					const raw = (typeof app.vault.cachedRead === 'function')
 						? await app.vault.cachedRead(file)
 						: await app.vault.read(file);
-					if (filterService.isFileExcluded(file, raw)) {
+					// Un tag exclu sur la note protège son contenu, pas ses tâches (sauf celles qui portent le tag)
+					if (filterService.excludesTasksOf(file, raw)) {
 						return [];
 					}
-					return TaskParser.parseAllTasks(raw, file.path, plugin.settings);
+					return TaskParser.parseAllTasks(raw, file.path, plugin.settings).filter(t => !filterService.hasExcludedTaskTag(t));
 				} catch (error) {
 					console.warn(`[Second Brain Manager] Impossible de lire les tâches de « ${file.path} » pour le briefing :`, error);
 					return [];

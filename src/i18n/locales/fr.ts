@@ -387,7 +387,7 @@ const fr: Record<TranslationKey, string> = {
 	"settings.privacy.filesDesc": "Fichiers ou motifs avec jokers (*) à exclure totalement des requêtes IA (séparés par des virgules ou retours à la ligne).",
 	"settings.privacy.filesPlaceholder": "ex: MotsDePasse.md, Journal Intime.md, *.secret.md, *Confidentiel*",
 	"settings.privacy.tags": "Tags exclus de l'IA",
-	"settings.privacy.tagsDesc": "Tags empêchant l'envoi d'une note ou d'une tâche à l'IA si elle le contient (séparés par des virgules ou retours à la ligne, ex: #secret, #prive).",
+	"settings.privacy.tagsDesc": "Une note qui porte l'un de ces tags n'est jamais envoyée à l'IA. Ses tâches restent dans le briefing et la revue du soir, sauf celles qui portent elles-mêmes le tag (séparés par des virgules ou retours à la ligne, ex: #secret, #prive).",
 	"settings.privacy.tagsPlaceholder": "ex: #secret, #prive, #confidentiel, #perso, #no-ai",
 	"settings.privacy.props": "Propriétés frontmatter exclues de l'IA",
 	"settings.privacy.propsDesc": "Propriétés YAML de note excluant la note de l'IA (ex: private, secret: true, publish: false, no-ai).",

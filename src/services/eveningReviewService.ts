@@ -130,7 +130,8 @@ export class EveningReviewService {
 					const content = (typeof app.vault.cachedRead === 'function')
 						? await app.vault.cachedRead(file)
 						: await app.vault.read(file);
-					if (filterService.isFileExcluded(file, content)) {
+					// Un tag exclu sur la note protège son contenu, pas ses tâches (sauf celles qui portent le tag)
+					if (filterService.excludesTasksOf(file, content)) {
 						return [];
 					}
 					return TaskParser.parseAllTasks(content, file.path, plugin.settings);
@@ -150,7 +151,7 @@ export class EveningReviewService {
 				const done = Boolean(t.completed || t.status === 'done');
 				if (!morningFocus || !done) morningFocus = { title: focusRecord.title, done, outcome: focusRecord.outcome, task: t };
 			}
-			if (filterService.isTaskExcluded(t)) {
+			if (filterService.hasExcludedTaskTag(t)) {
 				continue;
 			}
 			if (t.completed || t.status === 'done') {

@@ -378,15 +378,7 @@ export class VaultFilterService {
 		}
 
 		// 3. Filtre par les tags de la tâche
-		const taskTags: string[] = [];
-		if (task.domainTags && Array.isArray(task.domainTags)) {
-			taskTags.push(...task.domainTags);
-		}
-		if (task.rawText) {
-			const inline = task.rawText.match(/#([\p{L}\p{N}_/-]+)/gu) || [];
-			taskTags.push(...inline);
-		}
-		if (this.isTagExcluded(taskTags)) {
+		if (this.hasExcludedTaskTag(task)) {
 			return true;
 		}
 
@@ -400,6 +392,36 @@ export class VaultFilterService {
 		}
 
 		return false;
+	}
+
+	/** Tags d'une tâche : ses tags de domaine et ceux écrits sur sa ligne. */
+	private taskTags(task: ObsidianTask): string[] {
+		const tags: string[] = [];
+		if (task.domainTags && Array.isArray(task.domainTags)) {
+			tags.push(...task.domainTags);
+		}
+		if (task.rawText) {
+			tags.push(...(task.rawText.match(/#([\p{L}\p{N}_/-]+)/gu) || []));
+		}
+		return tags;
+	}
+
+	/** La tâche porte elle-même un tag exclu (sur sa ligne ou dans ses tags). */
+	public hasExcludedTaskTag(task: ObsidianTask): boolean {
+		return Boolean(task) && this.isTagExcluded(this.taskTags(task));
+	}
+
+	/**
+	 * Les tâches de cette note sont-elles à écarter (briefing, revue du soir) ? Un tag exclu sur la note
+	 * protège son contenu, pas ses tâches : seuls le dossier, le nom de fichier et les propriétés exclues
+	 * écartent toute la note. Les tâches qui portent elles-mêmes le tag restent écartées (hasExcludedTaskTag).
+	 */
+	public excludesTasksOf(file: TFile, content?: string): boolean {
+		if (!file) return false;
+		if (this.isFolderExcluded(file.path)) return true;
+		if (this.isFileNameExcluded(file.path) || this.isFileNameExcluded(file.basename)) return true;
+		if (this.getParsedFilters().excludedProperties.length === 0) return false;
+		return this.isPropertyExcluded(this.getFileMetadata(file, content).frontmatter);
 	}
 
 	public filterFiles(files: TFile[]): TFile[] {

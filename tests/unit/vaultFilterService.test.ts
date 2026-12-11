@@ -262,6 +262,42 @@ Contenu normal sans tag secret.`;
 		});
 	});
 
+	describe('Tâches d\'une note protégée par un tag', () => {
+		const tracker = () => {
+			const file = new TFile();
+			file.path = '5 Perso/Tracker.md';
+			file.basename = 'Tracker';
+			return file;
+		};
+		const task = (rawText: string, domainTags: string[] = []): ObsidianTask => ({
+			id: 't', filePath: '5 Perso/Tracker.md', lineNumber: 3, rawText, title: rawText.replace(/^- \[ \] /, ''),
+			domainTags, completed: false, status: 'todo'
+		});
+
+		it('un tag exclu sur la note protège son contenu, pas ses tâches', () => {
+			const service = new VaultFilterService(mockApp, settings);
+			const content = `---\ntags: secret\n---\n- [ ] Appeler grand-père 📅 2026-12-01`;
+			expect(service.isFileExcluded(tracker(), content)).toBe(true);
+			expect(service.excludesTasksOf(tracker(), content)).toBe(false);
+			expect(service.hasExcludedTaskTag(task('- [ ] Appeler grand-père 📅 2026-12-01'))).toBe(false);
+		});
+
+		it('une tâche qui porte elle-même le tag reste écartée', () => {
+			const service = new VaultFilterService(mockApp, settings);
+			expect(service.hasExcludedTaskTag(task('- [ ] Prendre rendez-vous #secret'))).toBe(true);
+			expect(service.hasExcludedTaskTag(task('- [ ] Bilan', ['#perso/sante']))).toBe(true);
+		});
+
+		it('le dossier, le nom ou une propriété exclue écartent toujours les tâches', () => {
+			const service = new VaultFilterService(mockApp, settings);
+			expect(service.excludesTasksOf(tracker(), `---\nprivate: true\n---\n- [ ] A`)).toBe(true);
+			const archived = new TFile();
+			archived.path = 'Chaos/Archives/Doc.md';
+			archived.basename = 'Doc';
+			expect(service.excludesTasksOf(archived, '- [ ] A')).toBe(true);
+		});
+	});
+
 	describe('VaultContextService filtering integration', () => {
 		it('should filter excluded files from searchNotes and searchTasks', async () => {
 			const fileNormal = new TFile();
