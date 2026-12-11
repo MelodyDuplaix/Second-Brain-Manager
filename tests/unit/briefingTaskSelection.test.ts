@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ObsidianTask } from '../../src/models/task';
 import { compareUrgency, isRelevantToday, stripGeneratedSections, taskTiming, timingLabel } from '../../src/services/briefingContext';
-import { BriefingVaultData, MorningBriefingService, notePreview } from '../../src/services/morningBriefingService';
+import { BriefingVaultData, MorningBriefingService, isNothingToSay, mayBeNothingToSay, notePreview } from '../../src/services/morningBriefingService';
 import { EveningReviewService, EveningVaultData } from '../../src/services/eveningReviewService';
 import { DEFAULT_BRIEFING_PREFERENCES, normalizeBriefingPreferences } from '../../src/models/briefingPreferences';
 
@@ -118,13 +118,25 @@ describe('Données envoyées au briefing du matin', () => {
 		...over
 	});
 
-	it('envoie le plan affiché, étiqueté, et demande seulement un mot du jour', () => {
+	it('envoie le plan affiché, étiqueté, et demande un seul point d’attention ou rien', () => {
 		const [system, user] = MorningBriefingService.buildBriefingMessages(base());
 		expect(user.content).toContain('PLAN DU JOUR DÉJÀ AFFICHÉ');
 		expect(user.content).toContain('Tâche principale : [EN RETARD de 3 j] - [ ] Appeler Grand Papa');
 		expect(user.content).toContain('Ensuite : [dans 3 j] - [ ] Chercher un dentiste');
-		expect(system.content).toContain('CE QUE TU ÉCRIS (4 phrases au plus');
+		expect(system.content).toContain('CE QUE TU ÉCRIS (2 phrases au plus');
+		expect(system.content).toContain('UN seul point d\'attention');
+		expect(system.content).toContain('réponds exactement RIEN');
+		expect(system.content).not.toContain('Le sens de la journée');
 		expect(system.content).toContain('Ne liste pas les tâches du plan');
+		expect(user.content).toMatch(/Donne le point d'attention du jour, ou RIEN\.$/);
+	});
+
+	it('reconnaît « rien à signaler », y compris pendant l’écriture', () => {
+		expect(isNothingToSay('RIEN')).toBe(true);
+		expect(isNothingToSay(' **Rien.** ')).toBe(true);
+		expect(isNothingToSay('Rien ne presse, mais [[Dentiste]] attend.')).toBe(false);
+		expect(mayBeNothingToSay('RI')).toBe(true);
+		expect(mayBeNothingToSay('Ton rendez')).toBe(false);
 	});
 
 	it('mode « ranger » : propose de ranger les notes', () => {

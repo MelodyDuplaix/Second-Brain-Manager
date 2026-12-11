@@ -3,7 +3,7 @@ import { localYmd } from '../utils/date';
 import { ItemView, WorkspaceLeaf, Notice, MarkdownRenderer, setIcon } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import { MatrixFeature } from '../adapters/matrixAdapter';
-import { MorningBriefingService, BriefingVaultData, RECOVERY_THRESHOLDS } from '../services/morningBriefingService';
+import { MorningBriefingService, BriefingVaultData, RECOVERY_THRESHOLDS, isNothingToSay, mayBeNothingToSay } from '../services/morningBriefingService';
 import { SecretsManagementModal } from '../modals/secretsManagementModal';
 import { ModelPickerModal } from '../modals/modelPickerModal';
 import { ContextPickerModal, ContextItem } from '../modals/contextPickerModal';
@@ -516,13 +516,16 @@ export class BriefingView extends ItemView {
 
 			renderPreviousFocus(display, data.previousFocus, plan, ctx);
 
-			// Mot du jour (IA), écrit pendant que le reste est déjà utilisable
-			const wordEl = display.createDiv({ cls: 'sbm-briefing-word sbm-msg-streaming' });
-			const wordBody = wordEl.createDiv({ cls: 'sbm-briefing-word-body', text: '…' });
-
 			renderAgenda(display, agenda);
 			renderPlan(display, plan, ctx);
 			renderAdvance(display, plan.advance, ctx);
+
+			// Point d'attention (IA), sous le plan : seulement s'il y a quelque chose que les cartes ne montrent pas
+			const wordEl = display.createDiv({ cls: 'sbm-briefing-word sbm-msg-streaming' });
+			const wordHeader = wordEl.createDiv({ cls: 'sbm-briefing-word-header' });
+			setIcon(wordHeader.createSpan({ cls: 'sbm-briefing-word-icon' }), 'eye');
+			wordHeader.createSpan({ text: t('brief.watchPoint') });
+			const wordBody = wordEl.createDiv({ cls: 'sbm-briefing-word-body', text: '…' });
 			const decisions = new DecisionList(display, ctx);
 			decisions.addTasks(plan.decisions);
 			renderUpcoming(display, plan.upcoming, ctx);
@@ -537,6 +540,8 @@ export class BriefingView extends ItemView {
 			try {
 				const text = await MorningBriefingService.streamBriefingText(this.plugin, data, signal, (_chunk, fullText) => {
 					const clean = visibleWhileStreaming(fullText).replace(/`(\[\[[^`\]]+\]\])`/g, '$1');
+					// « RIEN » en cours d'écriture : rien à montrer
+					wordEl.toggleClass('sbm-hidden', mayBeNothingToSay(clean));
 					wordBody.setText(clean || '…');
 				});
 				const { cleanText, proposals, unreadable } = MorningBriefingService.extractProposalsFromResponse(
@@ -551,8 +556,10 @@ export class BriefingView extends ItemView {
 				}
 				wordEl.removeClass('sbm-msg-streaming');
 				wordBody.empty();
-				const cleaned = cleanAiMarkdown(cleanText).trim();
+				const said = cleanAiMarkdown(cleanText).trim();
+				const cleaned = isNothingToSay(said) ? '' : said;
 				if (cleaned) {
+					wordEl.removeClass('sbm-hidden');
 					await MarkdownRenderer.render(this.app, cleaned, wordBody, '', this);
 				} else {
 					wordEl.remove();
@@ -568,6 +575,7 @@ export class BriefingView extends ItemView {
 				}
 				// Le plan reste utilisable : seule la partie écrite par l'IA manque
 				const errorMsg = err instanceof Error ? err.message : String(err);
+				wordEl.removeClass('sbm-hidden');
 				wordEl.addClass('is-error');
 				wordBody.createSpan({ text: t('brief.wordFailed', { provider: this.plugin.settings.llmProvider, message: errorMsg.slice(0, 140) }) });
 				const retry = wordBody.createEl('button', { cls: 'sbm-decision-undo', text: t('common.retry') });

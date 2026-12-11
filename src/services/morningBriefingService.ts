@@ -50,6 +50,20 @@ import {
 } from './briefingContext';
 import { llmLimits } from './llmLimits';
 
+/** Réponse attendue de l'IA quand elle n'a rien à signaler : rien n'est alors affiché. */
+export const NOTHING_TO_SAY = 'RIEN';
+
+/** L'IA n'a rien à signaler (« RIEN », éventuellement en gras ou suivi d'un point). */
+export function isNothingToSay(text: string): boolean {
+	return /^[\s*_]*(rien|nothing)[\s*_.!]*$/i.test(text.trim());
+}
+
+/** Pendant l'écriture : le début reçu peut encore devenir « RIEN » (on n'affiche rien en attendant). */
+export function mayBeNothingToSay(partial: string): boolean {
+	const word = partial.trim().replace(/^[*_]+|[*_.!]+$/g, '').toLowerCase();
+	return word === '' || 'rien'.startsWith(word) || 'nothing'.startsWith(word);
+}
+
 /** Début lisible d'une note : sans propriétés, titres ni blocs de code. */
 export function notePreview(raw: string, max: number): string {
 	const body = raw
@@ -732,7 +746,7 @@ export class MorningBriefingService {
 		if (data.canSuggestPausedTasks && openPausedTasks.length > 0) {
 			const pausedList = openPausedTasks.slice(0, 10).map(formatTaskLine).join('\n');
 			pausedSectionText = `TACHES EN PAUSE DISPONIBLES (${openPausedTasks.length} au total) :\n${pausedList}\n`;
-			pausedDirectives = `\n- **Opportunité - Tâches en Pause** : l'utilisateur a très peu de tâches actives (moins de 3 tâches en retard, du jour ou sans date). Si rien de plus important n'est à signaler, mentionne qu'il a ${openPausedTasks.length} tâche(s) en pause et cites-en une à reprendre.`;
+			pausedDirectives = `\n- **Opportunité - Tâches en Pause** : l'utilisateur a très peu de tâches actives (moins de 3 tâches en retard, du jour ou sans date). Si rien de plus important n'est à signaler, ton point d'attention peut être qu'il a ${openPausedTasks.length} tâche(s) en pause : cites-en une à reprendre.`;
 		}
 
 		const dailyNoteBody = stripGeneratedSections(data.dailyNoteContent);
@@ -765,21 +779,21 @@ export class MorningBriefingService {
 			? `Voici la situation de mon coffre ce ${data.formattedDate} (${data.inactivityText || 'reprise'}).`
 			: `Voici l'état de mon coffre ce ${data.formattedDate}.`;
 		const timeContext = data.currentTime ? `HEURE LOCALE AU MOMENT DE LA GÉNÉRATION : ${data.currentTime}\n` : '';
-		const userMessage = [intro, timeContext, context, taskSections, dailyNoteSnippet, 'Écris le mot du jour de mon briefing.'].filter(s => s && s.trim()).map(s => s.trim()).join('\n\n');
+		const userMessage = [intro, timeContext, context, taskSections, dailyNoteSnippet, `Donne le point d'attention du jour, ou ${NOTHING_TO_SAY}.`].filter(s => s && s.trim()).map(s => s.trim()).join('\n\n');
 
 		// ----- Consignes (message système) -----
 		let directives = '';
 		if (data.focusProject) {
-			directives += `\n- **Projet Focus Majeur** : l'utilisateur veut centrer sa journée sur "[[${data.focusProject}]]" ; la tâche principale du plan en vient. Relie la journée à ce projet.`;
+			directives += `\n- **Projet Focus Majeur** : l'utilisateur veut centrer sa journée sur "[[${data.focusProject}]]" ; la tâche principale du plan en vient. Ce qui menace ce projet aujourd'hui (rendez-vous, retard, temps) fait un bon point d'attention.`;
 		}
 		if (adhoc) {
-			directives += `\n- **Consigne spécifique de l'utilisateur** : "${adhoc}". Fais-en le fil conducteur du mot du jour.`;
+			directives += `\n- **Consigne spécifique de l'utilisateur** : "${adhoc}". Choisis ton point d'attention en fonction : ce qui, dans les données, la contrarie ou la sert.`;
 		}
 		if (hasPriorityContext) {
 			directives += `\n- **Éléments de focus sélectionnés** : tiens compte des dossiers, fichiers, tags et tâches indiqués.`;
 		}
 		if (data.previousEveningReview) {
-			directives += `\n- **Continuité** : la revue d'hier soir avait prévu des choses pour aujourd'hui ; si le plan s'en écarte nettement, dis-le en une phrase.`;
+			directives += `\n- **Continuité** : la revue d'hier soir avait prévu des choses pour aujourd'hui ; si le plan s'en écarte nettement, c'est un point d'attention.`;
 		}
 		directives += pausedDirectives + delegated.directive;
 
@@ -790,7 +804,7 @@ export class MorningBriefingService {
 			: '';
 
 		const tone = BRIEFING_TONES[prefs.tone] ?? BRIEFING_TONES.chaleureux;
-		const maxSentences = prefs.length === 'court' ? 2 : prefs.length === 'detaille' ? 6 : 4;
+		const maxSentences = prefs.length === 'court' ? 1 : prefs.length === 'detaille' ? 3 : 2;
 
 		// Points d'attention possibles, selon les données et les réglages
 		const watchPoints = [
@@ -799,7 +813,7 @@ export class MorningBriefingService {
 			sections.vigilance ? 'un engagement envers quelqu\'un (tâche donnée par une personne, promesse)' : '',
 			plan.focusCarried && plan.focusCarry >= 2 ? `la tâche principale, reprise ${plan.focusCarry} jours d'affilée sans être faite : propose une première étape concrète de quelques minutes pour la débloquer` : '',
 			goals.length && sections.goals ? 'un objectif de l\'utilisateur qu\'aucune tâche ouverte ne fait avancer (comme une piste, pas un reproche)' : '',
-			notePreviews.length && !filing ? 'une note de la boîte de réception qui appelle une action précise : nomme-la et dis l\'action (démarche, réponse, lecture, note à reformuler) ; ne propose jamais de la déplacer' : '',
+			notePreviews.length && !filing ? 'une note de la boîte de réception qui appelle une action précise aujourd\'hui : nomme-la et dis l\'action (démarche, réponse, lecture, note à reformuler) ; ne propose jamais de la déplacer, et tais une note qui n\'appelle rien' : '',
 			recovery ? `beaucoup de retards à remettre en ordre (${data.inactivityText || 'reprise'}) : reconnais-le sans dramatiser et invite à trancher les cartes « À décider » en quelques minutes` : '',
 			pausedDirectives ? 'des tâches en pause qu\'il serait temps de reprendre' : ''
 		].filter(Boolean);
@@ -811,7 +825,7 @@ export class MorningBriefingService {
 			: '';
 
 		const systemPrompt = `Tu es "Second Brain Manager", le copilote d'organisation personnelle de l'utilisateur.
-Tu écris le mot du jour de son Briefing du Matin. Le reste du briefing est déjà affiché sous forme de cartes calculées par le plugin : ses rendez-vous, le plan du jour (tâche principale puis suivantes), les tâches en retard sur lesquelles trancher (garder, reporter, abandonner) et les échéances des prochains jours. Ton texte les accompagne : il ne les répète pas.${recovery ? '\nLe coffre a besoin d\'un peu de remise en ordre (retards, notes en vrac ou pause prolongée).' : ''}
+Son Briefing du Matin est déjà affiché sous forme de cartes calculées par le plugin : ses rendez-vous, le plan du jour (tâche principale puis suivantes), les actions sans date à faire avancer, les tâches en retard sur lesquelles trancher (garder, reporter, abandonner) et les échéances des prochains jours. Ton seul rôle : signaler ce que ces cartes ne montrent pas, s'il y a quelque chose. Un texte qui redit les cartes est pire que pas de texte.${recovery ? '\nLe coffre a besoin d\'un peu de remise en ordre (retards, notes en vrac ou pause prolongée).' : ''}
 
 CE QUE TU SAIS DE L'UTILISATEUR :
 ${[
@@ -831,17 +845,16 @@ ${describeVaultConventions({
 	gamificationEnabled: data.gamificationEnabled !== false
 })}
 ${agendaRules}
-CE QUE TU ÉCRIS (${maxSentences} phrases au plus, en prose) :
-1. Le sens de la journée en une phrase : pourquoi la tâche principale passe en premier et comment le reste s'organise (rendez-vous, énergie, temps disponible${goals.length && sections.goals ? ', objectifs' : ''}).${previous ? ' Si la priorité du briefing précédent a été faite, salue-le en quelques mots.' : ''}
-2. Si les données le justifient, UN seul point d'attention que l'utilisateur risque de ne pas voir${watchPoints.length ? `, par exemple :\n${watchPoints.map(w => `   - ${w} ;`).join('\n')}` : '.'}
-   S'il n'y a rien de notable, n'invente rien : arrête-toi après la première phrase.${sections.closing ? '\n3. Facultatif : une courte phrase pratique adaptée à l\'énergie du jour (pas d\'encouragement générique).' : ''}${directives ? `\n\nCONSIGNES PARTICULIÈRES DU JOUR :${directives}` : ''}
+CE QUE TU ÉCRIS (${maxSentences} phrase${maxSentences > 1 ? 's' : ''} au plus, en prose) :
+UN seul point d'attention que l'utilisateur risque de ne pas voir en regardant les cartes${watchPoints.length ? `, par exemple :\n${watchPoints.map(w => `   - ${w} ;`).join('\n')}` : '.'}${sections.closing ? '\nFacultatif : une courte phrase pratique liée à ce point (jamais un encouragement générique).' : ''}
+S'il n'y a rien de tel dans les données, réponds exactement ${NOTHING_TO_SAY}${filing ? ' (suivi, le cas échéant, du bloc json:actions)' : ''}, sans rien d'autre. N'invente rien pour remplir.${directives ? `\n\nCONSIGNES PARTICULIÈRES DU JOUR :${directives}` : ''}
 
 RÈGLES :
 - Prose uniquement : ni titre, ni liste, ni tableau, ni case à cocher, ni ligne de tâche Markdown.
-- Ne liste pas les tâches du plan et ne recopie pas les cartes. Une tâche se cite par son intitulé exact, intégré à une phrase.
+- Ne liste pas les tâches du plan, ne dis pas pourquoi la tâche principale passe en premier, ne résume pas la journée : les cartes le montrent. Une tâche se cite par son intitulé exact, intégré à une phrase.
 - Chaque tâche fournie commence par une étiquette d'échéance calculée ([EN RETARD de N j], [AUJOURD'HUI], [demain]…) : elle est fiable, mais ne la recopie pas, dis-le en mots (« en retard depuis lundi »).
 - Ne recommande jamais une tâche terminée ou annulée, ni une tâche marquée « pas pour aujourd'hui » ou « pas encore à faire ».
-- Pas de salutation au-delà d'un mot, pas de formule creuse.
+- Pas de salutation, pas de formule creuse.
 
 STYLE :
 - ${tone.rule}

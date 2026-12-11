@@ -52,13 +52,15 @@ The first line uses [Tasks plugin](https://github.com/obsidian-tasks-group/obsid
 Command **Open morning briefing**, or the sun icon in the ribbon.
 
 1. **Prepare**: pick your energy (1 to 10), optionally a focus (folders, files or tags) and a priority or instruction for today ("only the website", "I have a dentist at 3pm").
-2. **Start the briefing.** The AI reads your tasks, your calendar and what you usually get done, and writes a short summary followed by **Today's plan**:
+2. **Start the briefing.** The plugin reads your tasks, your calendar and what you usually get done, and lays out **Today's plan**:
    - a **main task**, then a few more that fit your energy;
    - **to move forward**: one or two undated next actions from a project, one of your goals or today's focus, starting with what has not moved for a while (*Later* sets one aside for a week);
    - **to decide**: overdue items that need a choice (do, postpone, drop);
    - **coming up**: what is due in the next few days.
 
    The number of tasks follows your real pace (tasks finished per active day over the last 14 days) and your energy, not a fixed list.
+
+   Under the plan, the AI adds **Worth noting** only when it sees something the cards don't show: an appointment that leaves little time, a deadline to start now, a task carried over for days, a goal nothing moves forward. When there is nothing, it stays silent.
 3. **Act on the plan.** Each task is a live card: complete, pause, postpone (tomorrow, next work day, next Monday, in a month), open its note, delete. **Schedule for today** gives the recommended tasks today's date.
 4. **Talk to it.** The box at the bottom works like the chat: "lighten my day", "move everything overdue to tomorrow, guilt-free", or the chips above it.
 

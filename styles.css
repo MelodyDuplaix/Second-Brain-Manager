@@ -11415,6 +11415,30 @@ textarea.sbm-briefing-pref-textarea {
 	font-size: var(--font-text-size);
 	line-height: 1.55;
 	color: var(--text-normal);
+	padding: 8px 12px;
+	border-radius: var(--radius-m);
+	border-left: 3px solid var(--color-yellow);
+	background: var(--background-secondary);
+}
+
+/* Point d'attention : petit titre au-dessus du texte de l'IA */
+.sbm-briefing-word-header {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: 4px;
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-semibold);
+	color: var(--text-muted);
+}
+
+.sbm-briefing-word-icon {
+	display: inline-flex;
+}
+
+.sbm-briefing-word-icon svg {
+	width: 14px;
+	height: 14px;
 }
 
 .sbm-briefing-word-body > p:first-child {

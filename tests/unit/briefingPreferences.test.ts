@@ -220,7 +220,6 @@ describe('Briefing du matin personnalisé', () => {
 		expect(system.content).toContain('Graphiste indépendante');
 		expect(system.content).toContain('- Lancer le site du studio');
 		expect(system.content).toContain('aucune tâche ouverte ne fait avancer');
-		expect(system.content).toContain('temps disponible, objectifs');
 		expect(system.content).toContain('samedi) n\'est pas un jour travaillé');
 		expect(system.content).toContain('Ton de coach bienveillant');
 		expect(system.content).toContain('Pour le briefing du matin :\nCommence par le sport.');
