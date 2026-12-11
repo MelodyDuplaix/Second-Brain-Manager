@@ -16,7 +16,7 @@ import { visibleWhileStreaming } from '../utils/actionBlocks';
 import { buildDayPlan, planSlots, planToMarkdown } from '../services/briefingPlan';
 import { localDateStr } from '../services/briefingContext';
 import { DEFAULT_BRIEFING_PREFERENCES } from '../models/briefingPreferences';
-import { DecisionList, PlanCardsContext, renderAdvance, renderAgenda, renderPlan, renderPreviousFocus, renderUpcoming } from './briefingPlanCards';
+import { DecisionList, PlanCardsContext, renderAdvance, renderAgenda, renderInbox, renderPlan, renderPreviousFocus, renderUpcoming } from './briefingPlanCards';
 
 import { asyncHandler } from '../utils/asyncHandler';
 import { cleanAiMarkdown } from '../utils/text';
@@ -521,6 +521,7 @@ export class BriefingView extends ItemView {
 			renderAgenda(display, agenda, ctx, planTasks);
 			renderPlan(display, plan, ctx);
 			renderAdvance(display, plan.advance, ctx);
+			renderInbox(display, plan.inbox, plan.inboxTotal, ctx);
 
 			// Point d'attention (IA), sous le plan : seulement s'il y a quelque chose que les cartes ne montrent pas
 			const wordEl = display.createDiv({ cls: 'sbm-briefing-word sbm-msg-streaming' });

@@ -150,12 +150,22 @@ describe('Données envoyées au briefing du matin', () => {
 		expect(system.content).toContain('"move_note"');
 	});
 
-	it('mode « traiter » : propose une action par note, jamais de rangement', () => {
+	it('mode « traiter » : les notes sont en cartes, l’IA n’en cite que les noms non protégés', () => {
 		const prefs = normalizeBriefingPreferences({ ...DEFAULT_BRIEFING_PREFERENCES, inboxMode: 'process' });
-		const [system, user] = MorningBriefingService.buildBriefingMessages(base({ prefs }));
-		expect(user.content).toContain('À TRAITER AVANT D\'ÊTRE RANGÉES');
+		const [system, user] = MorningBriefingService.buildBriefingMessages(base({
+			prefs,
+			inboxNotePreviews: [],
+			inboxNotes: [
+				{ path: '2 Inbox/Demande CPAM.md', name: 'Demande CPAM', created: '2026-11-20', kind: 'note' },
+				{ path: '2 Inbox/Journal intime.md', name: 'Journal intime', created: '2026-11-21', kind: 'note', private: true }
+			]
+		}));
+		expect(user.content).toContain('BOÎTE DE RÉCEPTION : 2 note(s) à traiter');
+		expect(user.content).toContain('cartes « À traiter »');
+		expect(user.content).toContain('[[Demande CPAM]]');
+		expect(user.content).not.toContain('Journal intime');
 		expect(user.content).not.toContain('Dossiers existants');
-		expect(system.content).toContain('ne propose jamais de la déplacer');
+		expect(system.content).toContain('les plus anciennes notes de la boîte de réception à traiter');
 		expect(system.content).not.toContain('"move_note"');
 	});
 

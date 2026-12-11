@@ -13,6 +13,7 @@ import {
 	taskTiming
 } from './briefingContext';
 import type { BriefingVaultData } from './morningBriefingService';
+import { InboxItem, inboxActionText, inboxLink, selectInboxNotes } from './briefingInbox';
 import { DaySlots, daySlots, slotText } from './briefingSlots';
 
 /* ==========================================================================
@@ -47,6 +48,10 @@ export interface DayPlan {
 	upcoming: ObsidianTask[];
 	/** Prochaines actions sans date à faire avancer (projets, objectifs, sélections) */
 	advance: AdvanceItem[];
+	/** Notes de la boîte de réception à traiter ce matin (mode « traiter »), les plus anciennes d'abord */
+	inbox: InboxItem[];
+	/** Notes à traiter en tout (hors notes mises de côté) */
+	inboxTotal: number;
 	/** Nombre de tâches visé (tâche principale comprise) */
 	capacity: number;
 }
@@ -271,6 +276,10 @@ export function buildDayPlan(data: BriefingVaultData): DayPlan {
 	});
 	if (!focus && advance.length) focus = advance.shift()?.task;
 
+	// À traiter : quelques notes de la boîte de réception, une seule les jours de faible énergie ou en reprise
+	const inboxLimit = prefs.inboxMode !== 'process' ? 0 : data.energy <= 3 || data.isRecoveryMode ? 1 : 3;
+	const inbox = selectInboxNotes(data.inboxNotes || [], today, dismissed, inboxLimit);
+
 	return {
 		focus,
 		focusCarried,
@@ -280,6 +289,8 @@ export function buildDayPlan(data: BriefingVaultData): DayPlan {
 		decisions,
 		upcoming,
 		advance,
+		inbox: inbox.items,
+		inboxTotal: inbox.total,
 		capacity
 	};
 }
@@ -363,6 +374,7 @@ export function planToMarkdown(plan: DayPlan, commentary: string, today: string,
 	if (plan.starter) lines.push(t('plan.mdStarter', { title: plan.starter.title }));
 	if (lines.length) parts.push(t('plan.mdPlan', { list: lines.join('\n') }));
 	if (plan.advance.length) parts.push(t('plan.mdAdvance', { list: plan.advance.map(a => `- ${a.task.title} (${a.source})`).join('\n') }));
+	if (plan.inbox.length) parts.push(t('plan.mdInbox', { list: plan.inbox.map(n => `- ${inboxLink(n)} : ${inboxActionText(n.action)}`).join('\n') }));
 	if (plan.decisions.length) parts.push(t('plan.mdDecide', { list: plan.decisions.map(tk => `- ${tk.title} (${humanTiming(tk, today)})`).join('\n') }));
 	if (plan.upcoming.length) parts.push(t('plan.mdSoon', { list: plan.upcoming.map(tk => `- ${tk.title} (${humanTiming(tk, today)})`).join('\n') }));
 	return parts.join('\n\n');

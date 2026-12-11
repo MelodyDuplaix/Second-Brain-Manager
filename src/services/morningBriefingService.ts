@@ -18,6 +18,7 @@ import { extractActionBlocks } from '../utils/actionBlocks';
 import { BriefingFocusRecord, activeDismissals, dismissUntil, lastFocusBefore, normalizeBriefingMemory, noteKey, pruneDismissals, recordFocus } from '../models/briefingMemory';
 import { DayPlan, buildDayPlan, lastCompletionByFile, planSlots } from './briefingPlan';
 import { TimeSlot, slotText } from './briefingSlots';
+import { InboxNote, inboxCreated, inboxKind } from './briefingInbox';
 import { ActionDraft, ActionProposal } from '../models/actions';
 import { DelegationFeature } from '../models/delegation';
 import { CalendarDate } from './taskCalendarService';
@@ -119,6 +120,8 @@ export interface BriefingVaultData {
 	projectTasks: ObsidianTask[];
 	looseNotes?: string[];
 	inboxNotePreviews?: Array<{ path: string; name: string; preview: string }>;
+	/** Notes de la boîte de réception à traiter (mode « traiter ») */
+	inboxNotes?: InboxNote[];
 	folders?: string[];
 	isCluttered?: boolean;
 	projects: string[];
@@ -484,12 +487,15 @@ export class MorningBriefingService {
 
 		const looseNotes: string[] = [];
 
-		// Récupération des dossiers et des aperçus des notes en boîte de réception / vrac pour donner du contexte à l'IA
-		// Mode « traiter » : un aperçu plus long, pour proposer l'action concrète qu'appelle la note
-		const previewLength = prefs.inboxMode === 'process' ? 300 : 120;
-		const inboxFilesToScan = prefs.inboxMode === 'ignore'
+		// Mode « ranger » : aperçus des notes en boîte de réception / vrac, pour que l'IA propose où les ranger
+		const previewLength = 120;
+		const inboxFilesToScan = prefs.inboxMode !== 'file'
 			? []
 			: structure.inboxFiles.filter(p => !filterService.isFolderExcluded(p) && !filterService.isFileNameExcluded(p)).slice(0, 30);
+		// Mode « traiter » : les notes à traiter, affichées en cartes (lues ici, jamais envoyées à l'IA si protégées)
+		const inboxNotes = prefs.inboxMode === 'process'
+			? await MorningBriefingService.collectInboxNotes(app, plugin.settings.inboxFolder, structure.inboxFiles, filterService, dateStr)
+			: [];
 		const rawPreviews = await Promise.all(
 			inboxFilesToScan.map(async (normPath) => {
 				const file = app.vault.getFileByPath(normPath) || app.vault.getAbstractFileByPath(normPath);
@@ -600,6 +606,7 @@ export class MorningBriefingService {
 			projectTasks,
 			looseNotes,
 			inboxNotePreviews,
+			inboxNotes,
 			folders: structure.folders,
 			priorityFolders: priorityFolders.length > 0 ? priorityFolders : undefined,
 			priorityFiles: priorityFiles.length > 0 ? priorityFiles : undefined,
@@ -743,11 +750,13 @@ export class MorningBriefingService {
 		const notePreviews = inboxMode === 'ignore' ? [] : (data.inboxNotePreviews || []);
 		const filing = inboxMode === 'file' && notePreviews.length > 0;
 		const noteLines = notePreviews.map(n => `- [[${n.name}]] (Chemin: "${n.path}")${n.preview ? ` : "${n.preview}"` : ''}`).join('\n');
-		const looseNotesText = !notePreviews.length
-			? ''
-			: filing
-				? `NOTES EN VRAC À RANGER (${notePreviews.length}) :\n${noteLines}\n`
-				: `NOTES DE LA BOÎTE DE RÉCEPTION, À TRAITER AVANT D'ÊTRE RANGÉES (${notePreviews.length}) :\n${noteLines}\n`;
+		// Mode « traiter » : les notes sont en cartes « À traiter » ; seuls les noms des notes non protégées sont cités
+		const inboxCardNames = plan.inbox.filter(n => !n.private).map(n => `[[${n.name}]]`);
+		const looseNotesText = filing
+			? `NOTES EN VRAC À RANGER (${notePreviews.length}) :\n${noteLines}\n`
+			: plan.inbox.length
+				? `BOÎTE DE RÉCEPTION : ${plan.inboxTotal} note(s) à traiter avant d'être rangées ; les plus anciennes sont affichées en cartes « À traiter », chacune avec une action proposée${inboxCardNames.length ? ` (${inboxCardNames.join(', ')})` : ''}.\n`
+				: '';
 		const foldersText = filing && data.folders?.length
 			? `Dossiers existants (pour ranger) : ${data.folders.slice(0, 30).join(', ')}\n`
 			: '';
@@ -825,7 +834,6 @@ export class MorningBriefingService {
 			sections.vigilance ? 'un engagement envers quelqu\'un (tâche donnée par une personne, promesse)' : '',
 			plan.focusCarried && plan.focusCarry >= 2 ? `la tâche principale, reprise ${plan.focusCarry} jours d'affilée sans être faite : propose une première étape concrète de quelques minutes pour la débloquer` : '',
 			goals.length && sections.goals ? 'un objectif de l\'utilisateur qu\'aucune tâche ouverte ne fait avancer (comme une piste, pas un reproche)' : '',
-			notePreviews.length && !filing ? 'une note de la boîte de réception qui appelle une action précise aujourd\'hui : nomme-la et dis l\'action (démarche, réponse, lecture, note à reformuler) ; ne propose jamais de la déplacer, et tais une note qui n\'appelle rien' : '',
 			recovery ? `beaucoup de retards à remettre en ordre (${data.inactivityText || 'reprise'}) : reconnais-le sans dramatiser et invite à trancher les cartes « À décider » en quelques minutes` : '',
 			pausedDirectives ? 'des tâches en pause qu\'il serait temps de reprendre' : ''
 		].filter(Boolean);
@@ -837,7 +845,7 @@ export class MorningBriefingService {
 			: '';
 
 		const systemPrompt = `Tu es "Second Brain Manager", le copilote d'organisation personnelle de l'utilisateur.
-Son Briefing du Matin est déjà affiché sous forme de cartes calculées par le plugin : ses rendez-vous, le plan du jour (tâche principale puis suivantes), les actions sans date à faire avancer, les tâches en retard sur lesquelles trancher (garder, reporter, abandonner) et les échéances des prochains jours. Ton seul rôle : signaler ce que ces cartes ne montrent pas, s'il y a quelque chose. Un texte qui redit les cartes est pire que pas de texte.${recovery ? '\nLe coffre a besoin d\'un peu de remise en ordre (retards, notes en vrac ou pause prolongée).' : ''}
+Son Briefing du Matin est déjà affiché sous forme de cartes calculées par le plugin : ses rendez-vous, le plan du jour (tâche principale puis suivantes), les actions sans date à faire avancer, les tâches en retard sur lesquelles trancher (garder, reporter, abandonner), les échéances des prochains jours${prefs.inboxMode === 'process' ? ' et les plus anciennes notes de la boîte de réception à traiter' : ''}. Ton seul rôle : signaler ce que ces cartes ne montrent pas, s'il y a quelque chose. Un texte qui redit les cartes est pire que pas de texte.${recovery ? '\nLe coffre a besoin d\'un peu de remise en ordre (retards, notes en vrac ou pause prolongée).' : ''}
 
 CE QUE TU SAIS DE L'UTILISATEUR :
 ${[
@@ -1024,6 +1032,47 @@ STYLE :
 	}
 
 	/** Met une proposition de côté pendant `days` jours (« Plus tard »). */
+	/**
+	 * Notes de la boîte de réception, pour les cartes « À traiter » : notes et PDF du dossier de la boîte
+	 * (et notes en vrac), les plus anciennes d'abord. Une note protégée reste affichée, mais marquée privée
+	 * pour ne jamais être citée à l'IA.
+	 */
+	public static async collectInboxNotes(
+		app: App,
+		inboxFolderSetting: string | undefined,
+		inboxPaths: string[],
+		filterService: { isFolderExcluded(p: string): boolean; isFileNameExcluded(p: string): boolean; isFileExcluded(f: TFile, content?: string): boolean },
+		today: string
+	): Promise<InboxNote[]> {
+		const inboxFolder = normalizePath(inboxFolderSetting || '00 - Inbox').toLowerCase();
+		const documents = (typeof app.vault.getFiles === 'function' ? app.vault.getFiles() : [])
+			.filter(f => f.extension === 'pdf' && normalizePath(f.path).toLowerCase().startsWith(inboxFolder + '/'));
+		const files = [
+			...inboxPaths.map(p => app.vault.getFileByPath(p) || app.vault.getAbstractFileByPath(p)).filter((f): f is TFile => f instanceof TFile),
+			...documents
+		].filter(f => !filterService.isFolderExcluded(f.path) && !filterService.isFileNameExcluded(f.path));
+		// Les 60 plus anciens fichiers suffisent pour en proposer trois
+		const oldest = files.sort((a, b) => (a.stat?.ctime ?? 0) - (b.stat?.ctime ?? 0)).slice(0, 60);
+		return Promise.all(oldest.map(async (file): Promise<InboxNote> => {
+			let content: string | undefined;
+			if (file.extension === 'md') {
+				try {
+					content = await app.vault.cachedRead(file);
+				} catch {
+					content = undefined;
+				}
+			}
+			const fileDay = file.stat?.ctime ? localDateStr(new Date(file.stat.ctime)) : today;
+			return {
+				path: file.path,
+				name: file.basename,
+				created: inboxCreated(content, fileDay),
+				kind: inboxKind({ name: file.basename, extension: file.extension, content }),
+				private: filterService.isFileExcluded(file, content) || undefined
+			};
+		}));
+	}
+
 	public static async dismissForDays(plugin: SecondBrainPlugin, key: string, days: number, dateStr: string): Promise<void> {
 		if (!plugin.pluginData) return;
 		const memory = normalizeBriefingMemory(plugin.pluginData.briefingMemory);

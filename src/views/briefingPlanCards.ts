@@ -1,6 +1,6 @@
 import { t, dateLocale } from '../i18n';
 import { plainLinks } from '../utils/text';
-import { App, Menu, Notice, setIcon } from 'obsidian';
+import { App, Menu, Notice, TFile, normalizePath, setIcon } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import { ActionProposal } from '../models/actions';
 import { TaskMutator } from '../mutators/taskMutator';
@@ -8,6 +8,8 @@ import { TaskCardWidget } from './taskCardWidget';
 import { ActionExecutor } from '../services/actionExecutor';
 import { AdvanceItem, DayPlan, deferOptions, humanTiming, rescheduleLine } from '../services/briefingPlan';
 import { DaySlots, TimeSlot, slotText } from '../services/briefingSlots';
+import { InboxItem, inboxActionText } from '../services/briefingInbox';
+import { FolderPickerModal } from '../modals/folderPickerModal';
 import { changeTaskLine, LineChange } from '../services/briefingDecisions';
 import { taskTiming } from '../services/briefingContext';
 import { MorningBriefingService, PreviousFocus } from '../services/morningBriefingService';
@@ -251,6 +253,85 @@ export function renderAdvance(parent: HTMLElement, items: AdvanceItem[], ctx: Pl
 			new Notice(t('plan.setAside'));
 		}));
 		renderPlanTask(row, item.task, ctx);
+	}
+}
+
+/* ----- À traiter (boîte de réception) ----- */
+
+/**
+ * Les plus anciennes notes de la boîte, une carte chacune : ce qu'il y a à en faire,
+ * puis « Traitée, la ranger… » (choix du dossier), « Plus tard » ; « … » pour la laisser ici ou la supprimer.
+ */
+export function renderInbox(parent: HTMLElement, items: InboxItem[], total: number, ctx: PlanCardsContext): void {
+	if (!items.length) return;
+	const { app, plugin, today } = ctx;
+	const { header, body } = section(parent, 'inbox', t('plan.inbox'), 'sbm-plan-inbox');
+	header.createSpan({ cls: 'sbm-plan-section-hint', text: t('plan.inboxHint', { count: total }) });
+
+	for (const item of items) {
+		const card = body.createDiv({ cls: 'sbm-decision-card' });
+		const main = card.createDiv({ cls: 'sbm-decision-main' });
+		const title = main.createSpan({ cls: 'sbm-decision-title', text: item.name });
+		title.title = t('plan.openNote', { path: item.path });
+		title.addEventListener('click', () => void app.workspace.openLinkText(item.path, '', false));
+		main.createSpan({ cls: 'sbm-decision-when', text: item.ageDays ? t('plan.inboxAge', { count: item.ageDays }) : t('plan.inboxNew') });
+		main.createDiv({ cls: 'sbm-decision-reason', text: inboxActionText(item.action) });
+		const actions = card.createDiv({ cls: 'sbm-decision-actions' });
+
+		const done = (text: string) => {
+			card.addClass('is-resolved');
+			actions.empty();
+			actions.createSpan({ cls: 'sbm-decision-result', text });
+		};
+		const fileOf = (): TFile | null => {
+			const file = app.vault.getAbstractFileByPath(item.path);
+			if (file instanceof TFile) return file;
+			new Notice(t('plan.inboxMissing', { path: item.path }));
+			return null;
+		};
+
+		const fileBtn = actions.createEl('button', { cls: 'sbm-decision-btn mod-cta', text: t('plan.inboxDone') });
+		fileBtn.title = t('plan.inboxDoneTooltip');
+		fileBtn.addEventListener('click', () => {
+			const file = fileOf();
+			if (!file) return;
+			new FolderPickerModal(app, plugin, t('plan.inboxWhere', { name: item.name }), file.parent?.path ?? '', asyncHandler(async (folder) => {
+				const folderPath = folder.isRoot() ? '' : folder.path;
+				const target = normalizePath(folderPath ? `${folderPath}/${file.name}` : file.name);
+				if (app.vault.getAbstractFileByPath(target)) {
+					new Notice(t('plan.inboxExists', { folder: folderPath || '/' }));
+					return;
+				}
+				await app.fileManager.renameFile(file, target);
+				done(t('plan.inboxFiled', { folder: folderPath || '/' }));
+			})).open();
+		});
+
+		const laterBtn = actions.createEl('button', { cls: 'sbm-decision-btn', text: t('plan.later') });
+		laterBtn.title = t('plan.laterTooltip');
+		laterBtn.addEventListener('click', asyncHandler(async () => {
+			await MorningBriefingService.dismissForDays(plugin, noteKey(item.path), 7, today);
+			done(t('plan.setAside'));
+		}));
+
+		const more = actions.createEl('button', { cls: 'sbm-plan-row-more clickable-icon' });
+		setIcon(more, 'more-horizontal');
+		more.setAttribute('aria-label', t('plan.rowMore'));
+		more.addEventListener('click', (evt) => {
+			const menu = new Menu();
+			menu.addItem(mi => mi.setTitle(t('plan.inboxKeepHere')).setIcon('check').onClick(async () => {
+				// Traitée mais gardée dans la boîte : le briefing ne la repropose plus
+				await MorningBriefingService.dismissForDays(plugin, noteKey(item.path), 3650, today);
+				done(t('plan.inboxKept'));
+			}));
+			menu.addItem(mi => mi.setTitle(t('plan.inboxDelete')).setIcon('trash-2').onClick(async () => {
+				const file = fileOf();
+				if (!file) return;
+				await app.fileManager.trashFile(file);
+				done(t('plan.inboxDeleted'));
+			}));
+			menu.showAtMouseEvent(evt);
+		});
 	}
 }
 

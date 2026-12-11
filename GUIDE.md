@@ -55,6 +55,7 @@ Command **Open morning briefing**, or the sun icon in the ribbon.
 2. **Start the briefing.** The plugin reads your tasks, your calendar and what you usually get done, and lays out **Today's plan**:
    - a **main task**. The other tasks planned for today that fit your energy are folded under *Also on today* (your daily note often lists them already). When nothing is due, the main task is the first "to move forward" action;
    - **to move forward**: one or two undated next actions from a project, one of your goals or today's focus, starting with what has not moved for a while (*Later* sets one aside for a week);
+   - **to process** (inbox set to *Process before filing*): your three oldest inbox notes (one on low-energy days), each with a concrete step: watch a video, skim a post, read a page, finish an idea, or decide whether a month-old note is still worth keeping. *Done, file it…* asks for a folder and moves the note there; *Later* sets it aside for a week; **…** leaves it where it is or deletes it. Notes with an excluded tag show up here too, but are never sent to the AI;
    - **to decide**: every overdue item except the main task, plus today's tasks that don't fit, each with a choice (today, postpone, drop);
    - **coming up**: what is due in the next few days, in date order. A task due on Monday stays here even if it is high priority: it never sneaks into today's plan.
 
