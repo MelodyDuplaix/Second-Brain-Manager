@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { App, TFile } from 'obsidian';
 import { ObsidianTask } from '../../src/models/task';
-import { buildDayPlan, deferOptions, humanTiming, lastCompletionByFile, matchGoal, planToMarkdown, rescheduleLine, selectAdvanceTasks } from '../../src/services/briefingPlan';
+import { buildDayPlan, deferOptions, goalsWithoutTask, humanTiming, lastCompletionByFile, matchGoal, planToMarkdown, rescheduleLine, selectAdvanceTasks } from '../../src/services/briefingPlan';
 import { changeTaskLine } from '../../src/services/briefingDecisions';
 import { BriefingVaultData, MorningBriefingService } from '../../src/services/morningBriefingService';
 import { EveningReviewService, EveningVaultData } from '../../src/services/eveningReviewService';
@@ -342,5 +342,26 @@ describe('Continuité matin → soir', () => {
 		expect(user.content).toContain('reprise du briefing précédent, 2 jour(s) d\'affilée');
 		expect(user.content).toContain('PRIORITÉ DU BRIEFING PRÉCÉDENT (2026-12-03) : « Envoyer le courrier CPAM » — pas encore faite');
 		expect(system.content).toContain('propose une première étape concrète');
+	});
+});
+
+describe('Objectif sans tâche', () => {
+	const objectif = 'Préparer le Projet d’Application Educative pour un déploiement local en janvier';
+
+	it('ne relie pas un objectif à une tâche par un verbe ou un mois', () => {
+		expect(matchGoal(task('Préparer le Plan Individuel de Mise en Sécurité'), [objectif])).toBeUndefined();
+		expect(matchGoal(task('Rendre le dossier en janvier'), [objectif])).toBeUndefined();
+		expect(matchGoal(task('Écrire les écrans de l’application'), [objectif])).toBe(objectif);
+	});
+
+	it('repère l’objectif qu’aucune tâche ne sert, sans juger un objectif sans mot distinctif', () => {
+		expect(goalsWithoutTask([objectif, 'Faire mieux'], [task('Préparer le PIMS')])).toEqual([objectif]);
+		expect(goalsWithoutTask([objectif], [task('Tester l’appli', { domainTags: ['#educative'] })])).toEqual([]);
+	});
+
+	it('montre la carte, sauf objectif mis de côté', () => {
+		const prefs = normalizeBriefingPreferences({ ...DEFAULT_BRIEFING_PREFERENCES, goals: objectif });
+		expect(buildDayPlan(data({ prefs, stalledGoals: [objectif] })).stalledGoals).toEqual([objectif]);
+		expect(buildDayPlan(data({ prefs, stalledGoals: [objectif], dismissed: [`goal:${objectif}`] })).stalledGoals).toEqual([]);
 	});
 });

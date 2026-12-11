@@ -213,13 +213,14 @@ describe('Briefing du matin personnalisé', () => {
 			tone: 'coach',
 			morningInstructions: 'Commence par le sport.'
 		});
-		const [system] = MorningBriefingService.buildBriefingMessages(base({
+		const [system, user] = MorningBriefingService.buildBriefingMessages(base({
 			prefs: p,
-			dayContext: computeDayContext(p, at('2026-12-05T08:30:00'))
+			dayContext: computeDayContext(p, at('2026-12-05T08:30:00')),
+			stalledGoals: ['Lancer le site du studio']
 		}));
 		expect(system.content).toContain('Graphiste indépendante');
 		expect(system.content).toContain('- Lancer le site du studio');
-		expect(system.content).toContain('aucune tâche ouverte ne fait avancer');
+		expect(user.content).toContain('AFFICHÉ(S) EN CARTE AVEC UN BOUTON POUR EN DÉFINIR LA PROCHAINE ÉTAPE : « Lancer le site du studio »');
 		expect(system.content).toContain('samedi) n\'est pas un jour travaillé');
 		expect(system.content).toContain('Ton de coach bienveillant');
 		expect(system.content).toContain('Pour le briefing du matin :\nCommence par le sport.');
@@ -230,11 +231,12 @@ describe('Briefing du matin personnalisé', () => {
 			goals: 'Lancer le site',
 			morningSections: { ...DEFAULT_BRIEFING_PREFERENCES.morningSections, quickWins: false, vigilance: false, closing: false, goals: false }
 		});
-		const data = base({ prefs: p });
-		const [system] = MorningBriefingService.buildBriefingMessages(data);
+		const data = base({ prefs: p, stalledGoals: ['Lancer le site'] });
+		const [system, user] = MorningBriefingService.buildBriefingMessages(data);
 		expect(system.content).not.toContain('Facultatif : une courte phrase pratique');
 		expect(system.content).not.toContain('une échéance importante des prochains jours');
-		expect(system.content).not.toContain('aucune tâche ouverte ne fait avancer');
+		expect(user.content).not.toContain('PROCHAINE ÉTAPE');
+		expect(buildDayPlan(data).stalledGoals).toHaveLength(0);
 		expect(system.content).toContain('CE QUE TU ÉCRIS');
 		expect(buildDayPlan(data).starter).toBeUndefined();
 	});

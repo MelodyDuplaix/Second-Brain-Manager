@@ -13,6 +13,7 @@ import {
 	taskTiming
 } from './briefingContext';
 import type { BriefingVaultData } from './morningBriefingService';
+import { goalKey } from '../models/briefingMemory';
 import { InboxItem, inboxActionText, inboxLink, selectInboxNotes } from './briefingInbox';
 import { DaySlots, daySlots, slotText } from './briefingSlots';
 
@@ -48,6 +49,8 @@ export interface DayPlan {
 	upcoming: ObsidianTask[];
 	/** Prochaines actions sans date à faire avancer (projets, objectifs, sélections) */
 	advance: AdvanceItem[];
+	/** Objectifs qu'aucune tâche ouverte ne fait avancer : une carte pour en définir la prochaine étape */
+	stalledGoals: string[];
 	/** Notes de la boîte de réception à traiter ce matin (mode « traiter »), les plus anciennes d'abord */
 	inbox: InboxItem[];
 	/** Notes à traiter en tout (hors notes mises de côté) */
@@ -86,13 +89,20 @@ const ACTIVE_DAYS = 3;
 const GOAL_STOPWORDS = new Set([
 	'faire', 'avoir', 'mieux', 'temps', 'projet', 'projets', 'chaque', 'toujours', 'encore', 'avant', 'apres',
 	'pendant', 'semaine', 'journee', 'prendre', 'mettre', 'autre', 'autres', 'notre', 'votre', 'cette', 'entre',
-	'depuis', 'moins', 'about', 'their', 'there', 'which', 'would', 'should', 'better', 'every', 'start', 'finish'
+	'depuis', 'moins', 'about', 'their', 'there', 'which', 'would', 'should', 'better', 'every', 'start', 'finish',
+	// Verbes d'action génériques : « Préparer le plan de sécurité » ne sert pas l'objectif « Préparer l'application »
+	'preparer', 'terminer', 'finir', 'finaliser', 'commencer', 'continuer', 'avancer', 'lancer', 'creer', 'organiser',
+	'ameliorer', 'trouver', 'apprendre', 'travailler', 'reussir', 'obtenir', 'devenir', 'pouvoir', 'plusieurs',
+	'prepare', 'launch', 'create', 'learn', 'improve', 'complete', 'build', 'organize', 'achieve',
+	// Mois : une échéance, pas un sujet
+	'janvier', 'fevrier', 'avril', 'juillet', 'septembre', 'octobre', 'novembre', 'decembre',
+	'january', 'february', 'april', 'august', 'september', 'october', 'november', 'december'
 ]);
 
 const normalizeWord = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 /** Mots d'un objectif qui suffisent à le reconnaître (5 lettres au moins, hors mots courants). */
-function goalWords(goal: string): string[] {
+export function goalWords(goal: string): string[] {
 	return normalizeWord(goal).split(/[^a-z0-9]+/).filter(w => w.length >= 5 && !GOAL_STOPWORDS.has(w));
 }
 
@@ -105,6 +115,11 @@ export function matchGoal(task: ObsidianTask, goals: string[]): string | undefin
 	].join(' ')).split(/[^a-z0-9]+/);
 	const words = new Set(haystack);
 	return goals.find(g => goalWords(g).some(w => words.has(w)));
+}
+
+/** Objectifs qu'aucune tâche ouverte ne fait avancer (ceux sans mot distinctif ne sont pas jugés). */
+export function goalsWithoutTask(goals: string[], tasks: ObsidianTask[]): string[] {
+	return goals.filter(g => goalWords(g).length > 0 && !tasks.some(tk => matchGoal(tk, [g])));
 }
 
 /** Dernier jour où une tâche a été cochée, par note (l'identifiant d'une complétion commence par le chemin). */
@@ -276,6 +291,8 @@ export function buildDayPlan(data: BriefingVaultData): DayPlan {
 	});
 	if (!focus && advance.length) focus = advance.shift()?.task;
 
+	const stalledGoals = sections.goals ? (data.stalledGoals || []).filter(g => !dismissed.has(goalKey(g))) : [];
+
 	// À traiter : quelques notes de la boîte de réception, une seule les jours de faible énergie ou en reprise
 	const inboxLimit = prefs.inboxMode !== 'process' ? 0 : data.energy <= 3 || data.isRecoveryMode ? 1 : 3;
 	const inbox = selectInboxNotes(data.inboxNotes || [], today, dismissed, inboxLimit);
@@ -289,6 +306,7 @@ export function buildDayPlan(data: BriefingVaultData): DayPlan {
 		decisions,
 		upcoming,
 		advance,
+		stalledGoals,
 		inbox: inbox.items,
 		inboxTotal: inbox.total,
 		capacity
@@ -374,6 +392,7 @@ export function planToMarkdown(plan: DayPlan, commentary: string, today: string,
 	if (plan.starter) lines.push(t('plan.mdStarter', { title: plan.starter.title }));
 	if (lines.length) parts.push(t('plan.mdPlan', { list: lines.join('\n') }));
 	if (plan.advance.length) parts.push(t('plan.mdAdvance', { list: plan.advance.map(a => `- ${a.task.title} (${a.source})`).join('\n') }));
+	if (plan.stalledGoals.length) parts.push(t('plan.mdGoals', { list: plan.stalledGoals.map(g => `- ${g}`).join('\n') }));
 	if (plan.inbox.length) parts.push(t('plan.mdInbox', { list: plan.inbox.map(n => `- ${inboxLink(n)} : ${inboxActionText(n.action)}`).join('\n') }));
 	if (plan.decisions.length) parts.push(t('plan.mdDecide', { list: plan.decisions.map(tk => `- ${tk.title} (${humanTiming(tk, today)})`).join('\n') }));
 	if (plan.upcoming.length) parts.push(t('plan.mdSoon', { list: plan.upcoming.map(tk => `- ${tk.title} (${humanTiming(tk, today)})`).join('\n') }));

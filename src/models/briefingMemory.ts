@@ -140,3 +140,4 @@ export function mergeBriefingMemory(a?: BriefingMemory, b?: BriefingMemory): Bri
 
 export const taskKey = (t: { filePath: string; lineNumber: number }) => `task:${t.filePath}:${t.lineNumber}`;
 export const noteKey = (path: string) => `note:${path}`;
+export const goalKey = (goal: string) => `goal:${goal}`;

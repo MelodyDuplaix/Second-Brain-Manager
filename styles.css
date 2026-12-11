@@ -11684,6 +11684,15 @@ textarea.sbm-briefing-pref-textarea {
 	color: var(--text-accent);
 }
 
+/* Titre sans lien (objectif) */
+.sbm-decision-title.is-static {
+	cursor: default;
+}
+
+.sbm-decision-title.is-static:hover {
+	color: inherit;
+}
+
 .sbm-decision-when {
 	font-size: var(--font-ui-smaller);
 	color: var(--text-muted);

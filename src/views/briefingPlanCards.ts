@@ -14,7 +14,7 @@ import { changeTaskLine, LineChange } from '../services/briefingDecisions';
 import { taskTiming } from '../services/briefingContext';
 import { MorningBriefingService, PreviousFocus } from '../services/morningBriefingService';
 import { BriefingPreferences, parseClock } from '../models/briefingPreferences';
-import { noteKey, taskKey } from '../models/briefingMemory';
+import { goalKey, noteKey, taskKey } from '../models/briefingMemory';
 import { CalendarDate } from '../services/taskCalendarService';
 import SecondBrainPlugin from '../main';
 
@@ -253,6 +253,31 @@ export function renderAdvance(parent: HTMLElement, items: AdvanceItem[], ctx: Pl
 			new Notice(t('plan.setAside'));
 		}));
 		renderPlanTask(row, item.task, ctx);
+	}
+}
+
+/* ----- Objectif sans tâche ----- */
+
+/** Un objectif qu'aucune tâche ne sert : le chat aide à en définir la prochaine étape, ou « Plus tard ». */
+export function renderStalledGoals(parent: HTMLElement, goals: string[], ctx: PlanCardsContext): void {
+	if (!goals.length) return;
+	const { body } = section(parent, 'target', t('plan.goal'), 'sbm-plan-goals');
+	for (const goal of goals) {
+		const card = body.createDiv({ cls: 'sbm-decision-card' });
+		const main = card.createDiv({ cls: 'sbm-decision-main' });
+		main.createSpan({ cls: 'sbm-decision-title is-static', text: goal });
+		main.createDiv({ cls: 'sbm-decision-reason', text: t('plan.goalNoTask') });
+		const actions = card.createDiv({ cls: 'sbm-decision-actions' });
+		const stepBtn = actions.createEl('button', { cls: 'sbm-decision-btn mod-cta', text: t('plan.goalStep') });
+		stepBtn.title = t('plan.goalStepTooltip');
+		stepBtn.addEventListener('click', () => ctx.openChat(t('plan.goalStepPrompt', { goal })));
+		const laterBtn = actions.createEl('button', { cls: 'sbm-decision-btn', text: t('plan.later') });
+		laterBtn.title = t('plan.laterTooltip');
+		laterBtn.addEventListener('click', asyncHandler(async () => {
+			await MorningBriefingService.dismissForDays(ctx.plugin, goalKey(goal), 7, ctx.today);
+			card.remove();
+			new Notice(t('plan.setAside'));
+		}));
 	}
 }
 

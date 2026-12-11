@@ -16,7 +16,7 @@ import { GoogleCalendarService } from './googleCalendarService';
 import SecondBrainPlugin from '../main';
 import { extractActionBlocks } from '../utils/actionBlocks';
 import { BriefingFocusRecord, activeDismissals, dismissUntil, lastFocusBefore, normalizeBriefingMemory, noteKey, pruneDismissals, recordFocus } from '../models/briefingMemory';
-import { DayPlan, buildDayPlan, lastCompletionByFile, planSlots } from './briefingPlan';
+import { DayPlan, buildDayPlan, goalsWithoutTask, lastCompletionByFile, planSlots } from './briefingPlan';
 import { TimeSlot, slotText } from './briefingSlots';
 import { InboxNote, inboxCreated, inboxKind } from './briefingInbox';
 import { ActionDraft, ActionProposal } from '../models/actions';
@@ -120,6 +120,8 @@ export interface BriefingVaultData {
 	projectTasks: ObsidianTask[];
 	looseNotes?: string[];
 	inboxNotePreviews?: Array<{ path: string; name: string; preview: string }>;
+	/** Objectifs (réglages) qu'aucune tâche ouverte active ne fait avancer */
+	stalledGoals?: string[];
 	/** Notes de la boîte de réception à traiter (mode « traiter ») */
 	inboxNotes?: InboxNote[];
 	folders?: string[];
@@ -607,6 +609,7 @@ export class MorningBriefingService {
 			looseNotes,
 			inboxNotePreviews,
 			inboxNotes,
+			stalledGoals: goalsWithoutTask(goalList(prefs), activeOpenTasks),
 			folders: structure.folders,
 			priorityFolders: priorityFolders.length > 0 ? priorityFolders : undefined,
 			priorityFiles: priorityFiles.length > 0 ? priorityFiles : undefined,
@@ -652,7 +655,6 @@ export class MorningBriefingService {
 		const prefs = data.prefs ?? DEFAULT_BRIEFING_PREFERENCES;
 		const sections = prefs.morningSections;
 		const dayFactor = data.dayContext ? dayCapacityFactor(data.dayContext) : 1;
-		const goals = goalList(prefs);
 
 		// Chaque tâche n'est envoyée qu'une fois, dans la rubrique la plus parlante
 		const seen = new Set<string>();
@@ -734,6 +736,9 @@ export class MorningBriefingService {
 			? `PLAN DU JOUR DÉJÀ AFFICHÉ À L'UTILISATEUR (${planLines.length} tâche(s), capacité visée : ${plan.capacity}) :\n${planLines.join('\n')}\n${freeText}`
 			: `PLAN DU JOUR : aucune tâche ouverte ne presse aujourd'hui.\n${freeText}`;
 		const staleCount = recovery ? (data.staleTasks || []).filter(isOpenBriefingTask).length : 0;
+		const stalledGoalsText = plan.stalledGoals.length
+			? `OBJECTIF(S) QU'AUCUNE TÂCHE OUVERTE NE FAIT AVANCER, AFFICHÉ(S) EN CARTE AVEC UN BOUTON POUR EN DÉFINIR LA PROCHAINE ÉTAPE : ${plan.stalledGoals.map(g => `« ${g} »`).join(', ')}\n`
+			: '';
 		const decisionsSection = plan.decisions.length
 			? `EN RETARD OU PRÉVUES AUJOURD'HUI, HORS DU PLAN (${plan.decisions.length}${staleCount ? `, dont ${staleCount} en souffrance depuis plus de 7 jours` : ''}) — affichées en cartes « À décider » (garder aujourd'hui, reporter, abandonner) :\n${plan.decisions.slice(0, recovery ? 25 : 12).map(formatTaskLine).join('\n')}${plan.decisions.length > (recovery ? 25 : 12) ? `\n… et ${plan.decisions.length - (recovery ? 25 : 12)} autre(s)` : ''}\n`
 			: '';
@@ -782,6 +787,7 @@ export class MorningBriefingService {
 
 		const taskSections = [
 			planSection,
+			stalledGoalsText,
 			decisionsSection,
 			upcomingSection,
 			block('AUTRES TACHES EN RETARD OU PRÉVUES AUJOURD\'HUI', otherDue),
@@ -833,7 +839,6 @@ export class MorningBriefingService {
 			sections.vigilance ? 'une échéance importante des prochains jours qu\'il faut commencer dès maintenant' : '',
 			sections.vigilance ? 'un engagement envers quelqu\'un (tâche donnée par une personne, promesse)' : '',
 			plan.focusCarried && plan.focusCarry >= 2 ? `la tâche principale, reprise ${plan.focusCarry} jours d'affilée sans être faite : propose une première étape concrète de quelques minutes pour la débloquer` : '',
-			goals.length && sections.goals ? 'un objectif de l\'utilisateur qu\'aucune tâche ouverte ne fait avancer (comme une piste, pas un reproche)' : '',
 			recovery ? `beaucoup de retards à remettre en ordre (${data.inactivityText || 'reprise'}) : reconnais-le sans dramatiser et invite à trancher les cartes « À décider » en quelques minutes` : '',
 			pausedDirectives ? 'des tâches en pause qu\'il serait temps de reprendre' : ''
 		].filter(Boolean);

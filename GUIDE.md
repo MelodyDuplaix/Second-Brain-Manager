@@ -55,6 +55,7 @@ Command **Open morning briefing**, or the sun icon in the ribbon.
 2. **Start the briefing.** The plugin reads your tasks, your calendar and what you usually get done, and lays out **Today's plan**:
    - a **main task**. The other tasks planned for today that fit your energy are folded under *Also on today* (your daily note often lists them already). When nothing is due, the main task is the first "to move forward" action;
    - **to move forward**: one or two undated next actions from a project, one of your goals or today's focus, starting with what has not moved for a while (*Later* sets one aside for a week);
+   - **your goal**: when none of your open tasks moves one of your goals forward (matched on the words of the goal in the task, its tags or its note), a card says so. *Define the next step* opens the chat to pick a concrete step and add it as a task; *Later* hides it for a week;
    - **to process** (inbox set to *Process before filing*): your three oldest inbox notes (one on low-energy days), each with a concrete step: watch a video, skim a post, read a page, finish an idea, or decide whether a month-old note is still worth keeping. *Done, file it…* asks for a folder and moves the note there; *Later* sets it aside for a week; **…** leaves it where it is or deletes it. Notes with an excluded tag show up here too, but are never sent to the AI;
    - **to decide**: every overdue item except the main task, plus today's tasks that don't fit, each with a choice (today, postpone, drop);
    - **coming up**: what is due in the next few days, in date order. A task due on Monday stays here even if it is high priority: it never sneaks into today's plan.
@@ -63,7 +64,7 @@ Command **Open morning briefing**, or the sun icon in the ribbon.
 
    The number of tasks follows your real pace (tasks finished per active day over the last 14 days) and your energy, not a fixed list.
 
-   Under the plan, the AI adds **Worth noting** only when it sees something the cards don't show: an appointment that leaves little time, a deadline to start now, a task carried over for days, a goal nothing moves forward. When there is nothing, it stays silent.
+   Under the plan, the AI adds **Worth noting** only when it sees something the cards don't show: an appointment that leaves little time, a deadline to start now, a task carried over for days. When there is nothing, it stays silent.
 3. **Act on the plan.** Each task fits on one line: tick it to complete it, click its title to open the note, and **…** to postpone it (tomorrow, next work day, next Monday, in a week, in a month), pause it, have the AI split it into small steps, or go to it. Full editing (dates, energy, priority) stays in the dashboard. **Schedule for today** gives the recommended tasks today's date.
 4. **Talk to it.** The box at the bottom works like the chat: "lighten my day", "move everything overdue to tomorrow, guilt-free", or the chips above it.
 
