@@ -21,6 +21,8 @@ export interface InboxNote {
 	kind: InboxKind;
 	/** Note protégée (tag ou propriété exclus de l'IA) : affichée en carte, jamais envoyée à l'IA */
 	private?: boolean;
+	/** Lien d'origine (propriété source, sinon premier lien de la note) : « Ouvrir le post » */
+	source?: string;
 }
 
 export interface InboxItem extends InboxNote {
@@ -51,6 +53,14 @@ export function inboxKind(input: { name: string; extension: string; content?: st
 	if (url) return 'link';
 	const words = bodyOf(content).split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length;
 	return words < 40 ? 'idea' : 'note';
+}
+
+/** Lien d'origine de la note : la propriété source (ou url, lien), sinon le premier lien du début de la note. */
+export function inboxSource(content: string | undefined): string | undefined {
+	if (!content) return undefined;
+	const fm = content.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? '';
+	const prop = fm.match(/^(?:source|url|link|lien)\s*:\s*["']?(https?:\/\/[^\s"']+)/im)?.[1];
+	return (prop ?? content.slice(0, 2000).match(/https?:\/\/[^\s)\]>"']+/i)?.[0])?.replace(/[.,;:!?]+$/, '');
 }
 
 /** Jour d'arrivée : une propriété de date (created, date, jour…), sinon le jour donné (création du fichier). */

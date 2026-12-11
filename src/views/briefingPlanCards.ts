@@ -10,6 +10,7 @@ import { AdvanceItem, DayPlan, deferOptions, groupUpcoming, humanTiming, resched
 import { DaySlots, TimeSlot, slotText } from '../services/briefingSlots';
 import { InboxItem, inboxActionText } from '../services/briefingInbox';
 import { FolderPickerModal } from '../modals/folderPickerModal';
+import { runChain } from '../services/prompts/chainRunner';
 import { changeTaskLine, LineChange } from '../services/briefingDecisions';
 import { taskTiming } from '../services/briefingContext';
 import { MorningBriefingService, PreviousFocus } from '../services/morningBriefingService';
@@ -339,9 +340,8 @@ export function renderInbox(parent: HTMLElement, items: InboxItem[], total: numb
 			return null;
 		};
 
-		const fileBtn = actions.createEl('button', { cls: 'sbm-decision-btn mod-cta', text: t('plan.inboxDone') });
-		fileBtn.title = t('plan.inboxDoneTooltip');
-		fileBtn.addEventListener('click', () => {
+		// Ranger : choix du dossier, puis déplacement
+		const fileNote = () => {
 			const file = fileOf();
 			if (!file) return;
 			new FolderPickerModal(app, plugin, t('plan.inboxWhere', { name: item.name }), file.parent?.path ?? '', asyncHandler(async (folder) => {
@@ -354,7 +354,37 @@ export function renderInbox(parent: HTMLElement, items: InboxItem[], total: numb
 				await app.fileManager.renameFile(file, target);
 				done(t('plan.inboxFiled', { folder: folderPath || '/' }));
 			})).open();
-		});
+		};
+
+		// Le post ou la page d'origine, pour en copier les textes à la main
+		if (item.source) {
+			const source = item.source;
+			const openKey = item.kind === 'social' ? 'plan.inboxOpenPost' : item.kind === 'video' ? 'plan.inboxOpenVideo' : 'plan.inboxOpenSource';
+			const openBtn = actions.createEl('button', { cls: 'sbm-decision-btn', text: t(openKey) });
+			openBtn.title = source;
+			openBtn.addEventListener('click', () => window.open(source));
+		}
+
+		// Traiter : un des enchaînements de l'utilisateur ; sans enchaînement, simplement ranger
+		const chains = plugin.getChains().filter(c => c.enabled && c.steps.length);
+		if (chains.length) {
+			const processBtn = actions.createEl('button', { cls: 'sbm-decision-btn mod-cta', text: t('plan.inboxProcess') });
+			processBtn.title = t('plan.inboxProcessTooltip');
+			processBtn.addEventListener('click', (evt) => {
+				const menu = new Menu();
+				for (const chain of chains) {
+					menu.addItem(mi => mi.setTitle(chain.name).setIcon(chain.icon || 'list-ordered').onClick(async () => {
+						const file = fileOf();
+						if (file && await runChain(plugin, chain, file)) done(t('plan.inboxProcessed'));
+					}));
+				}
+				menu.showAtMouseEvent(evt);
+			});
+		} else {
+			const fileBtn = actions.createEl('button', { cls: 'sbm-decision-btn mod-cta', text: t('plan.inboxDone') });
+			fileBtn.title = t('plan.inboxDoneTooltip');
+			fileBtn.addEventListener('click', fileNote);
+		}
 
 		const laterBtn = actions.createEl('button', { cls: 'sbm-decision-btn', text: t('plan.later') });
 		laterBtn.title = t('plan.laterTooltip');
@@ -368,6 +398,7 @@ export function renderInbox(parent: HTMLElement, items: InboxItem[], total: numb
 		more.setAttribute('aria-label', t('plan.rowMore'));
 		more.addEventListener('click', (evt) => {
 			const menu = new Menu();
+			if (chains.length) menu.addItem(mi => mi.setTitle(t('plan.inboxFile')).setIcon('folder-input').onClick(fileNote));
 			menu.addItem(mi => mi.setTitle(t('plan.inboxKeepHere')).setIcon('check').onClick(async () => {
 				// Traitée mais gardée dans la boîte : le briefing ne la repropose plus
 				await MorningBriefingService.dismissForDays(plugin, noteKey(item.path), 3650, today);

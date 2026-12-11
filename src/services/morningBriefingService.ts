@@ -18,7 +18,7 @@ import { extractActionBlocks } from '../utils/actionBlocks';
 import { BriefingFocusRecord, activeDismissals, dismissUntil, lastFocusBefore, normalizeBriefingMemory, noteKey, pruneDismissals, recordFocus } from '../models/briefingMemory';
 import { DayPlan, buildDayPlan, goalsWithoutTask, groupUpcoming, lastCompletionByFile, planSlots } from './briefingPlan';
 import { TimeSlot, slotText } from './briefingSlots';
-import { InboxNote, inboxCreated, inboxKind } from './briefingInbox';
+import { InboxNote, inboxCreated, inboxKind, inboxSource } from './briefingInbox';
 import { splitTitleTags } from '../utils/text';
 import { ActionDraft, ActionProposal } from '../models/actions';
 import { DelegationFeature } from '../models/delegation';
@@ -1126,7 +1126,8 @@ STYLE :
 				name: file.basename,
 				created: inboxCreated(content, fileDay),
 				kind: inboxKind({ name: file.basename, extension: file.extension, content }),
-				private: filterService.isFileExcluded(file, content) || undefined
+				private: filterService.isFileExcluded(file, content) || undefined,
+				source: inboxSource(content)
 			};
 		}));
 	}

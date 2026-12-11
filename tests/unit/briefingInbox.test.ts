@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { InboxNote, inboxAction, inboxCreated, inboxKind, inboxLink, selectInboxNotes } from '../../src/services/briefingInbox';
+import { InboxNote, inboxAction, inboxCreated, inboxKind, inboxLink, inboxSource, selectInboxNotes } from '../../src/services/briefingInbox';
 import { buildDayPlan, planToMarkdown } from '../../src/services/briefingPlan';
 import { BriefingVaultData } from '../../src/services/morningBriefingService';
 import { DEFAULT_BRIEFING_PREFERENCES, normalizeBriefingPreferences } from '../../src/models/briefingPreferences';
@@ -84,5 +84,13 @@ describe('Textes des cartes « À traiter »', () => {
 		const { t } = await import('../../src/i18n');
 		expect(t('plan.inboxHint', { count: 9 })).toBe('9 notes dans la boîte, les plus anciennes d’abord');
 		expect(t('plan.inboxAge', { count: 1 })).toBe('là depuis 1 jour');
+	});
+});
+
+describe('Lien d’origine d’une note', () => {
+	it('prend la propriété source, sinon le premier lien', () => {
+		expect(inboxSource('---\nnature: note\nsource: https://www.instagram.com/share/_sI7ErOhH\n---\n<iframe src="https://x.org/a">')).toBe('https://www.instagram.com/share/_sI7ErOhH');
+		expect(inboxSource('Vu sur https://example.org/page, à lire')).toBe('https://example.org/page');
+		expect(inboxSource('Pas de lien')).toBeUndefined();
 	});
 });
