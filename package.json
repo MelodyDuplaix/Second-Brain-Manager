@@ -1,6 +1,6 @@
 {
   "name": "second-brain-manager",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "description": "Obsidian plugin: daily briefings, task calendar, AI assistant and gamification for your vault.",
   "main": "main.js",
   "scripts": {
