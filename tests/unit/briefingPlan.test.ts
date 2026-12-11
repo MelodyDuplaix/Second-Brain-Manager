@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { App, TFile } from 'obsidian';
 import { ObsidianTask } from '../../src/models/task';
-import { buildDayPlan, deferOptions, humanTiming, planToMarkdown, rescheduleLine } from '../../src/services/briefingPlan';
+import { buildDayPlan, deferOptions, humanTiming, lastCompletionByFile, matchGoal, planToMarkdown, rescheduleLine, selectAdvanceTasks } from '../../src/services/briefingPlan';
 import { changeTaskLine } from '../../src/services/briefingDecisions';
 import { BriefingVaultData, MorningBriefingService } from '../../src/services/morningBriefingService';
 import { EveningReviewService, EveningVaultData } from '../../src/services/eveningReviewService';
@@ -111,6 +111,80 @@ describe('Plan du jour calculé', () => {
 		expect(md).toContain('Une journée calme.');
 		expect(md).toContain('- 14:00 : Dentiste');
 		expect(md).toContain('- **Tâche principale** : Appeler Grand Papa (en retard de 3 jours)');
+	});
+});
+
+describe('Pour avancer : ce qui compte sans date', () => {
+	const site = [
+		task('Écrire la page d’accueil', { filePath: '1 Projets/Site perso.md', lineNumber: 4 }),
+		task('Choisir l’hébergeur', { filePath: '1 Projets/Site perso.md', lineNumber: 9 })
+	];
+	const livre = task('Relire le chapitre 3', { filePath: '1 Projets/Livre.md', lineNumber: 2 });
+	const sante = task('Prendre rendez-vous chez le kiné', { filePath: 'Perso/Divers.md', lineNumber: 5, domainTags: ['#santé'] });
+	const vrac = task('Acheter des ampoules', { filePath: 'Perso/Courses.md', lineNumber: 1 });
+	const datee = task('Payer la facture', { filePath: '1 Projets/Livre.md', lineNumber: 7, dueDate: '2026-12-10' });
+	const base = {
+		tasks: [...site, livre, sante, vrac, datee],
+		today: TODAY,
+		projects: ['Site perso', 'Livre'],
+		goals: ['Prendre soin de ma santé'],
+		limit: 3
+	};
+
+	it('prend la première action de chaque projet, d’un objectif, jamais une note quelconque', () => {
+		const titles = selectAdvanceTasks(base).map(a => a.task.title);
+		expect(titles).toContain('Écrire la page d’accueil');
+		expect(titles).not.toContain('Choisir l’hébergeur');
+		expect(titles).toContain('Prendre rendez-vous chez le kiné');
+		expect(titles).not.toContain('Acheter des ampoules');
+		expect(titles).not.toContain('Payer la facture');
+	});
+
+	it('fait passer d’abord ce qui est à l’arrêt depuis longtemps', () => {
+		const items = selectAdvanceTasks({
+			...base,
+			goals: [],
+			limit: 1,
+			lastDoneByFile: { '1 Projets/Site perso.md': '2026-12-03', '1 Projets/Livre.md': '2026-11-10' }
+		});
+		expect(items).toEqual([{ task: livre, source: 'Livre', idleDays: 24, goal: undefined }]);
+	});
+
+	it('relie une tâche à un objectif par un mot significatif, accents compris', () => {
+		expect(matchGoal(sante, ['Prendre soin de ma santé'])).toBe('Prendre soin de ma santé');
+		expect(matchGoal(vrac, ['Prendre soin de ma santé'])).toBeUndefined();
+	});
+
+	it('écarte ce qui est déjà dans le plan ou mis de côté, et une tâche qui a des sous-tâches ouvertes', () => {
+		const parent = task('Préparer le voyage', { filePath: '1 Projets/Voyage.md', lineNumber: 1, subtasks: [task('Réserver le train', { filePath: '1 Projets/Voyage.md', lineNumber: 2 })] });
+		const items = selectAdvanceTasks({
+			...base,
+			tasks: [...base.tasks, parent, ...parent.subtasks],
+			projects: [...base.projects, 'Voyage'],
+			exclude: new Set([`${livre.filePath}:${livre.lineNumber}`]),
+			limit: 5
+		});
+		const titles = items.map(a => a.task.title);
+		expect(titles).not.toContain('Relire le chapitre 3');
+		expect(titles).not.toContain('Préparer le voyage');
+		expect(titles).toContain('Réserver le train');
+	});
+
+	it('retrouve le dernier jour coché de chaque note', () => {
+		expect(lastCompletionByFile({
+			a: { taskId: 'Livre.md::Relire', completedAt: '2026-11-10T10:00:00' },
+			b: { taskId: 'Livre.md::Écrire', completedAt: '2026-11-20T10:00:00' },
+			c: { taskId: 'Site.md::^abc', completedAt: 'pas une date' }
+		})).toEqual({ 'Livre.md': '2026-11-20' });
+	});
+
+	it('entre dans le plan affiché, sauf en reprise et les jours de faible énergie à une seule', () => {
+		const over = { undatedTasks: base.tasks, projects: base.projects };
+		expect(buildDayPlan(data(over)).advance).toHaveLength(2);
+		expect(buildDayPlan(data({ ...over, energy: 2 })).advance).toHaveLength(1);
+		expect(buildDayPlan(data({ ...over, isRecoveryMode: true })).advance).toHaveLength(0);
+		const [, user] = MorningBriefingService.buildBriefingMessages(data(over));
+		expect(user.content).toContain('Pour avancer (note « Livre », aucune tâche cochée dans cette note) : [sans date] - [ ] Relire le chapitre 3');
 	});
 });
 

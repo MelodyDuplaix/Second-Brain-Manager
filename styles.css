@@ -11511,6 +11511,14 @@ textarea.sbm-briefing-pref-textarea {
 	border-color: var(--interactive-accent);
 }
 
+/* Pour avancer : d'où vient la proposition, et « Plus tard » à droite */
+.sbm-plan-task.is-advance .sbm-plan-task-label {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
 .sbm-plan-agenda,
 .sbm-plan-section-body {
 	font-size: var(--font-ui-small);

@@ -54,6 +54,7 @@ Command **Open morning briefing**, or the sun icon in the ribbon.
 1. **Prepare**: pick your energy (1 to 10), optionally a focus (folders, files or tags) and a priority or instruction for today ("only the website", "I have a dentist at 3pm").
 2. **Start the briefing.** The AI reads your tasks, your calendar and what you usually get done, and writes a short summary followed by **Today's plan**:
    - a **main task**, then a few more that fit your energy;
+   - **to move forward**: one or two undated next actions from a project, one of your goals or today's focus, starting with what has not moved for a while (*Later* sets one aside for a week);
    - **to decide**: overdue items that need a choice (do, postpone, drop);
    - **coming up**: what is due in the next few days.
 

@@ -2,13 +2,14 @@ import { t, weekdayName } from '../i18n';
 import { ObsidianTask } from '../models/task';
 import { TaskMutator } from '../mutators/taskMutator';
 import { TaskSyntaxConfig, DEFAULT_SYNTAX_CONFIG } from '../models/syntaxConfig';
-import { BriefingPreferences, DEFAULT_BRIEFING_PREFERENCES } from '../models/briefingPreferences';
+import { BriefingPreferences, DEFAULT_BRIEFING_PREFERENCES, goalList } from '../models/briefingPreferences';
 import { CalendarDate } from './taskCalendarService';
 import {
 	compareUrgency,
 	dayCapacityFactor,
 	isOpenBriefingTask,
 	isRelevantToday,
+	localDateStr,
 	suggestedTaskCount,
 	taskTiming
 } from './briefingContext';
@@ -18,6 +19,17 @@ import type { BriefingVaultData } from './morningBriefingService';
    Plan du jour calculé sans IA : la tâche principale, les suivantes,
    les tâches sur lesquelles trancher et ce qui arrive bientôt.
    ========================================================================== */
+
+/** Une prochaine action sans date, tirée d'un projet ou d'un objectif qui n'avance pas. */
+export interface AdvanceItem {
+	task: ObsidianTask;
+	/** Nom de la note d'où vient la tâche */
+	source: string;
+	/** Jours depuis la dernière tâche cochée dans cette note ; absent si aucune n'y a été cochée */
+	idleDays?: number;
+	/** Objectif de l'utilisateur que la tâche fait avancer */
+	goal?: string;
+}
 
 export interface DayPlan {
 	focus?: ObsidianTask;
@@ -33,6 +45,8 @@ export interface DayPlan {
 	decisions: ObsidianTask[];
 	/** Échéances des prochains jours hors du plan */
 	upcoming: ObsidianTask[];
+	/** Prochaines actions sans date à faire avancer (projets, objectifs, sélections) */
+	advance: AdvanceItem[];
 	/** Nombre de tâches visé (tâche principale comprise) */
 	capacity: number;
 }
@@ -54,6 +68,113 @@ export function humanTiming(task: ObsidianTask, today: string): string {
 		case 'notStarted': return t('timing.startsIn', { count: d });
 		default: return t('timing.noDate');
 	}
+}
+
+/* ----- Pour avancer : ce qui compte mais n'a pas de date ----- */
+
+/** Au-delà, une note sans tâche cochée est vraiment à l'arrêt. */
+const IDLE_DAYS = 7;
+/** En deçà, la note avance déjà : moins besoin de la rappeler. */
+const ACTIVE_DAYS = 3;
+
+/** Mots trop courants pour relier une tâche à un objectif. */
+const GOAL_STOPWORDS = new Set([
+	'faire', 'avoir', 'mieux', 'temps', 'projet', 'projets', 'chaque', 'toujours', 'encore', 'avant', 'apres',
+	'pendant', 'semaine', 'journee', 'prendre', 'mettre', 'autre', 'autres', 'notre', 'votre', 'cette', 'entre',
+	'depuis', 'moins', 'about', 'their', 'there', 'which', 'would', 'should', 'better', 'every', 'start', 'finish'
+]);
+
+const normalizeWord = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+/** Mots d'un objectif qui suffisent à le reconnaître (5 lettres au moins, hors mots courants). */
+function goalWords(goal: string): string[] {
+	return normalizeWord(goal).split(/[^a-z0-9]+/).filter(w => w.length >= 5 && !GOAL_STOPWORDS.has(w));
+}
+
+/** Objectif que la tâche fait avancer : un mot de l'objectif dans le nom de la note, un tag ou le titre. */
+export function matchGoal(task: ObsidianTask, goals: string[]): string | undefined {
+	const haystack = normalizeWord([
+		task.filePath.split('/').pop()?.replace(/\.md$/, '') ?? '',
+		...(task.domainTags || []),
+		task.title
+	].join(' ')).split(/[^a-z0-9]+/);
+	const words = new Set(haystack);
+	return goals.find(g => goalWords(g).some(w => words.has(w)));
+}
+
+/** Dernier jour où une tâche a été cochée, par note (l'identifiant d'une complétion commence par le chemin). */
+export function lastCompletionByFile(events: Record<string, { taskId?: string; completedAt?: string }> | undefined): Record<string, string> {
+	const out: Record<string, string> = {};
+	for (const ev of Object.values(events || {})) {
+		const path = ev?.taskId?.split('::')[0];
+		if (!path || !ev.completedAt) continue;
+		const at = new Date(ev.completedAt);
+		if (isNaN(at.getTime())) continue;
+		const day = localDateStr(at);
+		if (!out[path] || out[path] < day) out[path] = day;
+	}
+	return out;
+}
+
+/**
+ * Choisit les prochaines actions sans date à faire avancer : une par note, dans un projet,
+ * liée à un objectif, prioritaire ou choisie dans le focus du jour. Les notes à l'arrêt depuis
+ * longtemps passent d'abord : c'est ce qu'on oublie quand rien n'a de date.
+ */
+export function selectAdvanceTasks(input: {
+	/** Tâches ouvertes sans date (hors boîte de réception, hors pause) */
+	tasks: ObsidianTask[];
+	today: string;
+	projects: string[];
+	goals: string[];
+	/** Tâches des dossiers, fichiers et tags choisis comme focus */
+	prioritized?: ObsidianTask[];
+	lastDoneByFile?: Record<string, string>;
+	/** Clés `chemin:ligne` à écarter (déjà dans le plan, mises de côté) */
+	exclude?: Set<string>;
+	limit: number;
+}): AdvanceItem[] {
+	if (input.limit <= 0) return [];
+	const exclude = input.exclude ?? new Set<string>();
+	const prioritized = new Set((input.prioritized || []).map(keyOf));
+	const projects = new Set(input.projects.map(p => p.toLowerCase()));
+	const isHigh = (t: ObsidianTask) => t.priority === 'highest' || t.priority === 'high';
+	const hasOpenChild = (t: ObsidianTask) => (t.subtasks || []).some(isOpenBriefingTask);
+
+	const byFile = new Map<string, ObsidianTask[]>();
+	for (const t of input.tasks) {
+		if (!isOpenBriefingTask(t) || exclude.has(keyOf(t)) || hasOpenChild(t)) continue;
+		if (taskTiming(t, input.today).kind !== 'undated') continue;
+		const list = byFile.get(t.filePath) ?? [];
+		list.push(t);
+		byFile.set(t.filePath, list);
+	}
+
+	const scored: Array<AdvanceItem & { score: number }> = [];
+	for (const [path, list] of byFile) {
+		list.sort((a, b) => a.lineNumber - b.lineNumber);
+		const source = path.split('/').pop()?.replace(/\.md$/, '') || path;
+		const isProject = projects.has(source.toLowerCase()) || /(^|\/)[^/]*projet/i.test(path);
+		// La prochaine action : la première tâche choisie, sinon prioritaire, sinon la première de la note
+		const task = list.find(t => prioritized.has(keyOf(t))) ?? list.find(isHigh) ?? list[0];
+		const goal = matchGoal(task, input.goals);
+		let score = 0;
+		if (prioritized.has(keyOf(task))) score += 3;
+		if (goal) score += 2;
+		if (isHigh(task)) score += 2;
+		if (isProject) score += 1;
+		if (score === 0) continue;
+		const lastDone = input.lastDoneByFile?.[path];
+		const idleDays = lastDone ? CalendarDate.diffDays(lastDone, input.today) : undefined;
+		if (idleDays === undefined || idleDays >= IDLE_DAYS) score += 2;
+		else if (idleDays >= ACTIVE_DAYS) score += 1;
+		scored.push({ task, source, idleDays, goal, score });
+	}
+
+	return scored
+		.sort((a, b) => b.score - a.score || (b.idleDays ?? Infinity) - (a.idleDays ?? Infinity) || a.source.localeCompare(b.source))
+		.slice(0, input.limit)
+		.map(({ score: _score, ...item }) => item);
 }
 
 /**
@@ -126,6 +247,19 @@ export function buildDayPlan(data: BriefingVaultData): DayPlan {
 		? open(data.upcomingTasks).filter(t => !used.has(keyOf(t))).slice(0, 4)
 		: [];
 
+	// Pour avancer : pas en reprise (le tri passe d'abord), une seule action les jours de faible énergie
+	const advanceLimit = !sections.advance || data.isRecoveryMode ? 0 : data.energy <= 3 ? 1 : 2;
+	const advance = selectAdvanceTasks({
+		tasks: data.undatedTasks || [],
+		today,
+		projects: data.projects || [],
+		goals: goalList(prefs),
+		prioritized: data.userPrioritizedTasks,
+		lastDoneByFile: data.lastDoneByFile,
+		exclude: new Set([...used, ...decided, ...[...dismissed].map(k => k.replace(/^task:/, ''))]),
+		limit: advanceLimit
+	});
+
 	return {
 		focus,
 		focusCarried,
@@ -134,6 +268,7 @@ export function buildDayPlan(data: BriefingVaultData): DayPlan {
 		starter,
 		decisions,
 		upcoming,
+		advance,
 		capacity
 	};
 }
@@ -206,6 +341,7 @@ export function planToMarkdown(plan: DayPlan, commentary: string, today: string,
 	plan.next.forEach(t => lines.push(`- ${t.title} (${humanTiming(t, today)})`));
 	if (plan.starter) lines.push(t('plan.mdStarter', { title: plan.starter.title }));
 	if (lines.length) parts.push(t('plan.mdPlan', { list: lines.join('\n') }));
+	if (plan.advance.length) parts.push(t('plan.mdAdvance', { list: plan.advance.map(a => `- ${a.task.title} (${a.source})`).join('\n') }));
 	if (plan.decisions.length) parts.push(t('plan.mdDecide', { list: plan.decisions.map(tk => `- ${tk.title} (${humanTiming(tk, today)})`).join('\n') }));
 	if (plan.upcoming.length) parts.push(t('plan.mdSoon', { list: plan.upcoming.map(tk => `- ${tk.title} (${humanTiming(tk, today)})`).join('\n') }));
 	return parts.join('\n\n');

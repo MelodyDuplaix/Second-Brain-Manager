@@ -6,12 +6,12 @@ import { ActionProposal } from '../models/actions';
 import { TaskMutator } from '../mutators/taskMutator';
 import { TaskCardWidget } from './taskCardWidget';
 import { ActionExecutor } from '../services/actionExecutor';
-import { DayPlan, deferOptions, humanTiming, rescheduleLine } from '../services/briefingPlan';
+import { AdvanceItem, DayPlan, deferOptions, humanTiming, rescheduleLine } from '../services/briefingPlan';
 import { changeTaskLine, LineChange } from '../services/briefingDecisions';
 import { taskTiming } from '../services/briefingContext';
 import { MorningBriefingService, PreviousFocus } from '../services/morningBriefingService';
 import { BriefingPreferences } from '../models/briefingPreferences';
-import { noteKey } from '../models/briefingMemory';
+import { noteKey, taskKey } from '../models/briefingMemory';
 import { CalendarDate } from '../services/taskCalendarService';
 import SecondBrainPlugin from '../main';
 
@@ -135,6 +135,35 @@ export function renderPlan(parent: HTMLElement, plan: DayPlan, ctx: PlanCardsCon
 		const row = body.createDiv({ cls: 'sbm-plan-task is-starter' });
 		row.createDiv({ cls: 'sbm-plan-task-label', text: t('plan.starter') });
 		TaskCardWidget.render(row, plan.starter, ctx.plugin, () => {});
+	}
+}
+
+/* ----- Pour avancer ----- */
+
+/** D'où vient la proposition : la note, depuis quand rien n'y avance, l'objectif servi. */
+export function advanceLabel(item: AdvanceItem): string {
+	const where = item.idleDays === undefined
+		? t('plan.advanceNever', { source: item.source })
+		: t('plan.advanceIdle', { source: item.source, count: item.idleDays });
+	return item.goal ? `${where} · ${t('plan.advanceGoal', { goal: item.goal })}` : where;
+}
+
+export function renderAdvance(parent: HTMLElement, items: AdvanceItem[], ctx: PlanCardsContext): void {
+	if (!items.length) return;
+	const { header, body } = section(parent, 'trending-up', t('plan.advance'), 'sbm-plan-advance');
+	header.createSpan({ cls: 'sbm-plan-section-hint', text: t('plan.advanceHint') });
+	for (const item of items) {
+		const row = body.createDiv({ cls: 'sbm-plan-task is-advance' });
+		const labelRow = row.createDiv({ cls: 'sbm-plan-task-label' });
+		labelRow.createSpan({ text: advanceLabel(item) });
+		const later = labelRow.createEl('button', { cls: 'sbm-decision-undo', text: t('plan.later') });
+		later.title = t('plan.laterTooltip');
+		later.addEventListener('click', asyncHandler(async () => {
+			await MorningBriefingService.dismissForDays(ctx.plugin, taskKey(item.task), 7, ctx.today);
+			row.remove();
+			new Notice(t('plan.setAside'));
+		}));
+		TaskCardWidget.render(row, item.task, ctx.plugin, () => {});
 	}
 }
 

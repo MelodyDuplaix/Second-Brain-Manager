@@ -16,7 +16,7 @@ import { visibleWhileStreaming } from '../utils/actionBlocks';
 import { buildDayPlan, planToMarkdown } from '../services/briefingPlan';
 import { localDateStr } from '../services/briefingContext';
 import { DEFAULT_BRIEFING_PREFERENCES } from '../models/briefingPreferences';
-import { DecisionList, PlanCardsContext, renderAgenda, renderPlan, renderPreviousFocus, renderUpcoming } from './briefingPlanCards';
+import { DecisionList, PlanCardsContext, renderAdvance, renderAgenda, renderPlan, renderPreviousFocus, renderUpcoming } from './briefingPlanCards';
 
 import { asyncHandler } from '../utils/asyncHandler';
 import { cleanAiMarkdown } from '../utils/text';
@@ -522,6 +522,7 @@ export class BriefingView extends ItemView {
 
 			renderAgenda(display, agenda);
 			renderPlan(display, plan, ctx);
+			renderAdvance(display, plan.advance, ctx);
 			const decisions = new DecisionList(display, ctx);
 			decisions.addTasks(plan.decisions);
 			renderUpcoming(display, plan.upcoming, ctx);

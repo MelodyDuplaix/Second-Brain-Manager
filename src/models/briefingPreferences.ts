@@ -9,7 +9,7 @@ export type BriefingLength = 'court' | 'normal' | 'detaille';
 /** Ce que les briefings font des notes de la boîte de réception. */
 export type InboxMode = 'file' | 'process' | 'ignore';
 
-export type MorningSectionId = 'agenda' | 'goals' | 'quickWins' | 'triage' | 'vigilance' | 'closing';
+export type MorningSectionId = 'agenda' | 'goals' | 'advance' | 'quickWins' | 'triage' | 'vigilance' | 'closing';
 export type EveningSectionId = 'triage' | 'commitments' | 'inbox' | 'goals' | 'tomorrow' | 'reflection' | 'closing';
 
 export interface BriefingPreferences {
@@ -44,6 +44,7 @@ export interface BriefingSectionDefinition<T extends string> {
 export const MORNING_SECTIONS: BriefingSectionDefinition<MorningSectionId>[] = [
 	{ id: 'agenda', name: t('plan.agenda'), desc: t('bp.m.agendaDesc'), defaultEnabled: true },
 	{ id: 'goals', name: t('bp.m.goals'), desc: t('bp.m.goalsDesc'), defaultEnabled: true },
+	{ id: 'advance', name: t('plan.advance'), desc: t('bp.m.advanceDesc'), defaultEnabled: true },
 	{ id: 'quickWins', name: t('bp.m.quickWins'), desc: t('bp.m.quickWinsDesc'), defaultEnabled: true },
 	{ id: 'triage', name: t('plan.decide'), desc: t('bp.m.triageDesc'), defaultEnabled: true },
 	{ id: 'vigilance', name: t('plan.soon'), desc: t('bp.m.vigilanceDesc'), defaultEnabled: true },

@@ -16,7 +16,7 @@ import { GoogleCalendarService } from './googleCalendarService';
 import SecondBrainPlugin from '../main';
 import { extractActionBlocks } from '../utils/actionBlocks';
 import { BriefingFocusRecord, activeDismissals, dismissUntil, lastFocusBefore, normalizeBriefingMemory, noteKey, pruneDismissals, recordFocus } from '../models/briefingMemory';
-import { DayPlan, buildDayPlan } from './briefingPlan';
+import { DayPlan, buildDayPlan, lastCompletionByFile } from './briefingPlan';
 import { ActionDraft, ActionProposal } from '../models/actions';
 import { DelegationFeature } from '../models/delegation';
 import { CalendarDate } from './taskCalendarService';
@@ -134,6 +134,10 @@ export interface BriefingVaultData {
 	previousFocus?: PreviousFocus;
 	/** Propositions écartées pour un temps (« Plus tard ») : clés `task:…` et `note:…` */
 	dismissed?: string[];
+	/** Tâches ouvertes sans date, hors boîte de réception : réserve de « Pour avancer » */
+	undatedTasks?: ObsidianTask[];
+	/** Dernier jour où une tâche a été cochée, par note */
+	lastDoneByFile?: Record<string, string>;
 	/** Rendez-vous de l'utilisateur à afficher (heure, titre) */
 	agendaItems?: Array<{ time: string; title: string }>;
 }
@@ -597,6 +601,8 @@ export class MorningBriefingService {
 			pausedTasks,
 			canSuggestPausedTasks,
 			customPromptInstructions: plugin.settings.customPromptInstructions,
+			undatedTasks: activeOpenTasks.filter(t => !inboxTasks.includes(t) && taskTiming(t, dateStr).kind === 'undated'),
+			lastDoneByFile: lastCompletionByFile(plugin.pluginData?.completionEvents),
 			delegatedTasks: activeOpenTasks.filter(t => t.person),
 			rhythm: computeUserRhythm(plugin.pluginData?.completionEvents, dateStr),
 			previousEveningReview,
@@ -642,7 +648,7 @@ export class MorningBriefingService {
 
 		// Le plan affiché est calculé par le plugin ; le modèle le reçoit tel quel et ne le refait pas
 		const plan = buildDayPlan(data);
-		[plan.focus, ...plan.next, plan.starter, ...plan.decisions, ...plan.upcoming].forEach(t => t && seen.add(keyOf(t)));
+		[plan.focus, ...plan.next, plan.starter, ...plan.decisions, ...plan.upcoming, ...plan.advance.map(a => a.task)].forEach(t => t && seen.add(keyOf(t)));
 
 		// ----- Données (message utilisateur) -----
 		let focusProjectText = '';
@@ -690,6 +696,7 @@ export class MorningBriefingService {
 		}
 		plan.next.forEach(t => planLines.push(`Ensuite : ${formatTaskLine(t)}`));
 		if (plan.starter) planLines.push(`Pour démarrer (quelques minutes) : ${formatTaskLine(plan.starter)}`);
+		plan.advance.forEach(a => planLines.push(`Pour avancer (note « ${a.source} »${a.goal ? `, objectif « ${a.goal} »` : ''}${a.idleDays === undefined ? ', aucune tâche cochée dans cette note' : `, rien de coché depuis ${a.idleDays} j`}) : ${formatTaskLine(a.task)}`));
 		const planSection = planLines.length
 			? `PLAN DU JOUR DÉJÀ AFFICHÉ À L'UTILISATEUR (${planLines.length} tâche(s), capacité visée : ${plan.capacity}) :\n${planLines.join('\n')}\n`
 			: `PLAN DU JOUR : aucune tâche ouverte ne presse aujourd'hui.\n`;
