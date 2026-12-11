@@ -5,7 +5,8 @@ import { ModelPickerModal } from './modelPickerModal';
 import type { LLMProvider } from '../models/llm';
 import { REFERENCE_ICONS, REFERENCE_LABELS, ReferenceKind } from '../models/prompt';
 import type { DestinationChoice, PromptSessionUI } from '../services/prompts/promptRunner';
-
+
+
 import { asyncHandler } from '../utils/asyncHandler';
 /** Sources proposées par le bouton « + » de la barre de contexte. */
 const ADDABLE_REFERENCES: ReferenceKind[] = ['title', 'properties', 'note', 'open-notes', 'outlinks', 'backlinks', 'daily-note', 'clipboard', 'input'];
@@ -38,6 +39,14 @@ export class NoteActionModal extends Modal {
 	private errorEl!: HTMLElement;
 
 	public readyPromise: Promise<void> | null = null;
+	/** Un résultat a été appliqué avant la fermeture */
+	private applied = false;
+	private closeWaiters: Array<(applied: boolean) => void> = [];
+
+	/** Se résout à la fermeture : vrai si un résultat a été appliqué (enchaînements). */
+	public whenClosed(): Promise<boolean> {
+		return new Promise(resolve => this.closeWaiters.push(resolve));
+	}
 
 	constructor(app: App, plugin: SecondBrainPlugin, session: PromptSessionUI) {
 		super(app);
@@ -278,7 +287,10 @@ export class NoteActionModal extends Modal {
 	public async applyDestination(choice: DestinationChoice): Promise<boolean> {
 		if (this.isLoading || !this.currentResult.trim()) return false;
 		const ok = await this.session.apply(choice.spec, this.currentResult);
-		if (ok) this.close();
+		if (ok) {
+			this.applied = true;
+			this.close();
+		}
 		return ok;
 	}
 
@@ -409,6 +421,7 @@ export class NoteActionModal extends Modal {
 
 	onClose(): void {
 		this.contentEl.empty();
+		this.closeWaiters.splice(0).forEach(resolve => resolve(this.applied));
 	}
 
 	private hasFocusInside(): boolean {

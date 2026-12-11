@@ -11,7 +11,8 @@ export class FolderPickerModal extends FuzzySuggestModal<TFolder> {
 		private readonly plugin: SecondBrainPlugin,
 		placeholder: string,
 		private readonly skipFolder: string,
-		private readonly onChoose: (folder: TFolder) => void
+		private readonly onChoose: (folder: TFolder) => void,
+		private readonly onCancel?: () => void
 	) {
 		super(app);
 		this.modalEl.addClass('sbm-modal');
@@ -34,5 +35,18 @@ export class FolderPickerModal extends FuzzySuggestModal<TFolder> {
 		if (this.chosen) return;
 		this.chosen = true;
 		this.onChoose(folder);
+	}
+
+	onClose(): void {
+		super.onClose();
+		// Le choix arrive après la fermeture : on attend un instant avant de conclure à l'abandon
+		window.setTimeout(() => {
+			if (!this.chosen) this.onCancel?.();
+		}, 0);
+	}
+
+	/** Demande un dossier ; `null` si la fenêtre est fermée sans choix. */
+	static ask(app: App, plugin: SecondBrainPlugin, placeholder: string, skipFolder = ''): Promise<TFolder | null> {
+		return new Promise(resolve => new FolderPickerModal(app, plugin, placeholder, skipFolder, resolve, () => resolve(null)).open());
 	}
 }

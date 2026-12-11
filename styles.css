@@ -11949,3 +11949,47 @@ textarea.sbm-briefing-pref-textarea {
 .sbm-token-input {
 	width: 12em;
 }
+
+/* Enchaînements (réglages des actions IA) : une ligne par étape, dans l'ordre */
+.sbm-chain-intro {
+	margin-bottom: 8px;
+}
+
+.sbm-chain-step {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 0;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.sbm-chain-step-num {
+	flex: 0 0 18px;
+	text-align: center;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+}
+
+.sbm-chain-step-icon {
+	display: flex;
+	color: var(--text-muted);
+}
+
+.sbm-chain-step-label {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.sbm-chain-add {
+	padding-top: 8px;
+}
+
+.sbm-chain-add button {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.sbm-chain-add-icon {
+	display: flex;
+}

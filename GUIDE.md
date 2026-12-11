@@ -214,6 +214,13 @@ Fix spelling, summarize, rephrase, extract tasks, break down a task, plus any ac
 - **Conditions**: offer the action only when text is selected, when the cursor is on a task, or in a given folder or tag.
 - Built-in actions can be edited, disabled, or restored to their default.
 
+**Chains** (same settings page, *Chains*) run several steps on a note in one go, for example *Reformat note → Create a description → Generate a title → a QuickAdd macro → file in a folder*:
+
+- **Steps**: an AI action, any command from the command palette (Obsidian or another plugin), or filing the note in a folder (fixed, or asked each time). Reorder them with the arrows.
+- **Running**: right-click in the note or on it in the file explorer (*Second Brain: name of the chain*), the command palette (a hotkey works too), or *To process* in the morning briefing. Each step waits for the previous one; an action in preview mode waits for you to apply it.
+- **Stopping**: closing a preview without applying, or not choosing a folder, stops the chain. The steps already done are kept.
+- A QuickAdd choice can be a step once its command is turned on in QuickAdd (lightning icon).
+
 ---
 
 ## Dashboard

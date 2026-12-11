@@ -20,7 +20,12 @@ import { ContextPickerModal } from '../../modals/contextPickerModal';
 import { askText } from '../../modals/promptPickers';
 import { defaultDestinationLabel, runPrompt } from '../../services/prompts/promptRunner';
 import { referenceLabel } from '../../services/prompts/promptContext';
-
+import { ActionChain, ChainStep, createActionChain, moveStep } from '../../models/actionChain';
+import { runChain, stepLabel } from '../../services/prompts/chainRunner';
+import { CommandPickerModal } from '../../modals/commandPickerModal';
+import { FolderPickerModal } from '../../modals/folderPickerModal';
+
+
 import { asyncHandler } from '../../utils/asyncHandler';
 /** Choix proposés pour le texte traité (chaînes de repli courantes). */
 const TARGET_PRESETS: Array<{ label: string; chain: TargetKind[] }> = [
@@ -72,6 +77,7 @@ const chainKey = (chain: TargetKind[] | undefined) => (chain ?? []).join('>');
 
 export class PromptsPage extends BaseSettingsPage {
 	private expandedPromptIds: Set<string> = new Set();
+	private expandedChainIds: Set<string> = new Set();
 
 	private async save(opts: { commands?: boolean; rerender?: boolean } = {}): Promise<void> {
 		await this.plugin.saveSettings();
@@ -92,6 +98,7 @@ export class PromptsPage extends BaseSettingsPage {
 
 		this.renderCatalog();
 		this.renderCreateGroup();
+		this.renderChains();
 	}
 
 	private closeSettings(): void {
@@ -480,5 +487,156 @@ export class PromptsPage extends BaseSettingsPage {
 					await this.save({ commands: true, rerender: true });
 				}));
 		});
+	}
+
+	/* ---------- Enchaînements ---------- */
+
+	private renderChains(): void {
+		const group = new SettingGroup(this.containerEl).setHeading(t('chain.heading'), 'list-ordered');
+		const groupEl = group.getGroupEl();
+		groupEl.createDiv({ cls: 'sbm-prompt-section-hint sbm-chain-intro', text: t('chain.intro') });
+		for (const chain of this.plugin.getChains()) this.renderChainCard(groupEl, chain);
+
+		let name = '';
+		new Setting(groupEl)
+			.setName(t('chain.new'))
+			.addText(text => text.setPlaceholder(t('chain.newPlaceholder')).onChange(v => { name = v.trim(); }))
+			.addButton(btn => btn.setButtonText(t('prompts.create')).setCta().onClick(async () => {
+				if (!name) {
+					new Notice(t('prompts.nameRequired'));
+					return;
+				}
+				const chain = createActionChain(name);
+				this.plugin.getChains().push(chain);
+				this.expandedChainIds.add(chain.id);
+				await this.save({ commands: true, rerender: true });
+			}));
+	}
+
+	private renderChainCard(parent: HTMLElement, chain: ActionChain): void {
+		const isExpanded = this.expandedChainIds.has(chain.id);
+		const card = parent.createDiv({
+			cls: `sbm-prompt-card ${isExpanded ? 'sbm-prompt-card-expanded' : ''} ${!chain.enabled ? 'sbm-prompt-card-disabled' : ''}`
+		});
+		const header = card.createDiv({ cls: 'sbm-prompt-card-header' });
+		const left = header.createDiv({ cls: 'sbm-prompt-header-left' });
+		setIcon(left.createSpan({ cls: 'sbm-prompt-icon' }), chain.icon || 'list-ordered');
+		const titleGroup = left.createDiv({ cls: 'sbm-prompt-title-group' });
+		titleGroup.createDiv({ cls: 'sbm-prompt-title-row' }).createSpan({ text: chain.name, cls: 'sbm-prompt-name' });
+		const badges = titleGroup.createDiv({ cls: 'sbm-prompt-badges-row' });
+		badges.createSpan({ text: t('chain.stepCount', { count: chain.steps.length }), cls: 'sbm-prompt-badge sbm-badge-pipeline' });
+
+		const right = header.createDiv({ cls: 'sbm-prompt-header-right' });
+		new Setting(right).setClass('sbm-prompt-header-toggle').addToggle(toggle => {
+			toggle.setTooltip(chain.enabled ? t('prompts.disable') : t('prompts.enable'))
+				.setValue(chain.enabled)
+				.onChange(async val => {
+					chain.enabled = val;
+					await this.save({ commands: true, rerender: true });
+				});
+		});
+		const expandBtn = right.createEl('button', { cls: 'sbm-prompt-expand-btn', attr: { 'aria-label': isExpanded ? t('common.collapse') : t('common.expand') } });
+		setIcon(expandBtn, isExpanded ? 'chevron-up' : 'chevron-down');
+		const toggleExpand = (e: Event) => {
+			e.stopPropagation();
+			if (isExpanded) this.expandedChainIds.delete(chain.id);
+			else this.expandedChainIds.add(chain.id);
+			this.rerender();
+		};
+		expandBtn.addEventListener('click', toggleExpand);
+		header.addEventListener('click', toggleExpand);
+		right.addEventListener('click', e => e.stopPropagation());
+		if (!isExpanded) return;
+
+		const details = card.createDiv({ cls: 'sbm-prompt-card-details' });
+		const general = this.section(details, t('settings.section.general'), 'settings-2');
+		new Setting(general).setName(t('common.name')).addText(text => {
+			text.setValue(chain.name).onChange(async val => {
+				if (!val.trim()) return;
+				chain.name = val.trim();
+				await this.save({ commands: true });
+			});
+		});
+
+		/* Étapes, dans l'ordre */
+		const stepsEl = this.section(details, t('chain.heading'), 'list-ordered', t('chain.commandHint'));
+		if (!chain.steps.length) stepsEl.createDiv({ cls: 'sbm-prompt-section-hint', text: t('chain.noSteps') });
+		const STEP_ICONS: Record<ChainStep['kind'], string> = { action: 'sparkles', command: 'terminal-square', move: 'folder-input' };
+		chain.steps.forEach((step, i) => {
+			const row = stepsEl.createDiv({ cls: 'sbm-chain-step' });
+			row.createSpan({ cls: 'sbm-chain-step-num', text: String(i + 1) });
+			setIcon(row.createSpan({ cls: 'sbm-chain-step-icon' }), STEP_ICONS[step.kind]);
+			row.createSpan({ cls: 'sbm-chain-step-label', text: stepLabel(this.plugin, step) });
+			const button = (icon: string, label: string, disabled: boolean, onClick: () => Promise<void>) => {
+				const btn = row.createEl('button', { cls: 'clickable-icon', attr: { 'aria-label': label } });
+				setIcon(btn, icon);
+				btn.disabled = disabled;
+				btn.addEventListener('click', asyncHandler(onClick));
+			};
+			button('arrow-up', t('chain.up'), i === 0, async () => {
+				chain.steps = moveStep(chain.steps, i, -1);
+				await this.save({ rerender: true });
+			});
+			button('arrow-down', t('chain.down'), i === chain.steps.length - 1, async () => {
+				chain.steps = moveStep(chain.steps, i, 1);
+				await this.save({ rerender: true });
+			});
+			button('x', t('chain.removeStep'), false, async () => {
+				chain.steps.splice(i, 1);
+				await this.save({ rerender: true });
+			});
+		});
+		const addRow = stepsEl.createDiv({ cls: 'sbm-chain-add' });
+		const addBtn = addRow.createEl('button');
+		setIcon(addBtn.createSpan({ cls: 'sbm-chain-add-icon' }), 'plus');
+		addBtn.createSpan({ text: t('chain.addStep') });
+		const addStep = async (step: ChainStep) => {
+			chain.steps.push(step);
+			await this.save({ rerender: true });
+		};
+		addBtn.addEventListener('click', (evt) => {
+			const menu = new Menu();
+			for (const prompt of this.plugin.getPrompts().filter(p => p.enabled)) {
+				menu.addItem(item => item.setTitle(`${t('chain.addAction')} : ${prompt.name}`).setIcon(prompt.icon || 'sparkles')
+					.onClick(() => void addStep({ kind: 'action', promptId: prompt.id })));
+			}
+			menu.addSeparator();
+			menu.addItem(item => item.setTitle(t('chain.addCommand')).setIcon('terminal-square').onClick(() => {
+				new CommandPickerModal(this.plugin.app, t('chain.pickCommand'), cmd => void addStep({ kind: 'command', commandId: cmd.id, name: cmd.name })).open();
+			}));
+			menu.addItem(item => item.setTitle(t('chain.addMove')).setIcon('folder-input').onClick(async () => {
+				const folder = await FolderPickerModal.ask(this.plugin.app, this.plugin, t('chain.pickFolder'));
+				if (folder) await addStep({ kind: 'move', folder: folder.isRoot() ? '/' : folder.path });
+			}));
+			menu.addItem(item => item.setTitle(t('chain.addMoveAsk')).setIcon('folder-search').onClick(() => void addStep({ kind: 'move', folder: '' })));
+			menu.showAtMouseEvent(evt);
+		});
+
+		/* Affichage */
+		const display = this.section(details, t('prompts.where'), 'eye');
+		new Setting(display).setName(t('prompts.contextMenu')).addToggle(tg => tg.setValue(chain.showInContextMenu).onChange(async v => {
+			chain.showInContextMenu = v;
+			await this.save();
+		}));
+		new Setting(display).setName(t('prompts.palette')).addToggle(tg => tg.setValue(chain.showInCommandPalette).onChange(async v => {
+			chain.showInCommandPalette = v;
+			await this.save({ commands: true });
+		}));
+
+		const footer = details.createDiv({ cls: 'sbm-prompt-actions-footer' });
+		const run = footer.createEl('button', { cls: 'mod-cta', text: t('chain.run') });
+		run.addEventListener('click', () => {
+			const file = this.plugin.app.workspace.getActiveViewOfType(MarkdownView)?.file ?? this.plugin.app.workspace.getActiveFile();
+			this.closeSettings();
+			void runChain(this.plugin, chain, file);
+		});
+		const del = footer.createEl('button', { cls: 'mod-warning', text: t('chain.delete') });
+		del.addEventListener('click', asyncHandler(async () => {
+			const list = this.plugin.getChains();
+			const idx = list.findIndex(c => c.id === chain.id);
+			if (idx >= 0) list.splice(idx, 1);
+			this.expandedChainIds.delete(chain.id);
+			await this.save({ commands: true, rerender: true });
+		}));
 	}
 }

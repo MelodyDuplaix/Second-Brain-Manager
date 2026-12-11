@@ -28,6 +28,8 @@ import * as ObsidianApi from 'obsidian';
 import type { SettingDefinitionItem, SettingPage } from 'obsidian';
 import { EnergyLevelModal } from './modals/energyLevelModal';
 import { GoogleCalendarSettings, DEFAULT_GOOGLE_CALENDAR_SETTINGS } from './models/googleCalendar';
+import { ActionChain, normalizeChains } from './models/actionChain';
+import { runChain } from './services/prompts/chainRunner';
 import { ConfiguredPrompt, DEFAULT_CONFIGURED_PROMPTS, LEGACY_CORRECT_INSTRUCTIONS, localizeDefaultPrompts, normalizePrompt } from './models/prompt';
 import { runPrompt, promptBlocker, editorContextInfo } from './services/prompts/promptRunner';
 import { PromptLauncherModal } from './modals/promptLauncherModal';
@@ -165,6 +167,8 @@ export interface SecondBrainSettings extends TaskSyntaxConfig, GoogleCalendarSet
 	infomaniakProductId?: string;
 
 	configuredPrompts?: ConfiguredPrompt[];
+	/** Enchaînements d'étapes (actions IA, commandes, rangement) lancés d'un seul geste */
+	actionChains?: ActionChain[];
 }
 
 /** Variable CSS globale ↔ réglage de couleur. */
@@ -268,6 +272,7 @@ export const DEFAULT_SETTINGS: SecondBrainSettings = {
 	infomaniakSecretId: undefined,
 	infomaniakProductId: undefined,
 	configuredPrompts: [],
+	actionChains: [],
 };
 
 interface StoredData {
@@ -384,6 +389,12 @@ export default class SecondBrainPlugin extends Plugin {
 		return this.getSettingsPrompts();
 	}
 
+	/** Enchaînements des réglages, nettoyés. */
+	public getChains(): ActionChain[] {
+		this.settings.actionChains = normalizeChains(this.settings.actionChains);
+		return this.settings.actionChains;
+	}
+
 	public getPrompt(id: string): ConfiguredPrompt | undefined {
 		return this.getPrompts().find(p => p.id === id);
 	}
@@ -397,6 +408,26 @@ export default class SecondBrainPlugin extends Plugin {
 		for (const id of this.registeredPromptCommandIds) this.removeCommandById(id);
 		this.registeredPromptCommandIds.clear();
 		if (!this.isFeatureEnabled('ai')) return;
+		// Enchaînements : une commande chacun, sur la note active
+		for (const chain of this.getChains()) {
+			if (!chain.enabled || !chain.showInCommandPalette) continue;
+			const commandId = `chain-${chain.id}`;
+			this.registeredPromptCommandIds.add(commandId);
+			this.addCommand({
+				id: commandId,
+				name: chain.name,
+				icon: chain.icon || 'list-ordered',
+				checkCallback: (checking: boolean) => {
+					const file = this.app.workspace.getActiveFile();
+					if (!file || file.extension !== 'md') return false;
+					if (!checking) {
+						const current = this.getChains().find(c => c.id === chain.id);
+						if (current?.enabled) void runChain(this, current, file);
+					}
+					return true;
+				}
+			});
+		}
 		for (const prompt of this.getPrompts()) {
 			if (prompt.actionType !== 'custom' || !prompt.enabled || !prompt.showInCommandPalette) continue;
 			const commandId = `custom-prompt-${prompt.id}`;
@@ -629,8 +660,18 @@ export default class SecondBrainPlugin extends Plugin {
 				if (!this.isFeatureEnabled('ai')) return;
 				const info = editorContextInfo(this.app, editor, (view as MarkdownView).file ?? null);
 				const prompts = this.getPrompts().filter(p => p.enabled && p.showInContextMenu && !promptBlocker(p, info));
-				if (prompts.length === 0) return;
+				const chains = this.getChains().filter(c => c.enabled && c.showInContextMenu && c.steps.length);
+				const file = (view as MarkdownView).file;
+				if (prompts.length === 0 && (chains.length === 0 || !file)) return;
 				menu.addSeparator();
+				if (file) {
+					for (const chain of chains) {
+						menu.addItem(item => item
+							.setTitle(`Second Brain: ${chain.name}`)
+							.setIcon(chain.icon || 'list-ordered')
+							.onClick(() => void runChain(this, chain, file)));
+					}
+				}
 				for (const prompt of prompts) {
 					menu.addItem((item) => {
 						const title = prompt.name.startsWith('Second Brain') ? prompt.name : `Second Brain: ${prompt.name}`;
@@ -638,6 +679,20 @@ export default class SecondBrainPlugin extends Plugin {
 							.setIcon(prompt.icon || 'sparkles')
 							.onClick(() => this.executePromptAction(prompt, editor, view as MarkdownView));
 					});
+				}
+			})
+		);
+
+		// Enchaînements aussi au clic droit sur une note (explorateur de fichiers, onglet)
+		this.registerEvent(
+			this.app.workspace.on('file-menu', (menu, file) => {
+				if (!this.isFeatureEnabled('ai') || !(file instanceof TFile) || file.extension !== 'md') return;
+				const chains = this.getChains().filter(c => c.enabled && c.showInContextMenu && c.steps.length);
+				for (const chain of chains) {
+					menu.addItem(item => item
+						.setTitle(`Second Brain: ${chain.name}`)
+						.setIcon(chain.icon || 'list-ordered')
+						.onClick(() => void runChain(this, chain, file)));
 				}
 			})
 		);
