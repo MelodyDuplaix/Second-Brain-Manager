@@ -1442,6 +1442,8 @@ const en = {
 	"plan.split": "Break it into small steps",
 	"plan.splitPrompt": "The task “{title}” has been my priority for {count} days and I still haven’t done it. Help me break it into 3 to 5 small, concrete steps, the first doable in under 15 minutes, then offer to add them as subtasks.",
 	"plan.agenda": "Calendar",
+	"plan.freeSlot": "Free",
+	"plan.freeSlotFor": "Free · {title}",
 	"plan.today": "Today’s plan",
 	"plan.free": "Nothing urgent today: the day is free for what matters to you.",
 	"plan.schedule": "Schedule for today",

@@ -13,6 +13,7 @@ import {
 	taskTiming
 } from './briefingContext';
 import type { BriefingVaultData } from './morningBriefingService';
+import { DaySlots, daySlots, slotText } from './briefingSlots';
 
 /* ==========================================================================
    Plan du jour calculé sans IA : la tâche principale, les suivantes,
@@ -282,6 +283,12 @@ export function buildDayPlan(data: BriefingVaultData): DayPlan {
 	};
 }
 
+/** Créneaux libres du jour et créneau proposé pour chaque tâche du plan (agenda connecté et rendez-vous à heure fixe). */
+export function planSlots(data: Pick<BriefingVaultData, 'busyRanges' | 'dayContext' | 'currentTime'>, plan: DayPlan): DaySlots | null {
+	const tasks = [plan.focus, ...plan.next, ...plan.advance.map(a => a.task)].filter((t): t is ObsidianTask => Boolean(t));
+	return daySlots({ busy: data.busyRanges, tasks, dayContext: data.dayContext, now: data.currentTime });
+}
+
 /* ----- Reporter une tâche ----- */
 
 export interface DeferOption {
@@ -341,13 +348,17 @@ export function rescheduleLine(line: string, task: ObsidianTask, today: string, 
 
 /* ----- Texte du briefing (copie, note quotidienne, chat) ----- */
 
-export function planToMarkdown(plan: DayPlan, commentary: string, today: string, agenda: Array<{ time: string; title: string }> = []): string {
+export function planToMarkdown(plan: DayPlan, commentary: string, today: string, agenda: Array<{ time: string; title: string }> = [], slots: DaySlots | null = null): string {
 	const parts: string[] = [];
 	if (commentary.trim()) parts.push(commentary.trim());
 	if (agenda.length) parts.push(t('plan.mdAgenda', { list: agenda.map(a => `- ${a.time} : ${a.title}`).join('\n') }));
 	const lines: string[] = [];
-	if (plan.focus) lines.push(t('plan.mdMain', { title: plan.focus.title, when: humanTiming(plan.focus, today) }));
-	plan.next.forEach(t => lines.push(`- ${t.title} (${humanTiming(t, today)})`));
+	const when = (tk: ObsidianTask) => {
+		const slot = slots?.byTask.get(keyOf(tk));
+		return slot ? `${humanTiming(tk, today)} · ${slotText(slot)}` : humanTiming(tk, today);
+	};
+	if (plan.focus) lines.push(t('plan.mdMain', { title: plan.focus.title, when: when(plan.focus) }));
+	plan.next.forEach(tk => lines.push(`- ${tk.title} (${when(tk)})`));
 	if (plan.starter) lines.push(t('plan.mdStarter', { title: plan.starter.title }));
 	if (lines.length) parts.push(t('plan.mdPlan', { list: lines.join('\n') }));
 	if (plan.advance.length) parts.push(t('plan.mdAdvance', { list: plan.advance.map(a => `- ${a.task.title} (${a.source})`).join('\n') }));

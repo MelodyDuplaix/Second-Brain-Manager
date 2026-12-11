@@ -7,10 +7,11 @@ import { TaskMutator } from '../mutators/taskMutator';
 import { TaskCardWidget } from './taskCardWidget';
 import { ActionExecutor } from '../services/actionExecutor';
 import { AdvanceItem, DayPlan, deferOptions, humanTiming, rescheduleLine } from '../services/briefingPlan';
+import { DaySlots, TimeSlot, slotText } from '../services/briefingSlots';
 import { changeTaskLine, LineChange } from '../services/briefingDecisions';
 import { taskTiming } from '../services/briefingContext';
 import { MorningBriefingService, PreviousFocus } from '../services/morningBriefingService';
-import { BriefingPreferences } from '../models/briefingPreferences';
+import { BriefingPreferences, parseClock } from '../models/briefingPreferences';
 import { noteKey, taskKey } from '../models/briefingMemory';
 import { CalendarDate } from '../services/taskCalendarService';
 import SecondBrainPlugin from '../main';
@@ -28,7 +29,15 @@ export interface PlanCardsContext {
 	prefs: BriefingPreferences;
 	/** Ouvre le chat avec une demande (ex. découper une tâche) */
 	openChat: (prompt: string) => void;
+	/** Créneaux libres du jour et créneau proposé pour chaque tâche (agenda connecté) */
+	slots?: DaySlots | null;
 }
+
+/** Créneau proposé pour une tâche, à ajouter à son étiquette (« · 10:00–11:30 »). */
+const slotSuffix = (task: ObsidianTask, ctx: PlanCardsContext): string => {
+	const slot = ctx.slots?.byTask.get(`${task.filePath}:${task.lineNumber}`);
+	return slot ? ` · ${slotText(slot)}` : '';
+};
 
 /** Nombre de décisions visibles à la fois ; les suivantes apparaissent quand on en tranche une. */
 const VISIBLE_DECISIONS = 3;
@@ -87,12 +96,25 @@ export function renderPreviousFocus(parent: HTMLElement, previous: PreviousFocus
 
 /* ----- Agenda ----- */
 
-export function renderAgenda(parent: HTMLElement, items: Array<{ time: string; title: string }>): void {
+export function renderAgenda(parent: HTMLElement, items: Array<{ time: string; title: string }>, ctx?: PlanCardsContext, planTasks: ObsidianTask[] = []): void {
 	if (!items.length) return;
 	const { body } = section(parent, 'calendar-clock', t('plan.agenda'));
 	const list = body.createDiv({ cls: 'sbm-plan-agenda' });
-	for (const item of items) {
-		const row = list.createDiv({ cls: 'sbm-plan-agenda-row' });
+	// Rendez-vous et créneaux libres dans l'ordre de la journée (rendez-vous sur la journée entière d'abord)
+	const taskBySlot = new Map<TimeSlot, ObsidianTask>();
+	for (const tk of planTasks) {
+		const slot = ctx?.slots?.byTask.get(`${tk.filePath}:${tk.lineNumber}`);
+		if (slot) taskBySlot.set(slot, tk);
+	}
+	const rows = [
+		...items.map(item => ({ at: parseClock(item.time) ?? -1, time: item.time, title: item.title, free: false })),
+		...(ctx?.slots?.free ?? []).map(slot => {
+			const tk = taskBySlot.get(slot);
+			return { at: slot.start, time: slotText(slot), title: tk ? t('plan.freeSlotFor', { title: plainLinks(tk.title) }) : t('plan.freeSlot'), free: true };
+		})
+	].sort((a, b) => a.at - b.at);
+	for (const item of rows) {
+		const row = list.createDiv({ cls: `sbm-plan-agenda-row ${item.free ? 'is-free' : ''}`.trim() });
 		row.createSpan({ cls: 'sbm-plan-agenda-time', text: item.time });
 		row.createSpan({ cls: 'sbm-plan-agenda-title', text: item.title });
 	}
@@ -125,7 +147,7 @@ export function renderPlan(parent: HTMLElement, plan: DayPlan, ctx: PlanCardsCon
 		const row = body.createDiv({ cls: `sbm-plan-task ${i === 0 && plan.focus ? 'is-focus' : ''}`.trim() });
 		const label = row.createDiv({ cls: 'sbm-plan-task-label' });
 		const when = humanTiming(tk, ctx.today);
-		label.setText(i === 0 && plan.focus ? t('plan.mainTask', { when }) : when.charAt(0).toLocaleUpperCase() + when.slice(1));
+		label.setText((i === 0 && plan.focus ? t('plan.mainTask', { when }) : when.charAt(0).toLocaleUpperCase() + when.slice(1)) + slotSuffix(tk, ctx));
 		const timing = taskTiming(tk, ctx.today).kind;
 		if (timing === 'overdue') label.addClass('is-overdue');
 		TaskCardWidget.render(row, tk, ctx.plugin, () => {});
@@ -155,7 +177,7 @@ export function renderAdvance(parent: HTMLElement, items: AdvanceItem[], ctx: Pl
 	for (const item of items) {
 		const row = body.createDiv({ cls: 'sbm-plan-task is-advance' });
 		const labelRow = row.createDiv({ cls: 'sbm-plan-task-label' });
-		labelRow.createSpan({ text: advanceLabel(item) });
+		labelRow.createSpan({ text: advanceLabel(item) + slotSuffix(item.task, ctx) });
 		const later = labelRow.createEl('button', { cls: 'sbm-decision-undo', text: t('plan.later') });
 		later.title = t('plan.laterTooltip');
 		later.addEventListener('click', asyncHandler(async () => {

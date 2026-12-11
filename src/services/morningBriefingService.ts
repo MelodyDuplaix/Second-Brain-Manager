@@ -16,7 +16,8 @@ import { GoogleCalendarService } from './googleCalendarService';
 import SecondBrainPlugin from '../main';
 import { extractActionBlocks } from '../utils/actionBlocks';
 import { BriefingFocusRecord, activeDismissals, dismissUntil, lastFocusBefore, normalizeBriefingMemory, noteKey, pruneDismissals, recordFocus } from '../models/briefingMemory';
-import { DayPlan, buildDayPlan, lastCompletionByFile } from './briefingPlan';
+import { DayPlan, buildDayPlan, lastCompletionByFile, planSlots } from './briefingPlan';
+import { TimeSlot, slotText } from './briefingSlots';
 import { ActionDraft, ActionProposal } from '../models/actions';
 import { DelegationFeature } from '../models/delegation';
 import { CalendarDate } from './taskCalendarService';
@@ -152,6 +153,8 @@ export interface BriefingVaultData {
 	undatedTasks?: ObsidianTask[];
 	/** Dernier jour où une tâche a été cochée, par note */
 	lastDoneByFile?: Record<string, string>;
+	/** Plages occupées aujourd'hui par les rendez-vous à heure fixe de l'utilisateur */
+	busyRanges?: TimeSlot[];
 	/** Rendez-vous de l'utilisateur à afficher (heure, titre) */
 	agendaItems?: Array<{ time: string; title: string }>;
 }
@@ -575,6 +578,7 @@ export class MorningBriefingService {
 			dayContext: computeDayContext(prefs, today),
 			previousFocus,
 			dismissed,
+			busyRanges: calendarEvents.length ? GoogleCalendarService.ownBusyRanges(calendarEvents, dateStr, plugin.settings) : [],
 			agendaItems: prefs.morningSections.agenda && calendarEvents.length
 				? GoogleCalendarService.ownAgendaItems(calendarEvents, dateStr, plugin.settings)
 				: [],
@@ -702,17 +706,25 @@ export class MorningBriefingService {
 			: '';
 
 		// Plan affiché, décisions en attente, puis le reste du coffre utile pour un point d'attention
+		const slots = planSlots(data, plan);
+		const at = (t: ObsidianTask) => {
+			const slot = slots?.byTask.get(keyOf(t));
+			return slot ? ` (créneau proposé ${slotText(slot)})` : '';
+		};
 		const planLines: string[] = [];
 		if (plan.focus) {
 			const carried = plan.focusCarried ? ` (reprise du briefing précédent, ${plan.focusCarry} jour(s) d'affilée sans être faite)` : '';
-			planLines.push(`Tâche principale${carried} : ${formatTaskLine(plan.focus)}`);
+			planLines.push(`Tâche principale${carried}${at(plan.focus)} : ${formatTaskLine(plan.focus)}`);
 		}
-		plan.next.forEach(t => planLines.push(`Ensuite : ${formatTaskLine(t)}`));
+		plan.next.forEach(t => planLines.push(`Ensuite${at(t)} : ${formatTaskLine(t)}`));
 		if (plan.starter) planLines.push(`Pour démarrer (quelques minutes) : ${formatTaskLine(plan.starter)}`);
 		plan.advance.forEach(a => planLines.push(`Pour avancer (note « ${a.source} »${a.goal ? `, objectif « ${a.goal} »` : ''}${a.idleDays === undefined ? ', aucune tâche cochée dans cette note' : `, rien de coché depuis ${a.idleDays} j`}) : ${formatTaskLine(a.task)}`));
+		const freeText = slots
+			? `CRÉNEAUX LIBRES RESTANTS ENTRE LES RENDEZ-VOUS (affichés) : ${slots.free.length ? slots.free.map(slotText).join(', ') : 'aucun d\'au moins 30 min'}\n`
+			: '';
 		const planSection = planLines.length
-			? `PLAN DU JOUR DÉJÀ AFFICHÉ À L'UTILISATEUR (${planLines.length} tâche(s), capacité visée : ${plan.capacity}) :\n${planLines.join('\n')}\n`
-			: `PLAN DU JOUR : aucune tâche ouverte ne presse aujourd'hui.\n`;
+			? `PLAN DU JOUR DÉJÀ AFFICHÉ À L'UTILISATEUR (${planLines.length} tâche(s), capacité visée : ${plan.capacity}) :\n${planLines.join('\n')}\n${freeText}`
+			: `PLAN DU JOUR : aucune tâche ouverte ne presse aujourd'hui.\n${freeText}`;
 		const staleCount = recovery ? (data.staleTasks || []).filter(isOpenBriefingTask).length : 0;
 		const decisionsSection = plan.decisions.length
 			? `EN RETARD OU PRÉVUES AUJOURD'HUI, HORS DU PLAN (${plan.decisions.length}${staleCount ? `, dont ${staleCount} en souffrance depuis plus de 7 jours` : ''}) — affichées en cartes « À décider » (garder aujourd'hui, reporter, abandonner) :\n${plan.decisions.slice(0, recovery ? 25 : 12).map(formatTaskLine).join('\n')}${plan.decisions.length > (recovery ? 25 : 12) ? `\n… et ${plan.decisions.length - (recovery ? 25 : 12)} autre(s)` : ''}\n`

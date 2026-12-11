@@ -13,7 +13,7 @@ import { ChatMessage } from '../models/llm';
 import SecondBrainPlugin from '../main';
 import { renderBriefingTuneBar } from './briefingTuneBar';
 import { visibleWhileStreaming } from '../utils/actionBlocks';
-import { buildDayPlan, planToMarkdown } from '../services/briefingPlan';
+import { buildDayPlan, planSlots, planToMarkdown } from '../services/briefingPlan';
 import { localDateStr } from '../services/briefingContext';
 import { DEFAULT_BRIEFING_PREFERENCES } from '../models/briefingPreferences';
 import { DecisionList, PlanCardsContext, renderAdvance, renderAgenda, renderPlan, renderPreviousFocus, renderUpcoming } from './briefingPlanCards';
@@ -497,8 +497,10 @@ export class BriefingView extends ItemView {
 				plugin: this.plugin,
 				today: data.dateStr,
 				prefs: data.prefs ?? DEFAULT_BRIEFING_PREFERENCES,
-				openChat: (prompt) => void this.continueInChat(prompt)
+				openChat: (prompt) => void this.continueInChat(prompt),
+				slots: planSlots(data, plan)
 			};
+			const planTasks = [plan.focus, ...plan.next, ...plan.advance.map(a => a.task)].filter((tk): tk is ObsidianTask => Boolean(tk));
 
 			if (data.isRecoveryMode || data.isCluttered) {
 				const parts = [
@@ -516,7 +518,7 @@ export class BriefingView extends ItemView {
 
 			renderPreviousFocus(display, data.previousFocus, plan, ctx);
 
-			renderAgenda(display, agenda);
+			renderAgenda(display, agenda, ctx, planTasks);
 			renderPlan(display, plan, ctx);
 			renderAdvance(display, plan.advance, ctx);
 
@@ -532,7 +534,7 @@ export class BriefingView extends ItemView {
 
 			const actionBar = display.createDiv({ cls: 'sbm-briefing-document-actions' });
 			const tuneHost = display.createDiv();
-			this.generatedBriefingText = planToMarkdown(plan, '', data.dateStr, agenda);
+			this.generatedBriefingText = planToMarkdown(plan, '', data.dateStr, agenda, ctx.slots);
 			this.renderDocumentActions(actionBar, data);
 			renderBriefingTuneBar(tuneHost, this.plugin, 'morning', () => void this.triggerBriefingGeneration());
 
@@ -565,7 +567,7 @@ export class BriefingView extends ItemView {
 					wordEl.remove();
 				}
 				decisions.addNotes(proposals);
-				this.generatedBriefingText = planToMarkdown(plan, cleaned, data.dateStr, agenda);
+				this.generatedBriefingText = planToMarkdown(plan, cleaned, data.dateStr, agenda, ctx.slots);
 			} catch (err: unknown) {
 				wordEl.removeClass('sbm-msg-streaming');
 				wordBody.empty();

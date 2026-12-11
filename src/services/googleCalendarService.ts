@@ -1,3 +1,4 @@
+import { TimeSlot, eventRange } from './briefingSlots';
 import { t } from '../i18n';
 import { Notice, Platform } from 'obsidian';
 import { GoogleCalendarEvent, GoogleCalendarListEntry, GoogleCalendarSettings, CalendarRole, CalendarConfig } from '../models/googleCalendar';
@@ -697,21 +698,37 @@ export class GoogleCalendarService {
 	 * Rendez-vous de l'utilisateur pour un jour (agendas principal et secondaires), pour l'affichage :
 	 * heure de début et titre. Les agendas d'autres personnes et les agendas ignorés sont écartés.
 	 */
+	/** Événement d'un agenda de l'utilisateur (principal ou secondaire), pas de l'agenda de quelqu'un d'autre. */
+	private static isOwnEvent(ev: GoogleCalendarEvent, settings?: GoogleCalendarSettings): boolean {
+		const defaultCalId = settings?.defaultCalendarId || 'primary';
+		const calendarsConfig: Record<string, CalendarConfig> = settings?.calendarsConfig || {};
+		const calId = ev.calendarId;
+		if (calId && calendarsConfig[calId]) {
+			const role = calendarsConfig[calId].role;
+			return role === 'primary' || role === 'secondary';
+		}
+		return calId === defaultCalId || (!calId && defaultCalId === 'primary') || (defaultCalId === 'primary' && Boolean(ev.calendarName?.toLowerCase().includes('principal')));
+	}
+
+	/** Plages occupées aujourd'hui par les rendez-vous à heure fixe de l'utilisateur (minutes depuis minuit). */
+	public static ownBusyRanges(
+		events: GoogleCalendarEvent[],
+		targetDateStr: string,
+		settings?: GoogleCalendarSettings
+	): TimeSlot[] {
+		return (events || [])
+			.filter(ev => ev.status !== 'cancelled' && ev.start?.dateTime && ev.end?.dateTime)
+			.filter(ev => GoogleCalendarService.isEventOnDate(ev, targetDateStr) && GoogleCalendarService.isOwnEvent(ev, settings))
+			.map(ev => eventRange(ev.start.dateTime as string, ev.end.dateTime as string, targetDateStr))
+			.filter((r): r is TimeSlot => r !== null);
+	}
+
 	public static ownAgendaItems(
 		events: GoogleCalendarEvent[],
 		targetDateStr: string,
 		settings?: GoogleCalendarSettings
 	): Array<{ time: string; title: string }> {
-		const defaultCalId = settings?.defaultCalendarId || 'primary';
-		const calendarsConfig: Record<string, CalendarConfig> = settings?.calendarsConfig || {};
-		const isOwn = (ev: GoogleCalendarEvent): boolean => {
-			const calId = ev.calendarId;
-			if (calId && calendarsConfig[calId]) {
-				const role = calendarsConfig[calId].role;
-				return role === 'primary' || role === 'secondary';
-			}
-			return calId === defaultCalId || (!calId && defaultCalId === 'primary') || (defaultCalId === 'primary' && Boolean(ev.calendarName?.toLowerCase().includes('principal')));
-		};
+		const isOwn = (ev: GoogleCalendarEvent) => GoogleCalendarService.isOwnEvent(ev, settings);
 		return (events || [])
 			.filter(ev => GoogleCalendarService.isEventOnDate(ev, targetDateStr) && isOwn(ev))
 			.map(ev => {

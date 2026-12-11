@@ -58,6 +58,8 @@ Command **Open morning briefing**, or the sun icon in the ribbon.
    - **to decide**: overdue items that need a choice (do, postpone, drop);
    - **coming up**: what is due in the next few days, in date order. A task due on Monday stays here even if it is high priority: it never sneaks into today's plan.
 
+   With Google Calendar connected and at least one timed appointment today, the briefing also finds the **free slots** between your appointments (from now on, within your working hours when set) and suggests one for each task: the main task gets the first slot of 45 minutes or more. The agenda lists them between the appointments.
+
    The number of tasks follows your real pace (tasks finished per active day over the last 14 days) and your energy, not a fixed list.
 
    Under the plan, the AI adds **Worth noting** only when it sees something the cards don't show: an appointment that leaves little time, a deadline to start now, a task carried over for days, a goal nothing moves forward. When there is nothing, it stays silent.

@@ -11563,6 +11563,16 @@ textarea.sbm-briefing-pref-textarea {
 	font-variant-numeric: tabular-nums;
 }
 
+/* Créneau libre entre deux rendez-vous, avec la tâche qui peut y trouver sa place */
+.sbm-plan-agenda-row.is-free {
+	color: var(--text-muted);
+	font-style: italic;
+}
+
+.sbm-plan-agenda-row.is-free .sbm-plan-agenda-time {
+	color: var(--text-faint);
+}
+
 .sbm-plan-upcoming-title {
 	cursor: pointer;
 }

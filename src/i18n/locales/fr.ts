@@ -1444,6 +1444,8 @@ const fr: Record<TranslationKey, string> = {
 	"plan.split": "La découper en petites étapes",
 	"plan.splitPrompt": "La tâche « {title} » est ma priorité depuis {count} jours et je ne l'ai pas encore faite. Aide-moi à la découper en 3 à 5 petites étapes concrètes, la première faisable en moins de 15 minutes, puis propose de les ajouter comme sous-tâches.",
 	"plan.agenda": "Agenda",
+	"plan.freeSlot": "Libre",
+	"plan.freeSlotFor": "Libre · {title}",
 	"plan.today": "Plan du jour",
 	"plan.free": "Rien ne presse aujourd’hui : la journée est libre pour avancer sur ce qui compte pour toi.",
 	"plan.schedule": "Inscrire à aujourd’hui",
