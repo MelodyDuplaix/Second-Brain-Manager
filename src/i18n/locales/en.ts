@@ -1457,6 +1457,7 @@ const en = {
 	"plan.scheduledBtn": "✓ Scheduled",
 	"plan.mainTask": "★ Main task · {when}",
 	"plan.starter": "To get going · a few minutes",
+	"plan.alsoToday": "Also on today ({count})",
 	"plan.decide": "To decide",
 	"plan.decideHint": "Pressing things that don’t fit in the plan",
 	"plan.showLess": "Show less",

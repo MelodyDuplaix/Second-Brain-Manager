@@ -1459,6 +1459,7 @@ const fr: Record<TranslationKey, string> = {
 	"plan.scheduledBtn": "✓ Inscrit",
 	"plan.mainTask": "★ Tâche principale · {when}",
 	"plan.starter": "Pour démarrer · quelques minutes",
+	"plan.alsoToday": "Aussi prévu aujourd’hui ({count})",
 	"plan.decide": "À décider",
 	"plan.decideHint": "Ce qui presse et n’entre pas dans le plan",
 	"plan.showLess": "Afficher moins",

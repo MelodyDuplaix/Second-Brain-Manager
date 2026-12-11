@@ -186,8 +186,9 @@ function compareByDate(a: ObsidianTask, b: ObsidianTask): number {
 
 /**
  * Construit le plan du jour à partir des données du briefing.
- * Ordre : tâche principale, puis le jour, les retards, le projet choisi et les tâches importantes dues,
- * jusqu'à la capacité du jour. Les retards et tâches du jour qui n'y entrent pas deviennent des décisions ;
+ * Ordre : tâche principale, puis le jour, le projet choisi et les tâches importantes du jour,
+ * jusqu'à la capacité du jour. Les retards (sauf la tâche principale) et les tâches du jour qui n'y entrent pas
+ * deviennent des décisions ;
  * une échéance à venir n'entre jamais dans le plan, elle reste dans « Bientôt ». Sans rien de dû,
  * la première action « Pour avancer » devient la tâche principale.
  */
@@ -222,12 +223,12 @@ export function buildDayPlan(data: BriefingVaultData): DayPlan {
 
 	const used = new Set<string>(focus ? [keyOf(focus)] : []);
 	const next: ObsidianTask[] = [];
-	// Le plan ne se complète qu'avec ce qui est dû aujourd'hui ou en retard (et le projet choisi)
+	// Le plan ne se complète qu'avec ce qui est prévu aujourd'hui (et le projet choisi). Un retard demande
+	// d'abord une décision (garder aujourd'hui, reporter, abandonner) : il va dans « À décider »
 	const candidates = [
 		...todayTasks,
-		...overdue,
 		...projectTasks,
-		...open(data.priorityTasks).filter(dueNow)
+		...open(data.priorityTasks).filter(t => kindOf(t) === 'today')
 	];
 	for (const t of candidates) {
 		if (next.length >= (focus ? capacity - 1 : capacity)) break;

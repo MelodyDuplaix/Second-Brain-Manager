@@ -53,7 +53,7 @@ describe('Plan du jour calculé', () => {
 	const devis = task('Relire le devis', { scheduledDate: TODAY });
 	const dentiste = task('Chercher un dentiste', { dueDate: '2026-12-07' });
 
-	it('remplit le plan jusqu’à la capacité et fait du reste des décisions', () => {
+	it('garde le jour dans le plan et fait des retards des décisions', () => {
 		const plan = buildDayPlan(data({
 			oneThingTask: grandPapa,
 			overdueTasks: [grandPapa, courrier, photos],
@@ -62,10 +62,17 @@ describe('Plan du jour calculé', () => {
 		}));
 		expect(plan.capacity).toBe(3);
 		expect(plan.focus?.title).toBe('Appeler Grand Papa');
+		expect(plan.next.map(t => t.title)).toEqual(['Relire le devis']);
 		// À priorité égale, le retard le plus ancien passe d'abord
-		expect(plan.next.map(t => t.title)).toEqual(['Relire le devis', 'Trier les photos']);
-		expect(plan.decisions.map(t => t.title)).toEqual(['Envoyer le courrier CPAM']);
+		expect(plan.decisions.map(t => t.title)).toEqual(['Trier les photos', 'Envoyer le courrier CPAM']);
 		expect(plan.upcoming.map(t => t.title)).toEqual(['Chercher un dentiste']);
+	});
+
+	it('remplit le plan avec le jour jusqu’à la capacité, le reste devient des décisions', () => {
+		const jour = ['A', 'B', 'C', 'D'].map(x => task(`Tâche ${x}`, { scheduledDate: TODAY }));
+		const plan = buildDayPlan(data({ todayTasks: jour }));
+		expect([plan.focus, ...plan.next].map(t => t?.title)).toEqual(['Tâche A', 'Tâche B', 'Tâche C']);
+		expect(plan.decisions.map(t => t.title)).toEqual(['Tâche D']);
 	});
 
 	it('ne repropose pas une décision mise de côté', () => {
@@ -75,7 +82,7 @@ describe('Plan du jour calculé', () => {
 			todayTasks: [devis],
 			dismissed: [`task:${courrier.filePath}:${courrier.lineNumber}`]
 		}));
-		expect(plan.decisions).toHaveLength(0);
+		expect(plan.decisions.map(t => t.title)).toEqual(['Trier les photos']);
 	});
 
 	it('garde en tête la priorité d’hier pas encore faite, et compte les jours', () => {
@@ -94,7 +101,7 @@ describe('Plan du jour calculé', () => {
 		const prefs = normalizeBriefingPreferences({ ...DEFAULT_BRIEFING_PREFERENCES, morningSections: { ...DEFAULT_BRIEFING_PREFERENCES.morningSections, triage: false } });
 		const base = { oneThingTask: grandPapa, overdueTasks: [grandPapa, courrier, photos], todayTasks: [devis], prefs };
 		expect(buildDayPlan(data(base)).decisions).toHaveLength(0);
-		expect(buildDayPlan(data({ ...base, isRecoveryMode: true })).decisions).toHaveLength(1);
+		expect(buildDayPlan(data({ ...base, isRecoveryMode: true })).decisions).toHaveLength(2);
 	});
 
 	it('dit les échéances en mots', () => {

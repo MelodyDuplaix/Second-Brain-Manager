@@ -101,12 +101,14 @@ describe('Choix des tâches mises en avant', () => {
 });
 
 describe('Données envoyées au briefing du matin', () => {
+	const grandPapa = task('Appeler Grand Papa', { priority: 'high', dueDate: '2026-12-01' });
 	const base = (over: Partial<BriefingVaultData> = {}): BriefingVaultData => ({
 		dateStr: TODAY,
 		formattedDate: 'Vendredi 4 décembre 2026',
 		energy: 5,
 		modeText: 'Mode Équilibré',
-		overdueTasks: [task('Appeler Grand Papa', { priority: 'high', dueDate: '2026-12-01' })],
+		overdueTasks: [grandPapa],
+		oneThingTask: grandPapa,
 		todayTasks: [],
 		upcomingTasks: [task('Chercher un dentiste', { dueDate: '2026-12-07' })],
 		priorityTasks: [],

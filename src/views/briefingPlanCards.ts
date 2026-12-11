@@ -201,20 +201,27 @@ export function renderPlan(parent: HTMLElement, plan: DayPlan, ctx: PlanCardsCon
 		}));
 	}
 
-	tasks.forEach((tk, i) => {
-		const row = body.createDiv({ cls: `sbm-plan-task ${i === 0 && plan.focus ? 'is-focus' : ''}`.trim() });
+	const taskRow = (host: HTMLElement, tk: ObsidianTask, isFocus: boolean) => {
+		const row = host.createDiv({ cls: `sbm-plan-task ${isFocus ? 'is-focus' : ''}`.trim() });
 		const label = row.createDiv({ cls: 'sbm-plan-task-label' });
 		const when = humanTiming(tk, ctx.today);
-		label.setText((i === 0 && plan.focus ? t('plan.mainTask', { when }) : when.charAt(0).toLocaleUpperCase() + when.slice(1)) + slotSuffix(tk, ctx));
-		const timing = taskTiming(tk, ctx.today).kind;
-		if (timing === 'overdue') label.addClass('is-overdue');
+		label.setText((isFocus ? t('plan.mainTask', { when }) : when.charAt(0).toLocaleUpperCase() + when.slice(1)) + slotSuffix(tk, ctx));
+		if (taskTiming(tk, ctx.today).kind === 'overdue') label.addClass('is-overdue');
 		renderPlanTask(row, tk, ctx);
-	});
+	};
 
+	// La tâche principale et de quoi démarrer ; le reste du jour (souvent déjà dans la note du jour) est replié
+	if (plan.focus) taskRow(body, plan.focus, true);
 	if (plan.starter) {
 		const row = body.createDiv({ cls: 'sbm-plan-task is-starter' });
 		row.createDiv({ cls: 'sbm-plan-task-label', text: t('plan.starter') });
 		renderPlanTask(row, plan.starter, ctx);
+	}
+	const rest = plan.focus ? plan.next : tasks;
+	if (rest.length) {
+		const more = body.createEl('details', { cls: 'sbm-plan-more' });
+		more.createEl('summary', { text: t('plan.alsoToday', { count: rest.length }) });
+		rest.forEach(tk => taskRow(more, tk, false));
 	}
 }
 

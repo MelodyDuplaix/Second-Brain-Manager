@@ -11589,6 +11589,26 @@ textarea.sbm-briefing-pref-textarea {
 	opacity: 0.6;
 }
 
+/* Le reste du jour, replié sous la tâche principale */
+.sbm-plan-more > summary {
+	cursor: pointer;
+	padding: 4px 0;
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}
+
+.sbm-plan-more > summary:hover {
+	color: var(--text-normal);
+}
+
+.sbm-plan-more[open] > summary {
+	margin-bottom: 6px;
+}
+
+.sbm-plan-more > .sbm-plan-task + .sbm-plan-task {
+	margin-top: 6px;
+}
+
 /* Pour avancer : d'où vient la proposition, et « Plus tard » à droite */
 .sbm-plan-task.is-advance .sbm-plan-task-label {
 	display: flex;
