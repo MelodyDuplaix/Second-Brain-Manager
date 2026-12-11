@@ -78,3 +78,11 @@ describe('Notes à traiter ce matin', () => {
 		expect(planToMarkdown(plan, '', TODAY)).toContain('### À traiter\n- [[Mise de côté]] : Encore utile ? Garder l’idée, ou la supprimer');
 	});
 });
+
+describe('Textes des cartes « À traiter »', () => {
+	it('donnent le nombre, pas seulement le mot', async () => {
+		const { t } = await import('../../src/i18n');
+		expect(t('plan.inboxHint', { count: 9 })).toBe('9 notes dans la boîte, les plus anciennes d’abord');
+		expect(t('plan.inboxAge', { count: 1 })).toBe('là depuis 1 jour');
+	});
+});

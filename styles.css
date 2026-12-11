@@ -11589,6 +11589,11 @@ textarea.sbm-briefing-pref-textarea {
 	opacity: 0.6;
 }
 
+/* Des cartes, pas un texte : jamais justifiées, même si un thème ou un snippet justifie tout le corps */
+.sbm-briefing-plan-layout {
+	text-align: start;
+}
+
 /* Le reste du jour, replié sous la tâche principale */
 .sbm-plan-more > summary {
 	cursor: pointer;
