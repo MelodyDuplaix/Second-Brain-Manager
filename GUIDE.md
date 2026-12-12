@@ -127,6 +127,7 @@ In a narrow sidebar, the calendar switches to a compact layout: a week strip, th
 ### Moving and editing
 
 - **Drag** a task, entry or event to another day or time. **Drag its top or bottom edge** to change the start or end.
+- In the sidebar's day grid, drop a timed entry or event **on a day of the week strip** to move it to that day: its times and duration stay the same. Hold it near the strip's left or right edge to scroll to further days.
 - The small **chevron buttons** on a selected block move it while **pushing** the neighbouring blocks: up arrow changes the start and pushes the blocks above, down arrow changes the end and pushes the blocks below.
 - Drag a task from the **All day** strip into the grid to give it a time (it joins the daily note). Drag it back to make it an all-day task again.
 - **Click** an item for its details. **Ctrl+click** (Cmd+click on Mac) opens its note in a new tab.

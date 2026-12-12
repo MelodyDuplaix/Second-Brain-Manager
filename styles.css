@@ -7925,7 +7925,8 @@ textarea.sbm-prompt-input-field {
 }
 
 .sbm-tcal-strip.is-panning,
-.sbm-tcal.is-dragging .sbm-tcal-strip {
+.sbm-tcal.is-dragging .sbm-tcal-strip,
+.sbm-tcal.is-grid-dragging .sbm-tcal-strip {
 	scroll-snap-type: none;
 	cursor: grabbing;
 }

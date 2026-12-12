@@ -248,8 +248,26 @@ interface GridDrag {
 	trail: PointerSample[];
 	/** Case du bandeau « Journée » visée : la tâche horodatée y perdra son heure */
 	allDayTarget?: HTMLElement | null;
+	/** Jour du ruban (ou du mini-mois) visé : le bloc y passe en gardant ses heures */
+	dayTarget?: HTMLElement | null;
+	/** Défilement automatique du ruban, quand le pointeur s'approche de l'un de ses bords */
+	stripScrollRaf?: number;
 	/** Document du calendrier (fenêtre de la barre latérale mobile, fenêtre détachée…) */
 	doc: Document;
+}
+
+/** Cases de jour hors de la grille où lâcher un bloc pour le changer de jour : ruban et mini-mois. */
+const GRID_DAY_TARGETS = '.sbm-tcal-pill, .sbm-tcal-mini-cell';
+
+/**
+ * Défilement automatique près d'un bord : pas (en px par image) selon la distance du pointeur
+ * au bord, négatif vers le début. Nul hors de la zone `edge` ou hors des bornes.
+ */
+export function edgeScrollDelta(pos: number, min: number, max: number, edge: number): number {
+	if (pos < min || pos > max) return 0;
+	if (pos < min + edge) return -Math.ceil((min + edge - pos) / 3);
+	if (pos > max - edge) return Math.ceil((pos - (max - edge)) / 3);
+	return 0;
 }
 
 interface GridSelection {
@@ -2729,17 +2747,25 @@ export class TaskCalendarView extends ItemView {
 			const cell = d.item.entry?.statusChar !== undefined
 				? under?.closest<HTMLElement>('.sbm-tcal-tg-allday-cell') ?? null
 				: null;
-			this.setGridAllDayTarget(d, cell && this.rootEl.contains(cell) ? cell : null);
+			this.setGridDropCell(d, 'allDayTarget', cell && this.rootEl.contains(cell) ? cell : null);
+			// Jour du ruban : le bloc y passe en gardant ses heures
+			const dayCell = d.allDayTarget
+				? null
+				: under?.closest<HTMLElement>(GRID_DAY_TARGETS) ?? this.stripPillAt(d);
+			this.setGridDropCell(d, 'dayTarget', dayCell?.dataset.dropDate && this.rootEl.contains(dayCell) ? dayCell : null);
 			if (d.allDayTarget) return;
-			const found = under?.closest<HTMLElement>('.sbm-tcal-tg-col');
+			const found = d.dayTarget ? null : under?.closest<HTMLElement>('.sbm-tcal-tg-col');
 			if (found && this.rootEl.contains(found)) col = found;
 		}
-		const day = col.dataset.gridDay as string;
+		// Au-dessus du ruban, l'aperçu reste à sa place et annonce le jour visé
+		const day: string = d.dayTarget?.dataset.dropDate ?? col.dataset.gridDay ?? d.item.day;
 		const snap = this.gridSnap();
 		const duration = d.item.end - d.item.start;
 		let start = d.item.start;
 		let end = d.item.end;
-		if (isMoveMode(d.mode)) {
+		if (d.dayTarget) {
+			// Heures inchangées : seul le jour change
+		} else if (isMoveMode(d.mode)) {
 			const pointer = this.minuteAt(col, d.lastY, 1);
 			start = Math.round((pointer - d.grabOffset) / snap) * snap;
 			const horizon = this.gridHorizon();
@@ -2844,17 +2870,73 @@ export class TaskCalendarView extends ItemView {
 	private autoScrollGrid(): void {
 		const d = this.gridDrag;
 		if (!d) return;
-		// Au-dessus de la grille, dans le bandeau « Journée », la grille ne défile pas
-		this.autoScrollGridFor(d, () => this.gridDrag === d && d.active && !d.allDayTarget, () => this.updateGridDrag());
+		if (d.mode === 'move') this.autoScrollStrip(d);
+		// Au-dessus de la grille (bandeau « Journée », ruban), la grille ne défile pas
+		this.autoScrollGridFor(d, () => this.gridDrag === d && d.active && !d.allDayTarget && !d.dayTarget && !this.isOverStrip(d), () => this.updateGridDrag());
 	}
 
-	/** Cible « Journée » d'un bloc glissé : surlignée, l'aperçu horaire est masqué pendant ce temps. */
-	private setGridAllDayTarget(d: GridDrag, cell: HTMLElement | null): void {
-		if (d.allDayTarget === cell) return;
-		d.allDayTarget?.removeClass('is-drop-target');
-		d.allDayTarget = cell;
+	/** Le pointeur est-il dans la hauteur du ruban des jours ? */
+	private isOverStrip(d: { lastY: number }): boolean {
+		const strip = this.stripEl;
+		if (!strip?.isConnected) return false;
+		const rect = strip.getBoundingClientRect();
+		return d.lastY >= rect.top && d.lastY <= rect.bottom;
+	}
+
+	/**
+	 * Pastille du ruban à l'aplomb du pointeur, quand il est dans la hauteur du ruban : un lâcher
+	 * dans l'espace entre deux pastilles vise quand même un jour, au lieu du haut de la grille.
+	 */
+	private stripPillAt(d: { lastX: number; lastY: number }): HTMLElement | null {
+		const strip = this.stripEl;
+		if (!strip || !this.isOverStrip(d)) return null;
+		const rect = strip.getBoundingClientRect();
+		if (d.lastX < rect.left || d.lastX > rect.right) return null;
+		let best: HTMLElement | null = null;
+		let bestDist = Infinity;
+		for (const pill of Array.from(strip.children) as HTMLElement[]) {
+			const r = pill.getBoundingClientRect();
+			if (r.right < rect.left || r.left > rect.right) continue;
+			const dist = d.lastX < r.left ? r.left - d.lastX : d.lastX > r.right ? d.lastX - r.right : 0;
+			if (dist < bestDist) {
+				best = pill;
+				bestDist = dist;
+			}
+		}
+		return best;
+	}
+
+	/**
+	 * Fait défiler le ruban tant que le bloc glissé reste près de l'un de ses bords, pour viser
+	 * un jour qui n'est pas encore visible. La zone est étroite : la pastille du bord reste visable.
+	 */
+	private autoScrollStrip(d: GridDrag): void {
+		if (d.stripScrollRaf) return;
+		const win = this.viewWin();
+		const step = () => {
+			d.stripScrollRaf = undefined;
+			const strip = this.stripEl;
+			if (this.gridDrag !== d || !d.active || !strip?.isConnected || !this.isOverStrip(d)) return;
+			const rect = strip.getBoundingClientRect();
+			const dx = edgeScrollDelta(d.lastX, rect.left, rect.right, 18);
+			if (dx === 0) return;
+			strip.scrollLeft += dx;
+			this.updateGridDrag();
+			d.stripScrollRaf = win.requestAnimationFrame(step);
+		};
+		d.stripScrollRaf = win.requestAnimationFrame(step);
+	}
+
+	/**
+	 * Cible d'un bloc glissé hors de la grille, surlignée. Au-dessus du bandeau « Journée »,
+	 * l'aperçu horaire est masqué ; au-dessus du ruban, il reste à sa place et annonce le jour.
+	 */
+	private setGridDropCell(d: GridDrag, kind: 'allDayTarget' | 'dayTarget', cell: HTMLElement | null): void {
+		if (d[kind] === cell) return;
+		d[kind]?.removeClass('is-drop-target');
+		d[kind] = cell;
 		cell?.addClass('is-drop-target');
-		if (d.preview) d.preview.style.display = cell ? 'none' : '';
+		if (d.preview) d.preview.style.display = d.allDayTarget ? 'none' : '';
 	}
 
 	/**
@@ -2926,6 +3008,7 @@ export class TaskCalendarView extends ItemView {
 		const { item, mode, targetDay, targetStart, targetEnd, dayItems } = d;
 		const shifts = [...d.shifts];
 		const allDayDate = d.allDayTarget?.dataset.dropDate;
+		const otherDay = d.dayTarget?.dataset.dropDate;
 		if (wasActive && this.isAccidentalTouchDrop(d, e)) {
 			this.cancelGridDrag();
 			return;
@@ -2935,6 +3018,10 @@ export class TaskCalendarView extends ItemView {
 		this.suppressClickUntil = Date.now() + 250;
 		if (allDayDate && item.entry) {
 			void this.unscheduleEntry(item.entry, allDayDate);
+			return;
+		}
+		if (otherDay) {
+			void this.moveGridItemToDay(item, otherDay);
 			return;
 		}
 		// Au doigt, l'appui long sert à déplacer, pas à modifier : la fiche s'ouvre par le menu
@@ -2957,6 +3044,24 @@ export class TaskCalendarView extends ItemView {
 			if (this.pendingRender) this.renderPreservingScroll();
 		})();
 	};
+
+	/**
+	 * Bloc lâché sur un jour du ruban : il change de jour, heures et durée conservées. Le
+	 * décalage part du jour de la colonne, donc un bloc montré sous minuit (début du lendemain)
+	 * garde la même place visuelle dans la colonne d'arrivée.
+	 */
+	private async moveGridItemToDay(item: TimedItem, day: string): Promise<void> {
+		const delta = CalendarDate.diffDays(item.day, day);
+		if (delta !== 0) {
+			if (item.entry) {
+				const entry = item.entry;
+				await this.moveEntry(entry, CalendarDate.addDays(entry.date, delta), entry.start, entry.end);
+			} else if (item.event) {
+				await this.moveEvent(item.event, delta);
+			}
+		}
+		if (this.pendingRender) this.renderPreservingScroll();
+	}
 
 	/**
 	 * Enregistre les décalages des blocs poussés, un par un.
@@ -3004,9 +3109,11 @@ export class TaskCalendarView extends ItemView {
 		if (!d) return;
 		if (d.holdTimer) window.clearTimeout(d.holdTimer);
 		if (d.scrollRaf) (d.doc.defaultView ?? window).cancelAnimationFrame(d.scrollRaf);
+		if (d.stripScrollRaf) (d.doc.defaultView ?? window).cancelAnimationFrame(d.stripScrollRaf);
 		// Les voisins reprennent leur place : le rendu qui suit les repositionnera selon les données
 		this.resetPushPreview(d);
 		d.allDayTarget?.removeClass('is-drop-target');
+		d.dayTarget?.removeClass('is-drop-target');
 		d.preview?.remove();
 		d.el.removeClass('is-grid-source');
 		this.rootEl?.removeClass('is-grid-dragging');
@@ -4727,6 +4834,8 @@ export class TaskCalendarView extends ItemView {
 		this.fillStrip();
 		strip.scrollLeft = STRIP_LEAD * this.stripStep();
 		if (this.drag?.active) this.updateDropTarget(this.drag.lastX, this.drag.lastY);
+		// Les pastilles ont été recréées : la cible d'un bloc glissé est retrouvée sous le pointeur
+		if (this.gridDrag?.active) this.updateGridDrag();
 	}
 
 	/** Molette verticale → un jour par cran ; défilement horizontal natif (pavé tactile) conservé. */
