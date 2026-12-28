@@ -161,6 +161,30 @@ describe('Pas d’aimantation de la grille', () => {
 	});
 });
 
+describe('heures d’après minuit dans la note du jour', () => {
+	const parser = new DailyEntryParser(settings());
+	const read = (content: string) => parser.parse(content, '', '').map(e => `${e.start}-${e.end} ${e.text}`);
+
+	it('en haut de la note, c’est la nuit d’avant ; sous une ligne du soir, la suite de la soirée', () => {
+		expect(read('- 00:15 - 00:50 rentrée\n- 22:00 - 23:30 film\n- 00:35 - 01:15 lecture\n- 01:15 coucher\n- 23:30 - 00:15 Insta'))
+			.toEqual(['15-50 rentrée', '1320-1410 film', '1410-15 Insta', '1475-1515 lecture', '1515-null coucher']);
+	});
+
+	it('insère à la suite de la soirée, et refuse sans ligne du soir', () => {
+		const note = '- 00:15 rentrée\n- 22:00 film\n- 01:15 coucher\n';
+		expect(parser.insertInDay(note, '- 00:35 dents', 1475)).toBe('- 00:15 rentrée\n- 22:00 film\n- 00:35 dents\n- 01:15 coucher\n');
+		expect(parser.insertInDay(note, '- 23:00 thé', 1380)).toBe('- 00:15 rentrée\n- 22:00 film\n- 23:00 thé\n- 01:15 coucher\n');
+		expect(parser.insertInDay('- 09:00 réveil\n', '- 00:35 dents', 1475)).toBeNull();
+	});
+
+	it('réécrit l’heure normale', () => {
+		const late = parser.parse('- 22:00 film\n- 00:35 - 01:15 lecture', '', '')[1];
+		expect(parser.rewriteLine(late, 1490, 1530, late.text)).toBe('- 00:50 - 01:30 lecture');
+		expect(parser.rewriteLine(late, 1380, 1420, late.text)).toBe('- 23:00 - 23:40 lecture');
+		expect(entryBounds(late, 30)).toEqual({ start: 1475, end: 1515, point: false });
+	});
+});
+
 describe('DailyEntryIndex : affichage sans trou', () => {
 	const files = new Map<string, { file: TFile; content: string }>();
 	const setup = async () => {

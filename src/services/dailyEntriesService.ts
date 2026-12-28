@@ -1,4 +1,5 @@
 import { App, TFile, TFolder, normalizePath } from 'obsidian';
+import { DAY_START } from '../models/dayPlanner';
 import { CalendarDate } from './taskCalendarService';
 
 /* ==========================================================================
@@ -80,7 +81,7 @@ export interface DailyEntry {
 	/** Index de ligne (0-based) */
 	line: number;
 	raw: string;
-	/** Début en minutes depuis minuit */
+	/** Début en minutes depuis minuit ; au-delà de 1440, la soirée du jour continue après minuit */
 	start: number;
 	/** Fin écrite dans la note (minutes), null si absente */
 	end: number | null;
@@ -106,10 +107,11 @@ export function entryTaskKey(entry: Pick<DailyEntry, 'filePath' | 'line'>): stri
 /** Bornes affichées : une entrée ponctuelle dure `defaultDuration`, une fin avant le début va jusqu'à minuit. */
 export function entryBounds(entry: Pick<DailyEntry, 'start' | 'end'>, defaultDuration: number): { start: number; end: number; point: boolean } {
 	const start = entry.start;
+	const limit = start >= 1440 ? 2880 : 1440;
 	if (entry.end === null || entry.end === start) {
-		return { start, end: Math.min(1440, start + Math.max(5, defaultDuration || 30)), point: true };
+		return { start, end: Math.min(limit, start + Math.max(5, defaultDuration || 30)), point: true };
 	}
-	if (entry.end < start) return { start, end: 1440, point: false };
+	if (entry.end < start) return { start, end: limit, point: false };
 	return { start, end: entry.end, point: false };
 }
 
@@ -131,6 +133,12 @@ interface TimeToken {
 function escapeRegex(s: string): string {
 	return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+
+/** Minutes affichables : après minuit (au-delà de 1440), on repart de zéro ; 1440 reste 24:00. */
+const clockMinutes = (minutes: number): number => {
+	const total = Math.max(0, Math.round(minutes));
+	return total > 1440 ? total % 1440 : total;
+};
 
 export class TimeFormat {
 	/** Expression régulière (sans groupe capturant) qui reconnaît une heure */
@@ -199,7 +207,7 @@ export class TimeFormat {
 	}
 
 	public format(totalMinutes: number): string {
-		const total = Math.max(0, Math.min(1440, Math.round(totalMinutes)));
+		const total = clockMinutes(totalMinutes);
 		const h24 = Math.floor(total / 60);
 		const min = total % 60;
 		const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
@@ -225,7 +233,7 @@ export class TimeFormat {
 export const GRID_MAX_END_HOUR = 30;
 
 export function formatClock(totalMinutes: number): string {
-	const total = Math.max(0, Math.min(1440, Math.round(totalMinutes)));
+	const total = clockMinutes(totalMinutes);
 	return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
@@ -425,15 +433,39 @@ export class DailyEntryParser {
 		const lines = content.split(/\r?\n/);
 		const fence = fenceMask(lines);
 		const entries: DailyEntry[] = [];
-		for (const [from, to] of this.sectionRanges(lines)) {
-			for (let i = from; i < to; i++) {
-				if (fence[i]) continue;
-				const entry = this.parseLine(lines[i]);
-				if (!entry) continue;
-				entries.push({ ...entry, date, filePath, line: i, raw: lines[i] });
-			}
+		for (const range of this.sectionRanges(lines)) {
+			for (const { line, entry } of this.timedLines(lines, range, fence)) entries.push({ ...entry, date, filePath, line, raw: lines[line] });
 		}
 		return entries.sort(compareEntries);
+	}
+
+	/**
+	 * Lignes horodatées d'une section. « 00:30 » écrit sous une ligne de l'après-midi ou du soir est
+	 * la suite de cette soirée ; en haut de la note, c'est la nuit d'avant.
+	 */
+	private timedLines(lines: string[], [from, to]: [number, number], fence: boolean[]): Array<{ line: number; entry: NonNullable<ReturnType<DailyEntryParser['parseLine']>> }> {
+		const out: ReturnType<DailyEntryParser['timedLines']> = [];
+		let evening = false;
+		for (let line = from; line < to; line++) {
+			const entry = fence[line] ? null : this.parseLine(lines[line]);
+			if (!entry) continue;
+			if (entry.start >= 720) evening = true;
+			else if (evening && entry.start < DAY_START) {
+				entry.start += 1440;
+				if (entry.end !== null) entry.end += 1440;
+			}
+			out.push({ line, entry });
+		}
+		return out;
+	}
+
+	/**
+	 * Insère une ligne dans la note de sa journée, y compris après minuit (`start` au-delà de 1440).
+	 * null si elle y serait lue comme la nuit d'avant : aucune ligne du soir au-dessus.
+	 */
+	public insertInDay(content: string, line: string, start: number): string | null {
+		const next = this.insert(content, line, start);
+		return start < 1440 || this.parse(next, '', '').some(e => e.raw === line && e.start === start) ? next : null;
 	}
 
 	public parseLine(line: string): Omit<DailyEntry, 'date' | 'filePath' | 'line' | 'raw'> | null {
@@ -555,12 +587,7 @@ export class DailyEntryParser {
 		if (position === 'start' && !wholeNote) {
 			index = firstContent === -1 ? from : firstContent;
 		} else if (position === 'sorted') {
-			const entries: Array<{ line: number; start: number }> = [];
-			for (let i = from; i < to; i++) {
-				if (fence[i]) continue;
-				const e = this.parseLine(lines[i]);
-				if (e) entries.push({ line: i, start: e.start });
-			}
+			const entries = this.timedLines(lines, [from, to], fence).map(e => ({ line: e.line, start: e.entry.start }));
 			const after = entries.find(e => e.start > start);
 			if (after) index = after.line;
 			else if (entries.length) index = entries[entries.length - 1].line + 1;
