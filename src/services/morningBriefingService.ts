@@ -18,6 +18,8 @@ import { extractActionBlocks } from '../utils/actionBlocks';
 import { BriefingFocusRecord, activeDismissals, dismissUntil, lastFocusBefore, normalizeBriefingMemory, noteKey, pruneDismissals, recordFocus } from '../models/briefingMemory';
 import { DayPlan, buildDayPlan, goalsWithoutTask, groupUpcoming, lastCompletionByFile, planSlots } from './briefingPlan';
 import { TimeSlot, slotText } from './briefingSlots';
+import { DailyEntryParser } from './dailyEntriesService';
+import { entriesBusy } from './dayPlannerNote';
 import { InboxNote, inboxCreated, inboxKind, inboxSource } from './briefingInbox';
 import { splitTitleTags } from '../utils/text';
 import { ActionDraft, ActionProposal } from '../models/actions';
@@ -139,6 +141,8 @@ export interface BriefingVaultData {
 	priorityTags?: string[];
 	priorityProperties?: string[];
 	adhocPriority?: string;
+	/** Contraintes prises en compte par le planning du jour, s'il existe */
+	dayConstraints?: string;
 	userPrioritizedTasks?: ObsidianTask[];
 	inactivityText?: string;
 	inactivityDays?: number;
@@ -613,6 +617,21 @@ export class MorningBriefingService {
 
 		const profileNote = await readProfileNote(app, prefs.profileNotePath, (file, raw) => filterService.isFileExcluded(file, raw));
 
+		// Temps pris : agenda et lignes horaires à venir de la note du jour. Avec un planning de la
+		// journée, c'est lui qui donne une heure aux tâches : pas de créneaux proposés en plus
+		const dayPlan = plugin.isFeatureEnabled?.('dayPlanner') && plugin.pluginData?.dayPlan?.date === dateStr ? plugin.pluginData.dayPlan : undefined;
+		let busyRanges: TimeSlot[] = [];
+		if (!dayPlan) {
+			busyRanges = calendarEvents.length ? GoogleCalendarService.ownBusyRanges(calendarEvents, dateStr, plugin.settings) : [];
+			if (plugin.settings.dailyEntriesEnabled && dailyNoteContent) {
+				const nowMinutes = today.getHours() * 60 + today.getMinutes();
+				const entries = new DailyEntryParser(plugin.settings).parse(dailyNoteContent, dailyRes.path, dateStr);
+				busyRanges.push(...entriesBusy(entries, plugin.settings.dailyEntriesDefaultDuration)
+					.filter(b => b.end > nowMinutes)
+					.map(({ start, end }) => ({ start, end })));
+			}
+		}
+
 		return {
 			dateStr,
 			formattedDate: capitalizedDate,
@@ -622,7 +641,7 @@ export class MorningBriefingService {
 			dayContext: computeDayContext(prefs, today),
 			previousFocus,
 			dismissed,
-			busyRanges: calendarEvents.length ? GoogleCalendarService.ownBusyRanges(calendarEvents, dateStr, plugin.settings) : [],
+			busyRanges,
 			agendaItems: prefs.morningSections.agenda && calendarEvents.length
 				? GoogleCalendarService.ownAgendaItems(calendarEvents, dateStr, plugin.settings)
 				: [],
@@ -653,6 +672,7 @@ export class MorningBriefingService {
 				: undefined,
 			priorityProperties: filterService.getPriorityProperties().length > 0 ? filterService.getPriorityProperties().map(p => p.value !== undefined ? `${p.key}: ${p.value}` : p.key) : undefined,
 			adhocPriority,
+			dayConstraints: dayPlan?.understood.join(' ; ') || undefined,
 			userPrioritizedTasks,
 			isCluttered,
 			projects: structure.projects,
@@ -723,6 +743,10 @@ export class MorningBriefingService {
 		const adhoc = data.adhocPriority?.trim();
 		const adhocPrioritySection = adhoc
 			? `OBJECTIF OU CONSIGNE DU JOUR FIXÉE DIRECTEMENT PAR L'UTILISATEUR :\n"${adhoc}"\n`
+			: '';
+
+		const dayConstraintsSection = data.dayConstraints?.trim()
+			? `CONTRAINTES DE LA JOURNÉE (un planning horaire affiché à part en tient déjà compte) :\n"${data.dayConstraints.trim()}"\n`
 			: '';
 
 		let prioritiesSection = '';
@@ -839,7 +863,7 @@ export class MorningBriefingService {
 			pausedSectionText
 		].filter(Boolean).map(s => s.trim()).join('\n\n');
 
-		const context = [focusProjectText, adhocPrioritySection, prioritiesSection, calendarSectionText, previousFocusText, previousEvening].filter(Boolean).map(s => s.trim()).join('\n\n');
+		const context = [focusProjectText, adhocPrioritySection, dayConstraintsSection, prioritiesSection, calendarSectionText, previousFocusText, previousEvening].filter(Boolean).map(s => s.trim()).join('\n\n');
 
 		const intro = recovery
 			? `Voici la situation de mon coffre ce ${data.formattedDate} (${data.inactivityText || 'reprise'}).`

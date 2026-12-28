@@ -63,7 +63,7 @@ Command **Open morning briefing**, or the sun icon in the ribbon.
 
    Task tags appear as small labels after the title rather than inside it.
 
-   With Google Calendar connected and at least one timed appointment today, the briefing also finds the **free slots** between your appointments (from now on, within your working hours when set) and suggests one for each task: the main task gets the first slot of 45 minutes or more. The agenda lists them between the appointments.
+   With at least one timed appointment today (in Google Calendar or as a timed line still to come in your daily note), the briefing also finds the **free slots** between them (from now on, within your working hours when set) and suggests one for each task: the main task gets the first slot of 45 minutes or more. The agenda lists them between the appointments.
 
    The number of tasks follows your real pace (tasks finished per active day over the last 14 days) and your energy, not a fixed list.
 
