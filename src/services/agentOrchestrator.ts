@@ -404,6 +404,10 @@ ${toolDocs}`;
 				continue;
 			}
 
+			// Un changement demandé au dernier tour est fait quand même, avec un tour de plus pour en parler
+			const pending = readCalls.some(c => mode && Object.prototype.hasOwnProperty.call(mode.tools, c.name));
+			if (pending && currentTurn >= maxTurns && currentTurn < 7) maxTurns = currentTurn + 1;
+
 			// Si aucun outil de lecture n'est demandé, ou si les tours sont épuisés, c'est la réponse finale
 			if (readCalls.length === 0 || currentTurn >= maxTurns) {
 				finalAnswerText = cleanText || JsonUtils.extractToolCallsFromText(currentTurnOutput).cleanText;
