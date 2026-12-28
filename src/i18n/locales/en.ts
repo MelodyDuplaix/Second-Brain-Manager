@@ -2260,6 +2260,7 @@ const en = {
 	"planner.failed": "Plan not built: {message}",
 	"planner.unreadable": "Typical week lines read partly or not at all: {lines}",
 	"planner.calendarFailed": "Google Calendar could not be read: your appointments are not taken into account.",
+	"planner.lineFormat": "Some blocks stay see-through: with the current daily-note entry settings, the plugin could not read back the lines it would write.",
 	"planner.gotBusy": "Taken: {label}, {start} – {end}",
 	"planner.gotSkip": "Not today: {label}",
 	"planner.gotChange": "Changed: {label} ({detail})",

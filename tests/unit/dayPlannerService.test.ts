@@ -488,6 +488,27 @@ describe('DayPlannerService.run', () => {
 		expect(DayPlannerService.current(plugin)!.blocks.some(b => b.id === 'jeux')).toBe(false);
 	});
 
+	it('avec des lignes à cocher : déplacée elle reste au planning, cochée elle est à l’utilisateur', async () => {
+		Object.assign(plugin.settings, { dailyEntriesNewRangeFormat: '- [ ] {start} - {end} {text}', dailyEntriesIncludeTasks: true });
+		plugin.settings.dayPlanner.output = 'note';
+		await DayPlannerService.run(plugin);
+		content = content.replace('- [ ] 14:00 - 15:30 Projet', '- [ ] 15:00 - 16:00 Projet').replace('- [ ] 12:30 - 13:30 Déjeuner', '- [x] 12:00 - 12:30 Déjeuner');
+		const { record } = await DayPlannerService.run(plugin);
+		expect(record.blocks.find(b => b.id === 'projet')).toMatchObject({ start: at('15:00'), moved: true });
+		expect(record.removed).toEqual(['dejeuner']);
+	});
+
+	it('des lignes que le plugin ne sait pas relire ne sont pas écrites, et il le dit', async () => {
+		Object.assign(plugin.settings, { dailyEntriesNewRangeFormat: '- [ ] {start} - {end} {text}', dailyEntriesIncludeTasks: false });
+		plugin.settings.dayPlanner.output = 'note';
+		const { warnings, record } = await DayPlannerService.run(plugin);
+		await DayPlannerService.run(plugin);
+		expect(warnings).toHaveLength(1);
+		expect(content).not.toContain('Projet');
+		expect(record.blocks.map(b => b.label)).toContain('Projet');
+		expect(content).toBe(NOTE);
+	});
+
 	it('refaire un ajout plus tard garde la ligne du premier passage', async () => {
 		plugin.settings.dayPlanner.output = 'note';
 		vi.setSystemTime(new Date(2026, 11, 28, 14, 0));

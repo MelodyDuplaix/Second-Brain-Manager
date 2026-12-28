@@ -71,8 +71,10 @@ export function readNote(content: string, parser: DailyEntryParser, previous: Pl
 	}
 	// Même intitulé à une autre heure : la ligne a été déplacée, dans la note ou dans le calendrier
 	for (const block of written.filter(b => !mine.has(b))) {
+		// La case écrite par le plugin ne compte pas ; cochée, la ligne est à l'utilisateur
+		const status = parser.parseLine(block.raw as string)?.statusChar;
 		const [entry] = entries
-			.filter(e => free(e) && e.statusChar === undefined && fold(e.text) === fold(block.label) && !own.includes(e.raw))
+			.filter(e => free(e) && (e.statusChar === undefined || e.statusChar === status) && fold(e.text) === fold(block.label) && !own.includes(e.raw))
 			.sort((a, b) => Math.abs(a.start - block.start) - Math.abs(b.start - block.start));
 		if (entry) mine.set(block, entry);
 	}
@@ -131,6 +133,12 @@ export const isWritable = (block: PlacedBlock): boolean => !block.private && blo
 export const planLine = (block: Pick<PlacedBlock, 'start' | 'end' | 'label'>, parser: DailyEntryParser): string =>
 	parser.formatNewLine(block.start, block.end > block.start ? block.end % DAY : null, block.label);
 
+/** Ajoute une ligne du planning à la note ; null si elle n'y serait pas relue à cette heure. */
+export function insertPlanLine(content: string, parser: DailyEntryParser, raw: string, start: number): string | null {
+	const next = parser.insertInDay(content, raw, start);
+	return next !== null && parser.parse(next, '', '').some(e => e.raw === raw) ? next : null;
+}
+
 /**
  * Remplace les lignes du planning précédent par celles du nouveau. Les lignes inchangées ne bougent
  * pas ; les autres lignes de la note ne sont jamais touchées.
@@ -141,7 +149,7 @@ export function writePlan(
 	intact: PlacedBlock[],
 	blocks: PlacedBlock[],
 	write: boolean
-): { content: string; blocks: PlacedBlock[] } {
+): { content: string; blocks: PlacedBlock[]; unreadable: boolean } {
 	const eol = content.includes('\r\n') ? '\r\n' : '\n';
 	const kept = intact.filter(b => b.raw).map(b => b.raw as string);
 	const next: PlacedBlock[] = blocks.map(b => {
@@ -160,12 +168,17 @@ export function writePlan(
 		if (entry) lines = lines.filter((_l, i) => i !== entry.line);
 	}
 	let out = lines.join(eol);
+	let unreadable = false;
 	for (const b of missing) {
 		if (!b.raw) continue;
-		const added = parser.insertInDay(out, b.raw, b.start);
-		// Après minuit sans ligne du soir au-dessus : le bloc reste transparent
-		if (added === null) delete b.raw;
+		const added = insertPlanLine(out, parser, b.raw, b.start);
+		// Après minuit sans ligne du soir au-dessus, ou format que le plugin ne relit pas : le bloc
+		// reste transparent, sinon il serait réécrit à chaque changement
+		if (added === null) {
+			if (b.start < DAY) unreadable = true;
+			delete b.raw;
+		}
 		else out = added;
 	}
-	return { content: out, blocks: next };
+	return { content: out, blocks: next, unreadable };
 }

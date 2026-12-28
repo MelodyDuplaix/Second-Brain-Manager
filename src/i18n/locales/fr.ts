@@ -2262,6 +2262,7 @@ const fr: Record<TranslationKey, string> = {
 	"planner.failed": "Planning non calculé : {message}",
 	"planner.unreadable": "Lignes de la semaine type lues en partie ou pas du tout : {lines}",
 	"planner.calendarFailed": "Google Agenda n’a pas pu être lu : vos rendez-vous ne sont pas pris en compte.",
+	"planner.lineFormat": "Des blocs restent transparents : avec les réglages actuels des entrées de la note du jour, le plugin ne saurait pas relire les lignes qu’il écrirait.",
 	"planner.gotBusy": "Pris : {label}, {start} – {end}",
 	"planner.gotSkip": "Pas aujourd’hui : {label}",
 	"planner.gotChange": "Modifié : {label} ({detail})",

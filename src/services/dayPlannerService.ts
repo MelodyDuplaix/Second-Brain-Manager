@@ -9,7 +9,7 @@ import { DailyEntryParser } from './dailyEntriesService';
 import { ADD, BusyItem, hasId, mealsToAsk, planDay, sameActivity, sameThing } from './dayPlannerEngine';
 import { CLAIM_FEEDBACK, PLAN_TOOL, applyOps, claimsPlanChange, PRIVATE_LABEL, maskLabels, maskPrivate, planLines, planRefs, planningInstructions } from './dayPlannerPrompt';
 import type { AgentMode, AgentToolResult } from './agentOrchestrator';
-import { atTime, closeLine, foldMoves, isWritable, lateBusy, planLine, readNote, writePlan } from './dayPlannerNote';
+import { atTime, closeLine, foldMoves, insertPlanLine, isWritable, lateBusy, planLine, readNote, writePlan } from './dayPlannerNote';
 import { GoogleCalendarService } from './googleCalendarService';
 import { CalendarDate } from './taskCalendarService';
 import { VaultContextService } from './vaultContextService';
@@ -300,6 +300,7 @@ export class DayPlannerService {
 
 		// Tout se calcule sur le contenu au moment d'écrire : une ligne notée entre-temps compte aussi
 		let record: DayPlanRecord | undefined;
+		let unreadable = false;
 		const build = (original: string): string => {
 			const time = now();
 			let content = original;
@@ -338,6 +339,7 @@ export class DayPlannerService {
 			];
 			const result = planDay({ blocks: template, busy: [...events, ...note.busy], now: time, constraints, removed: [...removed, ...already], done: [...done, ...already], previous: kept });
 			const written = writePlan(content, parser, [...note.intact, ...reopened.map(r => ({ ...r.block, raw: r.raw }))], result.blocks, writing);
+			unreadable = written.unreadable;
 			const lines = new Set(written.blocks.map(b => b.raw));
 			const names = new Set(written.blocks.map(b => fold(b.label)));
 			const own = parser.parse(written.content, '', '').filter(e => !lines.has(e.raw) && names.has(fold(e.text))).map(e => e.raw);
@@ -354,6 +356,7 @@ export class DayPlannerService {
 		if (daily.file instanceof TFile) await plugin.app.vault.process(daily.file, build);
 		else if (writing) throw new Error(t('cal.dailyNotFound'));
 		else build(daily.content ?? '');
+		if (unreadable) warnings.push(t('planner.lineFormat'));
 
 		await this.save(plugin, record as unknown as DayPlanRecord);
 		return { record: record as unknown as DayPlanRecord, warnings };
@@ -375,7 +378,7 @@ export class DayPlannerService {
 				if (!daily.file) throw new Error(t('cal.dailyNotFound'));
 				let written = false;
 				await plugin.app.vault.process(daily.file, content => {
-					const next = parser.insertInDay(content, raw, moved.start);
+					const next = insertPlanLine(content, parser, raw, moved.start);
 					written = next !== null;
 					return next ?? content;
 				});
