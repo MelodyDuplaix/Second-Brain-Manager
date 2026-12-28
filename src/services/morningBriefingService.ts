@@ -672,7 +672,7 @@ export class MorningBriefingService {
 				: undefined,
 			priorityProperties: filterService.getPriorityProperties().length > 0 ? filterService.getPriorityProperties().map(p => p.value !== undefined ? `${p.key}: ${p.value}` : p.key) : undefined,
 			adhocPriority,
-			dayConstraints: dayPlan?.understood.join(' ; ') || undefined,
+			dayConstraints: dayPlan?.forAi?.join(' ; ') || undefined,
 			userPrioritizedTasks,
 			isCluttered,
 			projects: structure.projects,

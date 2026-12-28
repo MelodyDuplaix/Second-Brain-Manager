@@ -7,7 +7,7 @@ import { plainLinks, splitTitleTags } from '../utils/text';
 import { localDateStr } from './briefingContext';
 import { DailyEntryParser } from './dailyEntriesService';
 import { ADD, BusyItem, hasId, mealsToAsk, planDay, sameActivity, sameThing } from './dayPlannerEngine';
-import { CLAIM_FEEDBACK, PLAN_TOOL, applyOps, claimsPlanChange, maskPrivate, planLines, planRefs, planningInstructions } from './dayPlannerPrompt';
+import { CLAIM_FEEDBACK, PLAN_TOOL, applyOps, claimsPlanChange, PRIVATE_LABEL, maskLabels, maskPrivate, planLines, planRefs, planningInstructions } from './dayPlannerPrompt';
 import type { AgentMode, AgentToolResult } from './agentOrchestrator';
 import { atTime, closeLine, foldMoves, isWritable, lateBusy, planLine, readNote, writePlan } from './dayPlannerNote';
 import { GoogleCalendarService } from './googleCalendarService';
@@ -15,6 +15,8 @@ import { CalendarDate } from './taskCalendarService';
 import { VaultContextService } from './vaultContextService';
 
 const DAY = 24 * 60;
+/** Ligne de la semaine type marquée privée, même mal écrite */
+const PRIVATE_LINE = /\b(?:privee?|private)\b/;
 /** Dans une conversation, l'agenda n'est pas relu à chaque message */
 const CHAT_EVENTS_AGE = 3 * 60 * 1000;
 
@@ -226,13 +228,14 @@ export class DayPlannerService {
 		if (applied.reset) before = undefined;
 
 		const shown = maskPrivate(record.blocks);
+		const left = maskLabels(record.left, blocks);
 		const elsewhere = applied.wanted.flatMap(w => {
 			const got = shown.find(b => baseId(b.id) === w.id);
 			return got && Math.abs(got.start - w.start) > 10 ? [t('planner.notAtTime', { label: w.label, wanted: dayClock(w.start), got: dayClock(got.start) })] : [];
 		});
 		// À remettre, mais la note a déjà une ligne pour cette activité : le plugin n'y touche pas, il le dit
 		const absent = planRefs(blocks, record.constraints)
-			.filter(r => r.kind !== 'busy' && applied.restore.includes(r.id) && !record.blocks.some(b => baseId(b.id) === r.id) && !record.left.includes(r.label))
+			.filter(r => r.kind !== 'busy' && applied.restore.includes(r.id) && !record.blocks.some(b => baseId(b.id) === r.id) && !left.includes(r.label))
 			.map(r => t('planner.notPlaced', { label: r.label }));
 		// Un ajout écarté parce qu'il est déjà fait : le dire, pour pouvoir le redemander avec une heure
 		const dropped = applied.constraints.add.filter(a => a.start === undefined && !record.blocks.some(b => b.id === `${ADD}${fold(a.label)}`)
@@ -248,7 +251,7 @@ export class DayPlannerService {
 			...absent,
 			...inPlace.map(b => t('planner.inPlace', { label: b.label, time: blockTime(b) })),
 			...diff,
-			...(record.left.length ? [t('planner.left', { labels: record.left.join(', ') })] : []),
+			...(left.length ? [t('planner.left', { labels: left.join(', ') })] : []),
 			...warnings
 		];
 		return {
@@ -281,7 +284,7 @@ export class DayPlannerService {
 		const restored = (id: string) => hasId(options.restore ?? [], id);
 
 		const week = await this.readWeek(plugin, date);
-		if (week?.unreadable.length) warnings.push(t('planner.unreadable', { lines: week.unreadable.join(' ; ') }));
+		if (week?.unreadable.length) warnings.push(t('planner.unreadable', { lines: week.unreadable.map(line => (PRIVATE_LINE.test(fold(line)) ? PRIVATE_LABEL : line)).join(' ; ') }));
 		const template = withTasks(week?.blocks ?? [], taskTitles);
 
 		const events = [...await this.readEvents(plugin, date, warnings, options.eventsAge), ...await this.readLate(plugin, date)];
@@ -338,7 +341,14 @@ export class DayPlannerService {
 			const lines = new Set(written.blocks.map(b => b.raw));
 			const names = new Set(written.blocks.map(b => fold(b.label)));
 			const own = parser.parse(written.content, '', '').filter(e => !lines.has(e.raw) && names.has(fold(e.text))).map(e => e.raw);
-			record = { date, constraints, blocks: written.blocks, removed, done, left: result.left, taskTitles, understood: [...describeConstraints(constraints, template, result.covered, result.already), ...result.assumed.map(label => t('planner.assumedDone', { label }))], own, updatedAt: new Date().toISOString() };
+			const understood = (known: PlanBlock[]): string[] => {
+				const name = (label: string) => (known === template ? label : maskLabels([label], template)[0]);
+				return [
+					...describeConstraints(constraints, known, result.covered.map(x => ({ label: x.label, by: name(x.by) })), result.already),
+					...result.assumed.map(label => t('planner.assumedDone', { label: name(label) }))
+				];
+			};
+			record = { date, constraints, blocks: written.blocks, removed, done, left: result.left, taskTitles, understood: understood(template), forAi: understood(maskPrivate(template)), own, updatedAt: new Date().toISOString() };
 			return written.content;
 		};
 		if (daily.file instanceof TFile) await plugin.app.vault.process(daily.file, build);
@@ -517,7 +527,8 @@ export const blockTime = (block: Pick<PlacedBlock, 'start' | 'end'>): string =>
 /** Ce que l'IA a compris, à relire d'un coup d'œil. */
 export function describeConstraints(c: DayConstraints | undefined, blocks: PlanBlock[], covered: Array<{ label: string; by: string }> = [], already: string[] = []): string[] {
 	if (!c) return [];
-	const label = (id: string) => blocks.find(b => b.id === id)?.label ?? id;
+	// Bloc disparu de la semaine type : son identifiant reprend l'intitulé, peut-être privé
+	const label = (id: string) => blocks.find(b => b.id === id)?.label ?? '…';
 	return [
 		...c.busy.map(b => t('planner.gotBusy', { label: b.label, start: dayClock(b.start), end: dayClock(b.end) })),
 		...c.done.map(id => t('planner.gotDone', { label: label(id) })),

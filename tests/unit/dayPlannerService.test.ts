@@ -348,6 +348,24 @@ describe('DayPlannerService.run', () => {
 		expect(text).toMatch(/Projet.*10:15.*11:00/);
 	});
 
+	it('n’envoie jamais l’intitulé d’un bloc privé, même sans place, retiré ou illisible', async () => {
+		plugin.app.vault.cachedRead = async () => `${WEEK}- midi : Soin secret (privé)\n`;
+		const { say, seen } = talk([
+			call({ op: 'busy', label: 'resto', start: '20:00', end: '03:30' }),
+			call({ op: 'remove', id: 'b4' }), 'ok'
+		]);
+		const { text } = await say('resto ce soir');
+		expect(DayPlannerService.current(plugin)!.left).toContain('Suivi intime');
+		expect(text).toContain('bloc privé');
+		await say('laisse tomber le bloc privé');
+		await say('merci');
+		expect(seen.join('') + text).not.toMatch(/intime|secret/i);
+		const record = DayPlannerService.current(plugin)!;
+		expect(record.understood.join()).toContain('Suivi intime');
+		expect(record.forAi!.join()).toMatch(/bloc privé/);
+		expect(record.forAi!.join()).not.toMatch(/intime/);
+	});
+
 	it('déplace un bloc déjà commencé', async () => {
 		await DayPlannerService.run(plugin);
 		vi.setSystemTime(new Date(2026, 11, 28, 14, 20));

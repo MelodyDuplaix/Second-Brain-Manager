@@ -32,10 +32,14 @@ export function claimsPlanChange(text: string): boolean {
 export const CLAIM_FEEDBACK = `Message du programme : ta réponse annonce un planning ou un changement, mais tu n'as pas appelé \`${PLAN_TOOL}\`, donc rien n'a changé. S'il s'agit du planning du jour, appelle l'outil maintenant avec les "ops" nécessaires. Sinon, redonne ta réponse sans annoncer de changement.`;
 
 const KIND_LABEL = { fixed: 'heure fixe', essential: 'essentiel', flexible: 'souple', filler: 'remplissage' } as const;
-const PRIVATE_LABEL = 'bloc privé';
+export const PRIVATE_LABEL = 'bloc privé';
 
 export const maskPrivate = <T extends { label: string; private?: boolean }>(blocks: T[]): T[] =>
 	blocks.map(b => (b.private ? { ...b, label: PRIVATE_LABEL } : b));
+
+/** Intitulés seuls (« pas de place », « supposé fait »), sans ceux des blocs privés. */
+export const maskLabels = (labels: string[], blocks: PlanBlock[]): string[] =>
+	labels.map(label => (blocks.some(b => b.private && b.label === label) ? PRIVATE_LABEL : label));
 
 export const busyId = (b: { start: number; label: string }): string => `busy:${b.start}:${fold(b.label)}`;
 const addId = (label: string): string => `${ADD}${fold(label)}`;

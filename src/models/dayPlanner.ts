@@ -109,6 +109,8 @@ export interface DayPlanRecord {
 	taskTitles: string[];
 	/** Contraintes comprises, en phrases courtes à afficher */
 	understood: string[];
+	/** Les mêmes phrases pour l'IA du briefing : aucun intitulé privé */
+	forAi?: string[];
 	/** Lignes de l'utilisateur qui portent le même intitulé qu'un bloc : jamais prises pour lui */
 	own?: string[];
 	updatedAt: string;
@@ -140,6 +142,7 @@ export function normalizeDayPlanRecord(raw: unknown): DayPlanRecord | undefined 
 		left: strings(src.left),
 		taskTitles: strings(src.taskTitles),
 		understood: strings(src.understood),
+		forAi: strings(src.forAi),
 		own: strings(src.own),
 		updatedAt: typeof src.updatedAt === 'string' ? src.updatedAt : ''
 	};
