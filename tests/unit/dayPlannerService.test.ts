@@ -9,6 +9,7 @@ import { DayPlannerService, eventsBusy, planDiff, withTasks } from '../../src/se
 import { planDay } from '../../src/services/dayPlannerEngine';
 import { LLMService } from '../../src/services/llmService';
 import { VaultContextService } from '../../src/services/vaultContextService';
+import { t } from '../../src/i18n';
 import en from '../../src/i18n/locales/en';
 import fr from '../../src/i18n/locales/fr';
 
@@ -145,10 +146,10 @@ describe('« /planning » dans le chat', () => {
 
 	it('repère un changement annoncé sans avoir été fait, pas une question', () => {
 		for (const text of [
-			'Je le réintègre immédiatement. Voici le planning corrigé :', 'C’est noté, je considère donc le test comme terminé.', 'J’ai décalé la douche.',
+			'Je le réintègre immédiatement. Voici le planning corrigé :', 'C’est noté, je considère donc le test comme terminé.', 'J’ai décalé la douche.', 'Je modifie votre soirée.\n\n- Retiré : cuisine, dîner', 'Je réinitialise ton planning pour aujourd\'hui.', 'Je reviens au planning précédent.', 'Je reporte également le développement à demain.', 'Voilà.\n- Déplacé : lecture, 23:40 – 00:10 → 00:25 – 00:45', 'C\'est bon.\nPlanning à jour.',
 			'I\'ve moved the shower.', '- 13:35 - 14:20 déjeuner\n- 14:20 - 14:40 lessive\n- 14:40 - 16:10 projet'
 		]) expect(claimsPlanChange(text), text).toBe(true);
-		for (const text of ['Souhaitez-vous que je décale la douche ?', 'Après le déjeuner, il y a Reddit à 14:00.', '1. Avez-vous déjà mangé ?', 'Je peux vous aider à rédiger ce mail.']) expect(claimsPlanChange(text), text).toBe(false);
+		for (const text of ['Souhaitez-vous que je décale la douche ?', 'Après le déjeuner, il y a Reddit à 14:00.', '1. Avez-vous déjà mangé ?', 'Je peux vous aider à rédiger ce mail.', 'Il vous reste :\n- douche : 18:00 – 18:20\n- dîner : 19:30 – 20:15']) expect(claimsPlanChange(text), text).toBe(false);
 	});
 
 	it('décrit ce qui a bougé, sans le remplissage ni le passé', () => {
@@ -246,7 +247,7 @@ describe('DayPlannerService.run', () => {
 		const say = async (text: string, fresh = false) => {
 			history.push({ role: 'user', content: text });
 			const res = await agent.executeAgentLoop(history, {}, [], () => undefined, () => undefined, null, await DayPlannerService.chatMode(plugin, fresh));
-			history.push({ role: 'assistant', content: res.text });
+			history.push({ role: 'assistant', content: res.text, ...(res.trace ? { trace: res.trace } : {}) });
 			return res;
 		};
 		/** Comme la vue du chat : les jours dont il est question viennent de la conversation. */
@@ -255,7 +256,7 @@ describe('DayPlannerService.run', () => {
 			const about = DayPlannerService.chatDays(plugin, history);
 			const mode = await DayPlannerService.chatMode(plugin, about.fresh, about.other);
 			const res = await agent.executeAgentLoop(history, {}, [], () => undefined, () => undefined, null, mode);
-			history.push({ role: 'assistant', content: res.text, ...(mode.dates.size ? { dayPlan: true } : {}) });
+			history.push({ role: 'assistant', content: res.text, ...(res.trace ? { trace: res.trace } : {}), ...(mode.dates.size ? { dayPlan: true } : {}) });
 			return { ...res, dates: [...mode.dates].sort() };
 		};
 		return { say, chat, seen };
@@ -406,6 +407,83 @@ describe('DayPlannerService.run', () => {
 		expect(content).not.toContain('- 14:00 - 15:30 Projet');
 		await say('annule');
 		expect(content).toBe(first);
+	});
+
+	describe('relevé avec un vrai modèle', () => {
+		it('rend au modèle ses appels et leur résultat, pas une réponse à imiter', async () => {
+			const { say, seen } = talk([call({ op: 'done', id: 'b1' }), `Je décale.\n- Déplacé : Projet, 14:00 → 17:00\n${call({ op: 'move', id: 'b2', start: '17:00' })}`, 'Bonne journée.']);
+			await say('/planning, déjà mangé', true);
+			const moved = await say('projet à 17h');
+			expect(moved.text).toMatch(/^Je décale\.\n\n- Projet/);
+			await say('merci');
+			expect(seen[2]).toContain('"op":"move"');
+			expect(seen[2]).toMatch(/\[Affiché par le programme après ton appel\]\n- Projet[^]*\[Message de l'utilisateur\]\nmerci/);
+			vi.setSystemTime(new Date(2026, 11, 29, 9, 0));
+			const next = talk(['Bonjour.']);
+			await next.say('bonjour');
+			expect(next.seen[0]).not.toContain('Affiché par le programme');
+		});
+
+		it('dit que rien n’a changé si l’IA l’annonce encore sans appeler l’outil', async () => {
+			const { say } = talk(['Je retire la douche.', 'Je retire la douche.']);
+			expect((await say('pas de douche')).text).toBe(`Je retire la douche.\n\n${t('planner.notDone')}`);
+		});
+
+		it('un appel en partie compris montre quand même ce qui a changé', async () => {
+			const { say } = talk([call({ op: 'done', id: 'b1' }, { op: 'move', id: 'b2' }), 'À quelle heure ?', call({ op: 'move', id: 'b2', start: '17:00' })]);
+			const res = await say('/planning, projet plus tard', true);
+			expect(res.text).toBe(`À quelle heure ?\n\n- ${t('planner.notUnderstood', { items: 'Projet' })}`);
+			expect(labels()).not.toContain('Déjeuner');
+		});
+
+		it('un moment pris sans heure de fin a une durée courante', () => {
+			expect(applyOps(undefined, [{ op: 'busy', label: 'appel avec Paul', start: '16:00' }, { op: 'busy', label: 'dentiste', start: '10:00' }], blocks).constraints.busy)
+				.toEqual([{ label: 'appel avec Paul', start: at('16:00'), end: at('16:30') }, { label: 'dentiste', start: at('10:00'), end: at('11:00') }]);
+		});
+
+		it('dit ce que l’IA a écarté en créant le planning, sans nommer un bloc privé', async () => {
+			const { say } = talk([call({ op: 'remove', id: 'b2' }, { op: 'remove', id: 'b4' })]);
+			const { text } = await say('/planning je travaille ce matin', true);
+			expect(text).toContain(t('planner.skipped', { labels: 'Projet, bloc privé' }));
+		});
+
+		it('un repas passé gardé dans un nouveau planning est signalé', async () => {
+			vi.setSystemTime(new Date(2026, 11, 28, 14, 0));
+			const { say } = talk([call({ op: 'remove', id: 'b2' })]);
+			expect((await say('pas de projet')).text).toContain(t('planner.mealLate', { label: 'Déjeuner', time: '14:00 – 15:00' }));
+		});
+
+		it('un bloc commencé garde son début quand sa durée change, et « annule » le remet', async () => {
+			plugin.settings.dayPlanner.output = 'note';
+			await DayPlannerService.run(plugin);
+			vi.setSystemTime(new Date(2026, 11, 28, 13, 40));
+			const { say } = talk([call({ op: 'resize', id: 'b1', duration: 20 }), call({ op: 'undo' })]);
+			await say('j’ai mangé vite, 20 min');
+			expect(content).toContain('- 12:30 - 12:50 Déjeuner');
+			await say('annule');
+			expect(content).toContain('- 12:30 - 13:30 Déjeuner');
+			expect(content.match(/Déjeuner/g)).toHaveLength(1);
+		});
+
+		it('un travail à l’heure du petit-déjeuner avance le lever du lendemain, pas le repas de midi', async () => {
+			plugin.app.vault.cachedRead = async () => '## Tous les jours\n- 09:00 Réveil et petit-déjeuner (45 min, essentiel)\n- 09:45 Dents (10 min, essentiel)\n- 12:30 Déjeuner (60 min, essentiel)\n';
+			const times = async (...busy: Array<[string, string]>) => {
+				await DayPlannerService.run(plugin, { date: '2026-12-29', restart: true, constraints: { busy: busy.map(([a, b]) => ({ start: at(a), end: at(b), label: 'travail' })), skip: [], done: [], changes: [], add: [], unclear: [] } });
+				return DayPlannerService.current(plugin, '2026-12-29')!.blocks.filter(b => b.label !== 'travail').map(b => b.start);
+			};
+			expect(await times()).toEqual([at('09:00'), at('09:45'), at('12:30')]);
+			expect(await times(['09:00', '12:00'])).toEqual([at('08:05'), at('08:50'), at('12:30')]);
+			expect(await times(['09:50', '12:00'])).toEqual([at('08:55'), at('09:40'), at('12:30')]);
+			expect(await times(['14:00', '16:00'])).toEqual([at('09:00'), at('09:45'), at('12:30')]);
+		});
+
+		it('un rendez-vous déplacé est montré comme déplacé', async () => {
+			const { say } = talk([call({ op: 'busy', label: 'dentiste', start: '17:00' }), call({ op: 'move', id: 'm1', start: '18:00' })]);
+			await say('dentiste à 17h');
+			const { text } = await say('en fait à 18h');
+			expect(text).toContain('dentiste : 17:00 – 18:00 → 18:00 – 19:00');
+			expect(text).not.toContain('Retiré');
+		});
 	});
 
 	describe('lignes déplacées à la main dans la note', () => {

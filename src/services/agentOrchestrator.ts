@@ -1,7 +1,7 @@
 import { toText } from '../utils/text';
 import { App, normalizePath, TFile } from 'obsidian';
 import { hasMoment, ymdMoment } from '../utils/moment';
-import { ChatMessage, LLMConfig } from '../models/llm';
+import { ChatMessage, ToolTrace, LLMConfig } from '../models/llm';
 import { LLMService } from './llmService';
 import { VaultContextService } from './vaultContextService';
 import { ToolRegistry, ToolCallRequest } from './toolRegistry';
@@ -50,6 +50,8 @@ export interface AgentResponse {
 	executedTools: string[];
 	/** Outils du mode qui ont été exécutés */
 	ownTools?: string[];
+	/** Dernier appel d'un outil du mode, à garder avec le message */
+	trace?: ToolTrace;
 	relevantTasks?: ObsidianTask[];
 }
 
@@ -58,6 +60,8 @@ export interface AgentToolResult {
 	output: string;
 	/** Texte ajouté à la réponse : la conversation n'attend alors pas un second appel à l'IA */
 	answer?: string;
+	/** Texte à afficher quand même si l'IA s'arrête sans corriger son appel */
+	note?: string;
 }
 
 /** Capacité ajoutée au chat (planning de la journée) : consignes, et outils exécutés tout de suite. */
@@ -67,6 +71,26 @@ export interface AgentMode {
 	/** Relit une réponse sans appel d'outil : message à renvoyer à l'IA si elle annonce un changement pas fait */
 	check?: (text: string) => string | undefined;
 	inferTool?: (args: Record<string, unknown>) => string | undefined;
+	/** Retire d'une phrase de l'IA les résultats qu'elle a imités : les vrais sont affichés dessous */
+	tidy?: (text: string) => string;
+	/** Affiché quand elle annonce encore un changement pas fait après la relance */
+	undone?: string;
+	/** Jour où les identifiants donnés sont valables */
+	day?: string;
+}
+
+/** Historique envoyé au modèle : les appels d'outil y figurent comme il les a faits, avec leur résultat. */
+export function withTraces(history: ChatMessage[], day: string | undefined): ChatMessage[] {
+	let result = '';
+	return history.map(m => {
+		const before = result;
+		result = '';
+		if (m.role === 'assistant' && m.trace && day && m.trace.day === day) {
+			result = m.trace.result;
+			return { role: m.role, content: `${m.trace.text}\n\n\`\`\`json\n${m.trace.calls}\n\`\`\``.trim() };
+		}
+		return before && m.role === 'user' ? { ...m, content: `[Affiché par le programme après ton appel]\n${before}\n\n[Message de l'utilisateur]\n${m.content}` } : m;
+	});
 }
 
 export class AgentOrchestrator {
@@ -335,7 +359,7 @@ ${toolDocs}`;
 
 		const messages: ChatMessage[] = [
 			{ role: 'system', content: this.buildSystemPrompt(attachedContextNotes, activeFile) + (mode?.instructions ?? '') },
-			...trimmedHistory
+			...withTraces(trimmedHistory, mode?.day)
 		];
 
 		const collectedProposals: ActionProposal[] = [];
@@ -355,6 +379,9 @@ ${toolDocs}`;
 		let maxTurns = 4;
 		const ownTools: string[] = [];
 		let checked = false;
+		let unsaid = '';
+		let changed = false;
+		let trace: ToolTrace | undefined;
 		let currentTurn = 0;
 		let finalAnswerText = '';
 
@@ -396,7 +423,7 @@ ${toolDocs}`;
 			}
 
 			// Changement annoncé mais pas fait : l'IA doit appeler l'outil, ou ne pas l'annoncer (une seule relance)
-			const claim = !toolCalls.length && !ownTools.length && !checked ? mode?.check?.(cleanText) : undefined;
+			const claim = !toolCalls.length && !changed && !checked ? mode?.check?.(cleanText) : undefined;
 			if (claim) {
 				checked = true;
 				maxTurns++;
@@ -411,6 +438,7 @@ ${toolDocs}`;
 			// Si aucun outil de lecture n'est demandé, ou si les tours sont épuisés, c'est la réponse finale
 			if (readCalls.length === 0 || currentTurn >= maxTurns) {
 				finalAnswerText = cleanText || JsonUtils.extractToolCallsFromText(currentTurnOutput).cleanText;
+				if (checked && mode?.undone && !changed && mode.check?.(cleanText)) finalAnswerText += `\n\n${mode.undone}`;
 				break;
 			}
 
@@ -419,6 +447,7 @@ ${toolDocs}`;
 
 			const readResults: string[] = [];
 			const answers: string[] = [];
+			const notes: string[] = [];
 			for (const call of readCalls) {
 				const own = mode && Object.prototype.hasOwnProperty.call(mode.tools, call.name) ? mode.tools[call.name] : undefined;
 				const label = own ? own.label : this.formatToolCallHumanReadable(call);
@@ -446,6 +475,11 @@ ${toolDocs}`;
 				if (own) {
 					res = await own.run(call.arguments || {}).catch((err: unknown) => ({ output: `Erreur : ${err instanceof Error ? err.message : String(err)}` }));
 					ownTools.push(call.name);
+					const told = res.answer ?? res.note;
+					if (told) {
+						notes.push(told);
+						changed = true;
+					}
 					if (res.answer !== undefined) answers.push(res.answer);
 					// Un changement ne compte pas dans les recherches permises
 					else maxTurns = Math.min(6, maxTurns + 1);
@@ -454,9 +488,13 @@ ${toolDocs}`;
 			}
 
 			if (answers.length === readCalls.length) {
-				finalAnswerText = [cleanText, ...answers].filter(Boolean).join('\n\n');
+				const said = mode?.tidy ? mode.tidy(cleanText) : cleanText;
+				finalAnswerText = [said, ...answers].filter(Boolean).join('\n\n');
+				unsaid = '';
+				if (mode?.day) trace = { day: mode.day, text: said, calls: JSON.stringify(readCalls.map(c => ({ tool: c.name, arguments: c.arguments }))), result: answers.join('\n\n') };
 				break;
 			}
+			if (notes.length) unsaid = notes.join('\n\n');
 
 			const lastTurn = currentTurn + 1 >= maxTurns;
 			const nextStep = lastTurn
@@ -468,6 +506,7 @@ ${toolDocs}`;
 		}
 
 		onStatusUpdate({ type: 'done' });
+		if (unsaid) finalAnswerText = [finalAnswerText, unsaid].filter(Boolean).join('\n\n');
 
 		if (stopReason) {
 			const note = stopReason === 'length'
@@ -486,6 +525,7 @@ ${toolDocs}`;
 			actionProposals: dropRedundantProposals(collectedProposals),
 			executedTools,
 			ownTools,
+			...(trace ? { trace } : {}),
 			relevantTasks: collectedTasks
 		};
 	}

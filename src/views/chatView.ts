@@ -1287,6 +1287,7 @@ export class ChatView extends ItemView {
 				assistantMsg.proposals = agentResponse.actionProposals;
 			}
 
+			if (agentResponse.trace) assistantMsg.trace = agentResponse.trace;
 			if (planning?.dates.size) {
 				assistantMsg.dayPlan = true;
 				assistantMsg.planDates = [...planning.dates].sort();

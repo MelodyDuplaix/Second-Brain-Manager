@@ -23,18 +23,26 @@ const RESTART = /\b(?:de|a) zero\b|\b(?:refai[st]|refaire|recommence[rz]?) (?:to
 /** Demande claire de tout refaire : la seule façon d'effacer un planning en cours. */
 export const wantsRestart = (text: string): boolean => RESTART.test(fold(text));
 
-const CLAIM_FR = /\bj(?:e|'ai|'y)?\s*(?:(?:le|la|les|l'|te|vous|t'|y|ai|viens de|donc|bien|immediatement|maintenant)\s*)*(?:decal|deplac|avanc|repouss|ajout|retir|enlev|reintegr|integr|remet|remis|supprim|marqu|fusionn|recalcul|raccourc|rallong|prolong|annul|considere)/;
+const CLAIM_FR = /\bj(?:e|'ai|'y)?\s*(?:(?:le|la|les|l'|te|vous|t'|y|ai|viens de|donc|bien|immediatement|maintenant|egalement|aussi)\s*)*(?:modifi|reinitiali|report|reviens|repren|replac|retabli|redui|termin|prepar\w* (?:votre|ton|le) planning|decal|deplac|avanc|repouss|ajout|retir|enlev|reintegr|integr|remet|remis|supprim|marqu|fusionn|recalcul|raccourc|rallong|prolong|annul|considere)/;
 const CLAIM_EN = /\bi(?:'ve| have|'ll| will|'m)?\s+(?:now\s+|just\s+)?(?:mov|add|remov|mark|updat|adjust|shift|reschedul|shorten|extend|put)/;
 const CLAIM_PLAN = /planning (?:est |a ete )?(?:mis a jour|corrige|modifie|recalcule)|(?:plan|schedule) (?:is |has been )?(?:updated|corrected)/;
+
+/** Ligne de résultat écrite par l'IA au lieu du programme : « - Retiré : dîner », « Planning à jour. » */
+const RESULT_LINE = /^\s*[-*•]\s*(?:(?:ajoute|retire|deplace|termine|dans le planning|retenu[^:]*|added|removed|moved|already planned|kept[^:]*)\s*:|.*\d{1,2}[:h]\d{2}.*(?:→|->)|.*:\s*(?:retire|ajoute|removed|added)e?s?\.?\s*$)|^\s*(?:planning a jour|plan updated)\s*\.?\s*$/;
+/** Seulement sous un vrai résultat : titre de jour, ou « - pause : 15:10 – 15:50 » */
+const RESULT_REST = /^\s*\*\*[^*]+\*\*\s*:?\s*$|^\s*[-*•].*\d{1,2}[:h]\d{2}\s*[–-]\s*\d{1,2}[:h]\d{2}\s*$/;
+
+export const dropImitations = (text: string): string =>
+	text.split('\n').filter(line => !RESULT_LINE.test(fold(line)) && !RESULT_REST.test(line)).join('\n').trim();
 
 /** L'IA écrit-elle un planning ou un changement comme s'il était fait ? Les questions ne comptent pas. */
 export function claimsPlanChange(text: string): boolean {
 	const lines = fold(text).split('\n');
-	if (lines.filter(l => /\d{1,2}[:h]\d{2}\s*(?:-|–|a|to)\s*\d{1,2}[:h]\d{2}/.test(l)).length >= 3) return true;
+	if (lines.filter(l => /\d{1,2}[:h]\d{2}\s*(?:-|–|a|to)\s*\d{1,2}[:h]\d{2}/.test(l)).length >= 3 || lines.some(l => RESULT_LINE.test(l))) return true;
 	return (lines.join('\n').match(/[^.!?\n]+[.!?]?/g) ?? []).some(s => !s.trim().endsWith('?') && (CLAIM_FR.test(s) || CLAIM_EN.test(s) || CLAIM_PLAN.test(s)));
 }
 
-export const CLAIM_FEEDBACK = `Message du programme : ta réponse annonce un planning ou un changement, mais tu n'as pas appelé \`${PLAN_TOOL}\`, donc rien n'a changé. S'il s'agit du planning du jour, appelle l'outil maintenant avec les "ops" nécessaires. Sinon, redonne ta réponse sans annoncer de changement.`;
+export const CLAIM_FEEDBACK = `Message du programme : ta réponse annonce un planning ou un changement, mais tu n'as pas appelé \`${PLAN_TOOL}\`, donc rien n'a changé. S'il s'agit du planning du jour, appelle l'outil maintenant avec les "ops" nécessaires. Sinon, redonne ta réponse sans annoncer de changement. Dans les deux cas, ne t'excuse pas et ne parle pas de ce message : l'utilisateur ne le voit pas.`;
 
 const KIND_LABEL = { fixed: 'heure fixe', essential: 'essentiel', flexible: 'souple', filler: 'remplissage' } as const;
 export const PRIVATE_LABEL = 'bloc privé';
@@ -174,9 +182,9 @@ SUPPOSÉ DÉJÀ FAIT vu l'heure : ${ctx.assumed.join(', ') || 'rien'}
 TÂCHES RETENUES PAR LE BRIEFING : ${ctx.tasks.join(' ; ') || 'aucune'}${other ? `\n\n${otherDaySection(other)}` : ''}
 
 RÈGLE LA PLUS IMPORTANTE. Ce qu'il dit avoir déjà fait ou fini (« je viens de finir », « c'est fait », « déjà »), même si c'était dans sa demande de départ, n'est JAMAIS dans add : utilise done si c'est un bloc de la liste, sinon n'envoie rien pour cette chose. Exemple : il demande un tri et un appel, tu demandes la durée du tri, il répond « 20 minutes, mais je viens de finir » : le tri est fait, ajoute seulement l'appel.
-Ne touche pas aux blocs dont il n'a pas parlé.
+Ne touche pas aux blocs dont il n'a pas parlé. Un travail, un rendez-vous ou une sortie ne retire ni le lever, ni les repas, ni l'hygiène, ni les autres blocs : envoie seulement le busy, le programme place le reste autour. Exemple : « je travaille de 9h à 12h, et concert à 20h » = deux busy, aucun remove. Seul un repas pris dehors remplace un repas.
 
-A. MODIFIER. Dès que l'utilisateur dit quelque chose qui change sa journée (« décale la douche à 21h », « j'ai fini le ménage », « réunion à 15h finalement », « je suis crevé », « pas de danse », « je prends 30 minutes de pause »), appelle l'outil tout de suite, sans demander confirmation. N'envoie que ce qui change : le reste est gardé. S'il s'étonne qu'un bloc manque (« et le déjeuner ? »), remets-le avec restore ou move. Deux choses faites ensemble : retire l'une, et allonge l'autre s'il le faut.
+A. MODIFIER. Dès que l'utilisateur dit quelque chose qui change sa journée (« décale la douche à 21h », « j'ai fini le ménage », « réunion à 15h finalement », « je suis crevé », « pas de danse », « je prends 30 minutes de pause »), appelle l'outil tout de suite, sans demander confirmation. N'envoie que ce qui change : le reste est gardé. S'il s'étonne qu'un bloc manque (« et le déjeuner ? », « il y a de la place, non ? »), remets-le avec restore ou move. Deux choses faites ensemble : retire l'une, et allonge l'autre s'il le faut.
    S'il tape /planning alors qu'un PLANNING ACTUEL existe, c'est aussi une modification : « /planning ajoute la lessive » ajoute la lessive et garde tout le reste. /planning sans rien d'autre : demande en une phrase s'il veut changer quelque chose ou tout refaire.
 B. CRÉER. S'il n'y a pas encore de planning et qu'il tape /planning ou en demande un, pose d'abord tes questions dans un seul message, sans outil : 4 au maximum, numérotées, courtes, faciles à répondre. Seulement ce qui change le planning et que tu ne sais pas : chaque repas à vérifier (déjà pris ?), une sortie ou un cours a-t-il bien lieu, un imprévu ou une heure à respecter, ce qu'il veut faire en plus, sa forme. Fais preuve de bon sens : rien d'évident vu l'heure, rien de supposé fait, rien qu'il ait déjà dit, et pas les durées : choisis des durées courantes. Dès qu'il a répondu, même en partie, ou s'il a déjà tout dit, appelle l'outil : ne repose pas de questions.
 C. Une question sur le planning (« je fais quoi après ? ») se répond en une phrase avec le planning actuel, sans outil.
@@ -198,9 +206,9 @@ APPEL (une phrase courte avant le bloc, au plus ; "ops" vide pour créer le plan
 \`\`\`
 - move : à une autre heure ("duration" en plus si elle change aussi). Aussi pour un bloc supposé fait qui ne l'est pas, ou un repas pas encore pris dont l'heure est passée : "start" = l'heure actuelle.
 - remove : n'a pas lieu aujourd'hui, ou est remplacé (un restaurant le soir remplace le dîner et la cuisine). Un bloc « seulement avec b5 » ou « seulement sans b5 » suit b5 tout seul : retire seulement b5.
-- done : déjà fait ou terminé, repas pris compris. restore : remet un bloc retiré ou marqué fait.
-- add : chose à faire en plus. "start" seulement s'il donne une heure, sinon "after" ou "before" si besoin, "essential": true si c'est indispensable. Pas ce qu'un bloc prévoit déjà (« une lessive » quand il existe « ménage : lessive »).
-- busy : moment pris à une heure donnée (rendez-vous, sortie, trajet, pause). Pour tout décaler (« je suis en retard de 30 minutes »), un busy « pause » à partir de maintenant. Sans heure de fin, estime une durée courante.
+- done : déjà fait ou terminé, repas pris compris (« j'ai mangé vite » est un done). restore : remet un bloc retiré ou marqué fait.
+- add : chose à faire en plus. "start" seulement s'il donne une heure, ou s'il veut la chose juste avant ou après un bloc précis, sinon "after" ou "before" si besoin, "essential": true si c'est indispensable. Pas ce qu'un bloc prévoit déjà (« une lessive » quand il existe « ménage : lessive »).
+- busy : moment pris à une heure donnée (rendez-vous, sortie, trajet, pause). Pour tout décaler (« je suis en retard de 30 minutes »), un busy « pause » à partir de maintenant. "end" est toujours nécessaire : si l'heure de fin n'est pas donnée, estime une durée courante.
 - {"op": "undo"} : annule le dernier changement (« non, remets comme avant »). {"op": "reset"} : repart de la semaine type et oublie tous les changements du jour ; seulement s'il demande clairement de tout refaire.
 - Fatigue : raccourcis ou retire des blocs souples exigeants, jamais les essentiels (repas, hygiène, coucher).
 - Identifiants recopiés des listes ci-dessus. Heures HH:MM sur 24 h, y compris après minuit (00:30). Intitulés courts, sans crochets.
@@ -226,6 +234,8 @@ export interface AppliedOps {
 	restore: string[];
 	/** Ajouts : remis s'ils avaient été retirés, mais pas s'ils sont déjà faits */
 	again: string[];
+	/** Durées changées sans changer l'heure : un bloc commencé garde son début */
+	resized: Array<{ id: string; duration: number }>;
 	/** Blocs dits terminés dans ce message */
 	finished: string[];
 	/** Moments pris annoncés dans ce message : ils passent avant un bloc déplacé à la main */
@@ -251,7 +261,7 @@ export function applyOps(current: DayConstraints | undefined, rawOps: unknown, b
 		busy: base.busy.map(b => ({ ...b })), skip: [...base.skip], done: [...base.done],
 		changes: base.changes.map(x => ({ ...x })), add: base.add.map(a => ({ ...a })), unclear: []
 	};
-	const out: AppliedOps = { constraints: c, changed: [], restore: [], again: [], finished: [], claimed: [], redone: [], wanted: [], problems: [], undo: named('undo'), reset };
+	const out: AppliedOps = { constraints: c, changed: [], restore: [], again: [], finished: [], resized: [], claimed: [], redone: [], wanted: [], problems: [], undo: named('undo'), reset };
 
 	// Les identifiants restent ceux de la liste donnée à l'IA, même si un ajout est retiré en route
 	const refs = planRefs(blocks, base, prefix);
@@ -282,7 +292,7 @@ export function applyOps(current: DayConstraints | undefined, rawOps: unknown, b
 
 		if (kind === 'busy') {
 			const label = cleanLabel(op.label) || '…';
-			let end = dayMinutes(op.end) ?? (start !== undefined && duration ? start + duration : undefined);
+			let end = dayMinutes(op.end) ?? (start !== undefined ? start + (duration ?? (/\b(?:appel|appeler|telephon\w*|call)\b/.test(fold(label)) ? 30 : 60)) : undefined);
 			if (start !== undefined && end !== undefined && end < start) end += 24 * 60;
 			// Plus de 16 h : heures inversées par erreur, pas une vraie occupation
 			if (start === undefined || end === undefined || end === start || end - start > 16 * 60) {
@@ -335,6 +345,7 @@ export function applyOps(current: DayConstraints | undefined, rawOps: unknown, b
 		}
 		out.changed.push(ref.id);
 		if (kind === 'done') out.finished.push(ref.id);
+		if (kind === 'resize' && start === undefined && duration !== undefined) out.resized.push({ id: ref.id, duration });
 		if (ref.kind === 'week') {
 			forget(ref.id);
 			if (kind === 'remove' || kind === 'done') {

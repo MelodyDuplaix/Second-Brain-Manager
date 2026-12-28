@@ -38,7 +38,15 @@ describe('durées prévues et notées', () => {
 
 	it('range une ligne avec le bloc le plus proche de son heure', () => {
 		const { gaps } = compareDurations(WEEK, days(4, () => [entry(8, 5, 'dents'), entry(22, 20, 'dents')]));
-		expect(gaps.map(g => g.source)).toEqual(['- 22:00 Dents (5 min)']);
+		expect(gaps.map(g => g.lines.map(l => l.source))).toEqual([['- 22:00 Dents (5 min)']]);
+	});
+
+	it('réunit la même activité écrite pour plusieurs groupes de jours', () => {
+		const week = '## Lundi, mercredi\n- 18:00 Douche (20 min)\n## Mardi, jeudi\n- 20:15 Douche (20 min)\n';
+		const { gaps } = compareDurations(week, days(4, i => [entry(19, 40, 'douche')]));
+		expect(gaps.map(g => [g.actual, g.days, g.lines.map(l => l.line)])).toEqual([]);
+		const { gaps: enough } = compareDurations(week, days(10, () => [entry(19, 40, 'douche')]));
+		expect(enough.map(g => [g.actual, g.lines.map(l => l.line)])).toEqual([[40, [1, 3]]]);
 	});
 
 	it('ne repropose pas une durée gardée, sauf si le temps noté change nettement', () => {

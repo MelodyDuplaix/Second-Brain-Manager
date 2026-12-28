@@ -6,8 +6,8 @@ import { DAY_START, DayConstraints, DayPlanRecord, PlacedBlock, PlanBlock, WeekD
 import { plainLinks, splitTitleTags, toText } from '../utils/text';
 import { localDateStr } from './briefingContext';
 import { DailyEntryParser } from './dailyEntriesService';
-import { ADD, BusyItem, hasId, mealsToAsk, planDay, sameActivity, sameThing } from './dayPlannerEngine';
-import { CLAIM_FEEDBACK, DURATIONS_TOOL, OtherDayContext, PLAN_TOOL, PlanningContext, applyOps, asksPlan, claimsPlanChange, isPlanningCommand, PRIVATE_LABEL, maskLabels, maskPrivate, otherDaySection, planLines, planRefs, planningInstructions, wantsRestart } from './dayPlannerPrompt';
+import { ADD, BusyItem, hasId, isMeal, mealsToAsk, planDay, sameActivity, sameThing } from './dayPlannerEngine';
+import { CLAIM_FEEDBACK, DURATIONS_TOOL, OtherDayContext, PLAN_TOOL, PlanningContext, applyOps, asksPlan, claimsPlanChange, dropImitations, isPlanningCommand, PRIVATE_LABEL, maskLabels, maskPrivate, otherDaySection, planLines, planRefs, planningInstructions, wantsRestart } from './dayPlannerPrompt';
 import type { ChatMessage } from '../models/llm';
 import type { AgentMode, AgentToolResult } from './agentOrchestrator';
 import { atTime, closeLine, foldMoves, insertPlanLine, isWritable, lateBusy, planLine, readNote, writePlan } from './dayPlannerNote';
@@ -41,6 +41,8 @@ interface LoadedDay extends ChatDay {
 	/** Début des identifiants donnés à l'IA */
 	prefix: string;
 	blocks: PlanBlock[];
+	/** Planning d'avant un appel en partie refusé : le suivant dit tout ce qui a changé */
+	origin?: { record?: DayPlanRecord };
 }
 
 export interface DayPlanRequest {
@@ -59,6 +61,8 @@ export interface DayPlanRequest {
 	/** Blocs terminés, et ajouts refaits plus tard : leur ligne passée reste dans la note */
 	finished?: string[];
 	redone?: string[];
+	/** Durées changées : un bloc commencé garde son début */
+	resized?: Array<{ id: string; duration: number }>;
 	/** Moments pris qui viennent d'être annoncés */
 	claimed?: Array<{ start: number; end: number }>;
 	/** Oublier aussi les lignes déplacées à la main */
@@ -219,6 +223,7 @@ export class DayPlannerService {
 	/** « Demain, mardi 29 décembre » */
 	public static dayTitle(date: string): string {
 		const name = CalendarDate.fromISO(date).toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' });
+		if (date === this.currentDate()) return t('planner.todayTitle');
 		return CalendarDate.diffDays(this.currentDate(), date) === 1 ? t('planner.tomorrow', { date: name }) : name.charAt(0).toUpperCase() + name.slice(1);
 	}
 
@@ -361,6 +366,9 @@ export class DayPlannerService {
 		const batch = ++this.batch;
 		return {
 			dates,
+			day: today,
+			tidy: dropImitations,
+			undone: t('planner.notDone'),
 			instructions: planningInstructions(context, second?.other),
 			tools: {
 				[PLAN_TOOL]: { label: t('planner.building'), run: args => this.runCall(plugin, args, days, batch, dates) },
@@ -444,10 +452,12 @@ export class DayPlannerService {
 			}
 			const res = await this.planFromChat(plugin, { ...args, ops: list }, day, batch, dates);
 			const title = date === today ? '' : `**${this.dayTitle(date)}**\n`;
-			results.push({ output: title + res.output, ...(res.answer !== undefined ? { answer: title + res.answer } : {}) });
+			results.push({ output: title + res.output, ...(res.answer !== undefined ? { answer: title + res.answer } : {}), ...(res.note ? { note: title + res.note } : {}) });
 		}
 		const answers = results.flatMap(r => (r.answer !== undefined ? [r.answer] : []));
-		return { output: results.map(r => r.output).join('\n\n'), ...(answers.length === results.length ? { answer: answers.join('\n\n') } : {}) };
+		return { output: results.map(r => r.output).join('\n\n'), ...(answers.length === results.length
+			? { answer: answers.join('\n\n') }
+			: { note: results.flatMap(r => r.answer ?? r.note ?? []).join('\n\n') }) };
 	}
 
 	/** Seulement des choses à retenir (ajout, moment pris), sans toucher aux blocs habituels ? */
@@ -470,9 +480,11 @@ export class DayPlannerService {
 	private static async planFromChat(plugin: SecondBrainPlugin, args: Record<string, unknown>, day: LoadedDay, batch: number, dates: Set<string>): Promise<AgentToolResult> {
 		const { date, blocks, fresh, prefix } = day;
 		await this.syncNote(plugin);
-		let before = this.current(plugin, date);
+		const last = this.current(plugin, date);
+		// Des choses seulement retenues pour ce jour : son planning est nouveau
+		let before = day.origin ? day.origin.record : last?.pending ? undefined : last;
 		const { ops } = args;
-		const undoing = !fresh && applyOps(before?.constraints, ops, blocks, false, prefix).undo;
+		const undoing = !fresh && applyOps(last?.constraints, ops, blocks, false, prefix).undo;
 		const undone = undoing ? [...this.history].reverse().find(x => x.date === date) : undefined;
 		if (undoing && !(await this.undo(plugin, date))) return { output: 'Rien à annuler : aucun changement fait aujourd\'hui.' };
 		// Tout ce que la même réponse avait changé revient, l'autre jour compris (« reporte à demain »)
@@ -487,6 +499,7 @@ export class DayPlannerService {
 		const applied = applyOps(base?.constraints, ops, blocks, fresh, prefix);
 		const list = Array.isArray(ops) ? ops : [];
 		const more = !undoing || list.length > 1;
+		const misread = t('planner.notUnderstood', { items: applied.problems.map(p => /« (.+?) »/.exec(p)?.[1] ?? '…').join(', ') });
 		// Rien d'utilisable : le planning ne bouge pas, l'IA corrige son appel
 		if (applied.problems.length && applied.problems.length === list.length) {
 			return { output: `Rien n'a été changé. ${applied.problems.join(' ; ')}.` };
@@ -499,15 +512,17 @@ export class DayPlannerService {
 		let warnings: string[] = [];
 		if (more) {
 			({ warnings } = await this.run(plugin, {
-				date, batch, undoable: !undoing,
+				date, batch, undoable: !undoing && !day.origin,
 				constraints: applied.constraints, changed: applied.changed, restore: applied.restore, again: applied.again,
-				finished: applied.finished, redone: applied.redone, claimed: applied.claimed, restart: applied.reset, forget: applied.reset, eventsAge: CHAT_EVENTS_AGE
+				finished: applied.finished, resized: applied.resized, redone: applied.redone, claimed: applied.claimed, restart: applied.reset, forget: applied.reset, eventsAge: CHAT_EVENTS_AGE
 			}));
 		}
 		day.fresh = false;
 		dates.add(date);
 		const record = this.current(plugin, date) as DayPlanRecord;
 		if (applied.reset) before = undefined;
+
+		day.origin = applied.problems.length ? { record: before } : undefined;
 
 		const shown = maskPrivate(record.blocks);
 		const left = maskLabels(record.left, blocks);
@@ -527,6 +542,10 @@ export class DayPlannerService {
 		const was = new Set(before?.blocks.filter(b => !b.gone).map(b => `${b.id}|${b.start}|${b.end}`));
 		const inPlace = shown.filter(b => was.has(`${b.id}|${b.start}|${b.end}`) && b.kind !== 'filler' && (applied.restore.includes(b.id)
 			|| applied.constraints.add.some(a => applied.again.includes(`${ADD}${fold(a.label)}`) && record.understood.includes(t('planner.gotCovered', { label: a.label, by: b.label })))));
+		// Nouveau planning : rien d'autre ne dit ce que l'IA a écarté, ni qu'un repas passé a été gardé
+		const skipped = before ? [] : maskPrivate(blocks).filter(b => record.constraints?.skip.includes(b.id)).map(b => b.label);
+		const lateMeals = before || date !== this.currentDate() ? [] : shown.filter(b => isMeal(b.label) && !applied.restore.includes(b.id)
+			&& blocks.some(w => w.id === b.id && b.start - w.start >= 60));
 		const summary = [
 			...[...twins].map(d => t('planner.undoneToo', { day: this.dayTitle(d) })),
 			...dropped.map(a => t('planner.gotAlready', { label: a.label })),
@@ -534,8 +553,11 @@ export class DayPlannerService {
 			...absent,
 			...inPlace.map(b => t('planner.inPlace', { label: b.label, time: blockTime(b) })),
 			...diff,
+			...(skipped.length ? [t('planner.skipped', { labels: skipped.join(', ') })] : []),
+			...lateMeals.map(b => t('planner.mealLate', { label: b.label, time: blockTime(b) })),
 			...(left.length ? [t('planner.left', { labels: left.join(', ') })] : []),
-			...warnings
+			// Les mêmes lignes mal lues ne sont pas redites à chaque changement
+			...warnings.filter(w => !before || !w.startsWith(t('planner.unreadable', { lines: '' })))
 		];
 		return {
 			output: [
@@ -545,7 +567,7 @@ export class DayPlannerService {
 				...summary
 			].join('\n'),
 			// Tout est passé : le résultat s'affiche tout de suite, sans second appel à l'IA
-			...(applied.problems.length ? {} : { answer: summary.map(line => `- ${line}`).join('\n') || t('planner.updated') })
+			...(applied.problems.length ? { note: [...summary, misread].map(line => `- ${line}`).join('\n') } : { answer: summary.map(line => `- ${line}`).join('\n') || t('planner.updated') })
 		};
 	}
 
@@ -596,6 +618,16 @@ export class DayPlannerService {
 			if (logged) content = content.split('\n').filter((_line, i) => i !== logged.line).join('\n');
 			const before = previous?.blocks ?? [];
 			let note = readNote(content, parser, before, duration, previous?.own);
+			// Un bloc commencé garde son début : seule sa fin change, ou il redevient ce qu'il était avant l'annulation
+			note = { ...note, intact: note.intact.map(b => {
+				const was = b.moved ? undefined : options.back?.blocks.find(x => x.id === b.id && !x.gone && x.start < time);
+				if (was) return { ...b, start: was.start, end: was.end };
+				const asked = b.start < time && b.end > b.start ? options.resized?.find(r => r.id === baseId(b.id)) : undefined;
+				if (!asked) return b;
+				changed.delete(asked.id);
+				const { moved: _moved, ...rest } = b;
+				return { ...rest, end: b.start + asked.duration, resized: true };
+			}) };
 			// Tout a été retiré, effacé ou fait : il ne reste rien à adapter, on repart de zéro
 			const restart = options.restart || Boolean(previous && !options.back && !note.intact.some(b => b.raw || !hasLines));
 			// Terminé : la ligne reste dans la note, et devient une ligne de l'utilisateur
@@ -628,7 +660,8 @@ export class DayPlannerService {
 				...reopened.map(r => r.block),
 				...(options.back?.blocks ?? []).filter(b => !b.raw && b.moved && b.kind === 'filler' && b.end > time)
 			];
-			const result = planDay({ blocks: template, busy: [...events, ...note.busy], now: ahead ? openingTime(template, constraints) : time, constraints, removed: [...removed, ...already], done: [...done, ...already], previous: kept });
+			const day = ahead ? openDay(template, constraints, [...events, ...note.busy]) : { open: time, blocks: template };
+			const result = planDay({ blocks: day.blocks, busy: [...events, ...note.busy], now: day.open, constraints, removed: [...removed, ...already], done: [...done, ...already], previous: kept });
 			const written = writePlan(content, parser, [...note.intact, ...reopened.map(r => ({ ...r.block, raw: r.raw }))], result.blocks, writing);
 			unreadable = written.unreadable;
 			const lines = new Set(written.blocks.map(b => b.raw));
@@ -818,29 +851,51 @@ export class DayPlannerService {
 	}
 }
 
-/** Début d'un jour à venir : le lever, à l'heure habituelle ou demandée, sauf si une chose est voulue plus tôt. */
-function openingTime(blocks: PlanBlock[], constraints: DayConstraints | undefined): number {
-	const first = blocks.find(b => b.duration === 0 && b.start < DAY / 2);
+/**
+ * Jour à venir : la journée s'ouvre au lever, à l'heure habituelle ou demandée, ou plus tôt si une chose
+ * est voulue avant. Un travail à l'heure du petit-déjeuner avance le lever et les essentiels du matin.
+ */
+function openDay(blocks: PlanBlock[], constraints: DayConstraints | undefined, busy: BusyItem[]): { open: number; blocks: PlanBlock[] } {
+	const marker = blocks.find(b => b.duration === 0 && b.start < DAY / 2);
+	const up = marker ?? blocks.find(b => b.duration > 0);
 	const asked = (id: string) => constraints?.changes.find(x => x.id === id)?.start;
-	const usual = first ? asked(first.id) ?? first.start : Math.min(blocks.find(b => b.duration > 0)?.start ?? 8 * 60, 9 * 60);
+	const usual = marker ? asked(marker.id) ?? marker.start : Math.min(up?.start ?? 8 * 60, 9 * 60);
 	const wanted = [
 		...(constraints?.add ?? []).map(a => a.start),
-		...(constraints?.changes ?? []).filter(x => x.id !== first?.id).map(x => x.start)
+		...(constraints?.changes ?? []).filter(x => x.id !== marker?.id).map(x => x.start)
 	].filter((s): s is number => s !== undefined);
-	return Math.floor(Math.min(usual, ...wanted) / 5) * 5;
+
+	const starts = new Map<string, number>();
+	const [taken] = [...busy, ...(constraints?.busy ?? [])].filter(b => b.end > usual && b.start >= DAY_START).sort((a, b) => a.start - b.start);
+	if (taken && up && asked(up.id) === undefined) {
+		const morning = blocks.filter(b => b.kind === 'essential' && b.duration > 0 && b.start >= usual && b.start < Math.min(taken.start + 120, 11 * 60)
+			&& asked(b.id) === undefined && !constraints?.skip.includes(b.id));
+		if (morning.some(b => b.start < taken.end && b.start + b.duration > taken.start)) {
+			let cursor = Math.max(DAY_START, taken.start - morning.reduce((sum, b) => sum + b.duration, 0));
+			for (const b of morning) {
+				starts.set(b.id, cursor);
+				cursor += b.duration;
+			}
+		}
+	}
+	const open = Math.floor(Math.min(usual, ...wanted, ...starts.values()) / 5) * 5;
+	if (marker && open < marker.start && asked(marker.id) === undefined) starts.set(marker.id, open);
+	return { open, blocks: starts.size ? blocks.map(b => ({ ...b, start: starts.get(b.id) ?? b.start })).sort((a, b) => a.start - b.start) : blocks };
 }
 
 /** Ce qui a bougé entre deux plannings, sans le remplissage ni ce qui est passé. */
 export function planDiff(before: PlacedBlock[], after: PlacedBlock[], now: number, done: string[] = []): string[] {
 	const real = (list: PlacedBlock[]) => list.filter(b => b.kind !== 'filler' && b.end >= now);
 	const [old, next] = [real(before), real(after)];
+	// L'identifiant d'un moment pris contient son heure : déplacé, il en change
+	const renamed = (b: PlacedBlock) => (b.id.startsWith('busy:') ? old.find(o => o.id.startsWith('busy:') && o.label === b.label && !after.some(a => a.id === o.id)) : undefined);
 	const lines = [
 		...next.flatMap(b => {
-			const was = old.find(o => o.id === b.id);
+			const was = before.find(o => o.id === b.id) ?? renamed(b);
 			if (!was) return [t('planner.diffAdded', { label: b.label, time: blockTime(b) })];
 			return was.start !== b.start || was.end !== b.end ? [t('planner.diffMoved', { label: b.label, from: blockTime(was), to: blockTime(b) })] : [];
 		}),
-		...old.filter(o => !after.some(b => b.id === o.id)).map(o => t(done.includes(baseId(o.id)) ? 'planner.gotDone' : 'planner.diffRemoved', { label: o.label }))
+		...old.filter(o => !after.some(b => b.id === o.id) && !next.some(b => renamed(b) === o)).map(o => t(done.includes(baseId(o.id)) ? 'planner.gotDone' : 'planner.diffRemoved', { label: o.label }))
 	];
 	return lines.length > 8 ? [...lines.slice(0, 7), t('planner.diffMore', { count: lines.length - 7 })] : lines;
 }

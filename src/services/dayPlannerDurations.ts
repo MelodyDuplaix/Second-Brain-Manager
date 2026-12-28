@@ -24,9 +24,8 @@ export interface NotedDay {
 
 /** Activité dont la durée prévue s'éloigne de ce qui est noté. */
 export interface DurationGap {
-	/** Ligne de la note de semaine type, et son texte au moment de la comparaison */
-	line: number;
-	source: string;
+	/** Lignes de la note de semaine type (une par groupe de jours), et leur texte au moment de la comparaison */
+	lines: Array<{ line: number; source: string }>;
 	label: string;
 	private: boolean;
 	planned: number;
@@ -49,26 +48,31 @@ const median = (values: number[]): number => {
 };
 
 export const gapKey = (gap: Pick<DurationGap, 'label' | 'planned'>): string => `${fold(gap.label)}|${gap.planned}`;
+const AFTERNOON = 14 * 60;
 
 export function compareDurations(week: string, days: NotedDay[], kept: Record<string, number> = {}): DurationReview {
 	const source = week.split(/\r?\n/);
-	const found = new Map<number, { label: string; private: boolean; planned: number; times: number[] }>();
+	const found = new Map<string, { label: string; private: boolean; planned: number; lines: Set<number>; times: number[] }>();
 	for (const { date, entries } of days) {
 		const blocks = parseWeekNote(week, CalendarDate.fromISO(date).getDay()).blocks.filter(b => b.duration > 0 && b.kind !== 'filler');
-		const spent = new Map<number, number>();
+		const spent = new Map<string, number>();
 		for (const entry of entries) {
 			// « Dents » du matin et du soir : la ligne va au bloc le plus proche
 			const [block] = blocks.filter(b => isSameActivity(b.label, entry.text)).sort((a, b) => Math.abs(a.start - entry.start) - Math.abs(b.start - entry.start));
 			if (!block) continue;
 			// Faite en plusieurs fois dans la journée : le total compte
-			spent.set(block.line, (spent.get(block.line) ?? 0) + entry.end - entry.start);
-			if (!found.has(block.line)) found.set(block.line, { label: block.label, private: Boolean(block.private), planned: block.duration, times: [] });
+			// La même activité écrite pour plusieurs groupes de jours ; « Dents » du soir reste à part de celle du matin
+			const key = `${gapKey({ label: block.label, planned: block.duration })}|${block.start < AFTERNOON}`;
+			spent.set(key, (spent.get(key) ?? 0) + entry.end - entry.start);
+			const known = found.get(key) ?? { label: block.label, private: Boolean(block.private), planned: block.duration, lines: new Set<number>(), times: [] };
+			known.lines.add(block.line);
+			found.set(key, known);
 		}
-		spent.forEach((minutes, line) => found.get(line)?.times.push(minutes));
+		spent.forEach((minutes, key) => found.get(key)?.times.push(minutes));
 	}
-	const enough = [...found].filter(([, f]) => f.times.length >= DAYS_NEEDED);
-	const gaps = enough.map(([line, f]): DurationGap => ({
-		line, source: source[line], label: f.label, private: f.private, planned: f.planned,
+	const enough = [...found.values()].filter(f => f.times.length >= DAYS_NEEDED);
+	const gaps = enough.map((f): DurationGap => ({
+		lines: [...f.lines].sort((a, b) => a - b).map(line => ({ line, source: source[line] })), label: f.label, private: f.private, planned: f.planned,
 		actual: Math.max(5, Math.round(median(f.times) / 5) * 5), days: f.times.length
 	})).filter(g => Math.abs(g.actual - g.planned) >= Math.max(10, g.planned * 0.2)
 		&& !(gapKey(g) in kept && Math.abs(kept[gapKey(g)] - g.actual) < 10));
@@ -115,11 +119,15 @@ export class DayPlannerDurations {
 			const eol = content.includes('\r\n') ? '\r\n' : '\n';
 			const lines = content.split(/\r?\n/);
 			for (const gap of gaps) {
-				// Ligne modifiée depuis la comparaison : elle n'est pas touchée
-				const next = lines[gap.line] === gap.source ? setLineDuration(gap.source, gap.actual) : null;
-				if (next === null) continue;
-				lines[gap.line] = next;
-				applied.push(gap);
+				let changed = false;
+				for (const { line, source } of gap.lines) {
+					// Ligne modifiée depuis la comparaison : elle n'est pas touchée
+					const next = lines[line] === source ? setLineDuration(source, gap.actual) : null;
+					if (next === null) continue;
+					lines[line] = next;
+					changed = true;
+				}
+				if (changed) applied.push(gap);
 			}
 			return applied.length ? lines.join(eol) : content;
 		});

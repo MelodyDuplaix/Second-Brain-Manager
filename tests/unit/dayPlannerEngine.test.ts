@@ -326,3 +326,35 @@ describe('placement', () => {
 		}
 	});
 });
+
+describe('relevé avec un vrai modèle', () => {
+	const at = (h: number, m = 0) => h * 60 + m;
+	const week = parseWeekNote('## Tous les jours\n- 10:00 Nouvelles (30 min, min 15)\n- 12:30 Déjeuner (60 min, essentiel)\n- 14:00 Projet (90 min)\n- 23:30 Coucher\n', 1).blocks;
+
+	it('un bloc replacé plus tard ne disparaît pas au recalcul suivant', () => {
+		const first = planDay({ blocks: week, busy: [{ start: at(13, 5), end: at(13, 30), label: 'courrier' }], now: at(13, 5) });
+		const was = first.blocks.find(b => b.label === 'Nouvelles');
+		expect(was).toBeDefined();
+		const next = planDay({ blocks: week, busy: [{ start: at(13, 5), end: at(13, 30), label: 'courrier' }], now: at(14, 20), previous: first.blocks });
+		expect(next.blocks.find(b => b.label === 'Nouvelles')?.start).toBe(was?.start);
+	});
+
+	it('un ajout « avant » une heure passée est placé quand même', () => {
+		const constraints = { ...emptyConstraints(), add: [{ label: 'nouvelles', duration: 30, latest: at(17) }] };
+		const { blocks, left } = planDay({ blocks: week, busy: [], now: at(17, 3), constraints });
+		expect([...blocks.map(b => b.label), ...left]).toContain('nouvelles');
+	});
+
+	it('« seulement avec » vaut « avec »', () => {
+		const { blocks, unreadable } = parseWeekNote('## Lundi\n- 17:00 Trajet (30 min, seulement avec cours)\n- 18:00 Cours (60 min)\n', 1);
+		expect(unreadable).toEqual([]);
+		expect(blocks[0].onlyWith).toBe('cours');
+	});
+});
+
+it('une lecture demandée après l’heure du coucher repousse le coucher', () => {
+	const { blocks } = parseWeekNote('## Lundi\n- 23:30 Lecture (30 min)\n- 00:30 Coucher\n', 1);
+	const constraints = { ...emptyConstraints(), changes: [{ id: blocks[0].id, start: 24 * 60 + 40, duration: 20 }] };
+	const plan = planDay({ blocks, busy: [], now: 24 * 60 + 20, constraints }).blocks;
+	expect(plan.map(b => `${dayClock(b.start)} ${b.label}`)).toEqual(['00:40 Lecture', '01:00 Coucher']);
+});

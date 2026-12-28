@@ -331,7 +331,7 @@ function readOption(raw: string): Options | null {
 		if (at === undefined) return null;
 		return /^(avant|before)$/.test(bound[1]) ? { latest: at } : { earliest: at };
 	}
-	const condition = /^(avec|with|sans|without)\s+(\S.*)$/.exec(token);
+	const condition = /^(?:(?:seulement|uniquement|only)\s+)?(avec|with|sans|without)\s+(\S.*)$/.exec(token);
 	if (condition) return /^(avec|with)$/.test(condition[1]) ? { onlyWith: condition[2] } : { unless: condition[2] };
 	const duration = readDuration(token);
 	return duration ? { duration } : null;

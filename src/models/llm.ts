@@ -3,6 +3,15 @@ import { ActionProposal } from './actions';
 
 export type LLMProvider = 'gemini' | 'openai' | 'openrouter' | 'infomaniak' | 'ollama' | 'lmstudio' | 'lm-studio';
 
+/** Rendu au modèle avec l'historique : sans lui, il imite le résultat au lieu d'appeler l'outil. */
+export interface ToolTrace {
+	/** Jour où ses identifiants sont valables */
+	day: string;
+	text: string;
+	calls: string;
+	result: string;
+}
+
 export interface ChatMessage {
 	role: 'user' | 'assistant' | 'system';
 	content: string;
@@ -13,6 +22,8 @@ export interface ChatMessage {
 	dayPlan?: boolean;
 	/** Jours dont le planning a changé ; aujourd'hui si absent */
 	planDates?: string[];
+	/** Outil du planning réellement appelé dans cette réponse, et ce qu'il a répondu */
+	trace?: ToolTrace;
 }
 
 export interface LLMConfig {

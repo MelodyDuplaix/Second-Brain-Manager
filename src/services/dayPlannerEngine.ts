@@ -215,7 +215,8 @@ export function planDay(input: PlanInput): PlanResult {
 				requested.add(by.id);
 			}
 			return !by;
-		}).map(a => (a.start === undefined && a.earliest === undefined && askedWords(a.label).evening ? { ...a, earliest: 18 * 60 } : a))
+		}).map(a => (a.start === undefined && a.latest !== undefined && a.latest - a.duration < now ? { ...a, latest: undefined } : a))
+			.map(a => (a.start === undefined && a.earliest === undefined && askedWords(a.label).evening ? { ...a, earliest: 18 * 60 } : a))
 	};
 	const wanted = constrainedBlocks(week, constraints, now).map(b => (requested.has(b.id) ? { ...b, anytime: true } : b));
 	const template = wanted.filter(b => !hasId(removed, b.id));
@@ -247,7 +248,8 @@ export function planDay(input: PlanInput): PlanResult {
 		const conflict = prev.moved ? undefined : taken.filter(o => overlaps(o, prev)).sort((a, b) => a.start - b.start)[0];
 		const end = conflict ? conflict.start : prev.end;
 		const wanted = template.find(b => b.id === id);
-		const enough = prev.kind === 'filler' ? STEP : wanted?.min ?? STEP;
+		// Écourté par un imprévu : il n'en reste peut-être pas assez pour que ça compte
+		const enough = !conflict ? 0 : prev.kind === 'filler' ? STEP : wanted?.min ?? STEP;
 		if (prev.end > prev.start && end - prev.start < enough) continue;
 		placed.push({ ...prev, end });
 		// Déplacé d'un seul morceau, un remplissage ne revient pas en plus à son heure habituelle
@@ -284,7 +286,7 @@ export function planDay(input: PlanInput): PlanResult {
 	const todo = template.filter(b => b.duration > 0 && !hasId(consumed, b.id) && (b.kind === 'filler' || !(alreadyNoted(b) || pointless(b) || routineDone(b))));
 
 	// 3. Fin de journée : dernier repère de la semaine type (coucher), repoussé si une sortie finit plus tard
-	const last = template[template.length - 1];
+	const last = template.filter(b => !b.pinned || b.duration === 0).pop();
 	let dayEnd = last && last.duration === 0 && last.start >= 18 * 60 ? last.start : Math.max(24 * 60, ...template.map(b => b.start + b.duration));
 	const late = taken.filter(o => o.start < dayEnd && o.end > dayEnd);
 	if (late.length) dayEnd = Math.max(...late.map(o => o.end));
@@ -305,6 +307,8 @@ export function planDay(input: PlanInput): PlanResult {
 		if (start < now || !isFree(start, start + b.duration)) continue;
 		place(b, start, start + b.duration);
 		pinned.add(b.id);
+		// Demandé après l'heure du coucher : le coucher suit
+		if (b.start >= 18 * 60) dayEnd = Math.max(dayEnd, start + b.duration);
 	}
 
 	/** Premier trou assez grand à partir de `from`, rempli autant que possible. */
@@ -319,7 +323,20 @@ export function planDay(input: PlanInput): PlanResult {
 		return false;
 	};
 	const later: PlanBlock[] = [];
+	/** Déjà prévu plus tard aujourd'hui, hors de son heure habituelle : il y reste. */
+	const keepSlot = (b: PlanBlock): boolean => {
+		const was = b.floating ? undefined : (input.previous ?? []).find(p => baseId(p.id) === b.id && p.start >= now && p.end > p.start);
+		if (!was) return false;
+		for (let duration = b.duration; duration >= b.min && duration > 0; duration -= STEP) {
+			if (!isFree(was.start, was.start + duration)) continue;
+			place(b, was.start, was.start + duration);
+			return true;
+		}
+		if (!firstGap(b)) left.push(b.label);
+		return true;
+	};
 	const miss = (b: PlanBlock) => {
+		if (keepSlot(b)) return;
 		// Demandé aujourd'hui : l'heure habituelle ne compte plus
 		if (b.anytime) {
 			if (!firstGap(b)) left.push(b.label);
