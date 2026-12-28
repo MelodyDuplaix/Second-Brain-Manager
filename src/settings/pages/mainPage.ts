@@ -20,6 +20,8 @@ import { describeFilter, isPresetModified, restoreDefaultPreset, restoreAllDefau
 import type { CalendarFilterPreset } from '../../services/calendarFilters';
 import { renderRewardsGroups } from './rewardsPage';
 import { FEATURE_DEFINITIONS, isFeatureEnabled } from '../../models/features';
+import { DayPlanOutput } from '../../models/dayPlanner';
+import { DayPlannerService } from '../../services/dayPlannerService';
 import { DelegationFeature, DelegationMode, DELEGATION_LABELS, DELEGATION_MODES } from '../../models/delegation';
 import { ColorRule, PriorityRule, PRIORITY_LEVELS, describeConditions, newRuleId } from '../../services/displayRules';
 import { DisplayRuleModal } from '../displayRuleModal';
@@ -916,6 +918,14 @@ export class MainPage extends BaseSettingsPage {
 			this.renderBriefingContentSettings('evening');
 			this.renderAiPrioritySettings();
 		});
+
+		if (isFeatureEnabled(s, 'dayPlanner')) this.section({
+			id: 'day-planner',
+			name: t('settings.section.dayPlanner'),
+			icon: 'calendar-range',
+			desc: t('settings.section.dayPlannerDesc'),
+			displayValue: () => (s.dayPlanner.output === 'note' ? t('settings.planner.outputNote') : t('settings.planner.outputGhost'))
+		}, () => this.renderDayPlannerSettings());
 
 		// La dictée ne sert que dans l'assistant IA
 		if (isFeatureEnabled(s, 'ai')) this.section({
@@ -2109,6 +2119,67 @@ export class MainPage extends BaseSettingsPage {
 						prefs().length = val as BriefingLength;
 						await this.plugin.saveSettings();
 					});
+				});
+		});
+	}
+
+	private renderDayPlannerSettings(): void {
+		const planner = () => this.plugin.settings.dayPlanner;
+		const group = new SettingGroup(this.containerEl).setHeading(t('settings.section.dayPlanner'), 'calendar-range', t('settings.planner.headingDesc'));
+		group.addSetting((setting: Setting) => {
+			let path: TextComponent | undefined;
+			setting
+				.setName(t('settings.planner.weekNote'))
+				.setDesc(t('settings.planner.weekNoteDesc'))
+				.addText((text) => {
+					path = text;
+					text
+						.setPlaceholder(`${t('planner.weekNoteName')}.md`)
+						.setValue(planner().weekNotePath)
+						.onChange(async (value) => {
+							planner().weekNotePath = value.trim() ? normalizePath(value.trim()) : '';
+							await this.plugin.saveSettings();
+						});
+					new FileSuggest(this.plugin.app, text.inputEl);
+				})
+				.addButton((button) => button.setButtonText(t('settings.planner.weekNoteOpen')).onClick(async () => {
+					try {
+						const file = await DayPlannerService.createWeekNote(this.plugin);
+						path?.setValue(file.path);
+						await this.plugin.app.workspace.getLeaf('tab').openFile(file);
+					} catch (err) {
+						new Notice(err instanceof Error ? err.message : String(err));
+					}
+				}));
+		});
+		group.addSetting((setting: Setting) => {
+			setting
+				.setName(t('settings.planner.output'))
+				.setDesc(t('settings.planner.outputDesc'))
+				.addDropdown((dropdown) => {
+					dropdown
+						.addOption('ghost', t('settings.planner.outputGhost'))
+						.addOption('note', t('settings.planner.outputNote'))
+						.setValue(planner().output)
+						.onChange(async (value) => {
+							planner().output = value as DayPlanOutput;
+							await this.plugin.saveSettings();
+						});
+				});
+		});
+		group.addSetting((setting: Setting) => {
+			setting
+				.setName(t('settings.planner.instructions'))
+				.setDesc(t('settings.planner.instructionsDesc'))
+				.addTextArea((area) => {
+					area.inputEl.rows = 4;
+					area
+						.setPlaceholder(t('settings.planner.instructionsPlaceholder'))
+						.setValue(planner().instructions)
+						.onChange(async (value) => {
+							planner().instructions = value;
+							await this.plugin.saveSettings();
+						});
 				});
 		});
 	}

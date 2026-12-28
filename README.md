@@ -18,6 +18,8 @@ Every task in the plan is a live card: you can complete, pause, postpone or open
 
 ![Morning briefing](docs/images/briefing.png)
 
+Optionally, a **day planner**: type `/planning` in the chat, answer a few questions, and get an hour-by-hour plan based on your typical week, your calendar and what you have already noted. Then change it just by talking: "move the shower to 9".
+
 In the evening, the review sums up the day, asks whether the morning's priority got done, sorts what is left and looks at tomorrow without overloading it. It can save itself to your daily note.
 
 ![Evening review](docs/images/evening-review.png)

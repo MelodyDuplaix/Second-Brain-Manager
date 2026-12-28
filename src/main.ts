@@ -8,6 +8,8 @@ import { CustomMatrixTagMapping, MatrixFeature } from './adapters/matrixAdapter'
 import { TaskSyntaxConfig, DEFAULT_SYNTAX_CONFIG } from './models/syntaxConfig';
 import { BriefingPreferences, DEFAULT_BRIEFING_PREFERENCES, normalizeBriefingPreferences } from './models/briefingPreferences';
 import { BriefingMemory, normalizeBriefingMemory } from './models/briefingMemory';
+import { DEFAULT_DAY_PLANNER_SETTINGS, DayPlanRecord, DayPlannerSettings, normalizeDayPlanRecord, normalizeDayPlannerSettings } from './models/dayPlanner';
+import { DayPlannerService } from './services/dayPlannerService';
 import { DashboardView, VIEW_TYPE_DASHBOARD } from './views/dashboardView';
 import { GamificationHistoryView, VIEW_TYPE_GAMIFICATION_HISTORY } from './views/gamificationHistoryView';
 import { ChatView, VIEW_TYPE_CHAT } from './views/chatView';
@@ -143,6 +145,8 @@ export interface SecondBrainSettings extends TaskSyntaxConfig, GoogleCalendarSet
 	customPromptInstructions: string;
 	/** Profil, objectifs, rythme et forme souhaitée des briefings du matin et du soir. */
 	briefingPrefs: BriefingPreferences;
+	/** Planning de la journée (option) : semaine type et façon de l'afficher. */
+	dayPlanner: DayPlannerSettings;
 	/** Dossier des conversations du chat sauvegardées en notes. */
 	chatFolder: string;
 
@@ -253,6 +257,7 @@ export const DEFAULT_SETTINGS: SecondBrainSettings = {
 
 	customPromptInstructions: '',
 	briefingPrefs: DEFAULT_BRIEFING_PREFERENCES,
+	dayPlanner: DEFAULT_DAY_PLANNER_SETTINGS,
 	chatFolder: 'Conversations IA',
 
 	sttEngine: 'whisper-local',
@@ -292,6 +297,7 @@ interface StoredData {
 	gamificationResetAt?: string;
 	walletBaseline?: WalletBaseline;
 	briefingMemory?: BriefingMemory;
+	dayPlan?: DayPlanRecord;
 }
 
 const DEFAULT_STORED_DATA: StoredData = {
@@ -608,10 +614,13 @@ export default class SecondBrainPlugin extends Plugin {
 		// fichier. On revérifie donc à chaque retour sur la fenêtre (lecture de data.json, peu coûteuse).
 		this.registerDomEvent(window, 'focus', () => ownDataChanged());
 
+		// Planning écrit dans la note du jour : une ligne déplacée à la main se voit aussi dans le chat
+		const planNoteChanged = debounce(() => void DayPlannerService.syncNote(this), 1500, true);
 		// Écouteur automatique de complétion de tâches dans les fichiers Markdown
 		this.registerEvent(
 			this.app.vault.on('modify', async (file) => {
 				if (file instanceof TFile && file.extension === 'md') {
+					if (DayPlannerService.current(this)?.blocks.some(b => b.raw)) planNoteChanged();
 					await this.checkFileForCompletedTasks(file);
 				}
 			})
@@ -740,6 +749,19 @@ export default class SecondBrainPlugin extends Plugin {
 		});
 	}
 
+	/** Le planning de la journée a changé : calendrier, cartes du briefing et du chat. */
+	public refreshDayPlanViews(): void {
+		this.app.workspace.getLeavesOfType(VIEW_TYPE_TASK_CALENDAR).forEach(leaf => {
+			if (leaf.view instanceof TaskCalendarView) leaf.view.refreshDayPlan();
+		});
+		this.app.workspace.getLeavesOfType(VIEW_TYPE_BRIEFING).forEach(leaf => {
+			if (leaf.view instanceof BriefingView) leaf.view.refreshDayPlan();
+		});
+		this.app.workspace.getLeavesOfType(VIEW_TYPE_CHAT).forEach(leaf => {
+			if (leaf.view instanceof ChatView) leaf.view.refreshDayPlan();
+		});
+	}
+
 	/** Recharge la vue des pièces et trophées (ex. après activation / désactivation des quadrants). */
 	public refreshGamificationViews(): void {
 		this.app.workspace.getLeavesOfType(VIEW_TYPE_GAMIFICATION_HISTORY).forEach(leaf => {
@@ -800,7 +822,8 @@ export default class SecondBrainPlugin extends Plugin {
 		ai: [VIEW_TYPE_CHAT],
 		briefings: [VIEW_TYPE_BRIEFING, VIEW_TYPE_EVENING_REVIEW],
 		gamification: [VIEW_TYPE_GAMIFICATION_HISTORY],
-		delegated: []
+		delegated: [],
+		dayPlanner: []
 	};
 
 	public isFeatureEnabled(key: FeatureKey): boolean {
@@ -868,6 +891,7 @@ export default class SecondBrainPlugin extends Plugin {
 			{ feature: 'briefings', command: { id: 'ouvrir-briefing', name: t('command.openBriefing'), callback: () => void this.activateBriefingView() } },
 			{ feature: 'briefings', command: { id: 'ouvrir-revue-soir', name: t('command.openEveningReview'), callback: () => void this.activateEveningReviewView() } },
 			{ feature: 'briefings', command: { id: 'ouvrir-reprise-pause', name: t('command.resumeAfterBreak'), callback: () => void this.activateRecoveryView() } },
+			{ feature: 'dayPlanner', command: { id: 'planifier-ma-journee', name: t('command.planDay'), icon: 'calendar-range', callback: () => void this.startDayPlanning() } },
 			{ feature: 'ai', command: { id: 'ouvrir-chat-ia', name: t('command.openChat'), callback: () => void this.activateChatView() } },
 			{
 				feature: 'ai',
@@ -1469,6 +1493,22 @@ export default class SecondBrainPlugin extends Plugin {
 		await this.activateTaskCalendarView('sidebar');
 	}
 
+	/** Planning de la journée : conversation « /planning », ou calcul direct si l'IA est désactivée. */
+	public async startDayPlanning(): Promise<void> {
+		if (!this.isFeatureEnabled('ai')) {
+			try {
+				await DayPlannerService.run(this);
+				new Notice(t('planner.updated'));
+			} catch (err) {
+				new Notice(t('planner.failed', { message: err instanceof Error ? err.message : String(err) }));
+			}
+			return;
+		}
+		await this.activateChatView();
+		const view = this.getLeavesByViewType(VIEW_TYPE_CHAT)[0]?.view;
+		if (view instanceof ChatView) await view.startPlanning();
+	}
+
 	async activateChatView() {
 		if (this.featureUnavailable('ai')) return;
 		const { workspace } = this.app;
@@ -1539,6 +1579,7 @@ export default class SecondBrainPlugin extends Plugin {
 			this.settings.startupSidebarViews = [...merged];
 		}
 		this.settings.briefingPrefs = normalizeBriefingPreferences(this.settings.briefingPrefs);
+		this.settings.dayPlanner = normalizeDayPlannerSettings(this.settings.dayPlanner);
 		// Les premières valeurs fixes (32 768 / 8 192, version de développement) deviennent « auto » selon le fournisseur
 		if (this.settings.llmContextWindow === 32768 && this.settings.llmMaxOutputTokens === 8192) {
 			this.settings.llmContextWindow = AUTO_LIMIT;
@@ -1574,7 +1615,8 @@ export default class SecondBrainPlugin extends Plugin {
 			deletedPurchases: raw.deletedPurchases || {},
 			gamificationResetAt: raw.gamificationResetAt,
 			walletBaseline: raw.walletBaseline,
-			briefingMemory: raw.briefingMemory ? normalizeBriefingMemory(raw.briefingMemory) : undefined
+			briefingMemory: raw.briefingMemory ? normalizeBriefingMemory(raw.briefingMemory) : undefined,
+			dayPlan: normalizeDayPlanRecord(raw.dayPlan)
 		};
 
 		GamificationService.ensureDataStructures(this.pluginData);
@@ -1608,7 +1650,8 @@ export default class SecondBrainPlugin extends Plugin {
 			deletedPurchases: this.pluginData.deletedPurchases || {},
 			gamificationResetAt: this.pluginData.gamificationResetAt,
 			walletBaseline: this.pluginData.walletBaseline,
-			briefingMemory: this.pluginData.briefingMemory
+			briefingMemory: this.pluginData.briefingMemory,
+			dayPlan: this.pluginData.dayPlan
 		};
 	}
 
@@ -1632,6 +1675,7 @@ export default class SecondBrainPlugin extends Plugin {
 		this.pluginData.gamificationResetAt = data.gamificationResetAt;
 		this.pluginData.walletBaseline = data.walletBaseline;
 		this.pluginData.briefingMemory = data.briefingMemory;
+		this.pluginData.dayPlan = data.dayPlan;
 		GamificationService.ensureDataStructures(this.pluginData);
 	}
 

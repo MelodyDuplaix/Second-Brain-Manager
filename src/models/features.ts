@@ -3,7 +3,7 @@ import { t } from '../i18n';
    Grandes fonctionnalités activables : calendrier, IA, briefings, gamification, tâches données
    ========================================================================== */
 
-export type FeatureKey = 'calendar' | 'ai' | 'briefings' | 'gamification' | 'delegated';
+export type FeatureKey = 'calendar' | 'ai' | 'briefings' | 'gamification' | 'delegated' | 'dayPlanner';
 
 /**
  * Réglages d'activation. Absent : valeur par défaut de la fonctionnalité
@@ -15,6 +15,7 @@ export interface FeatureSettings {
 	featureBriefingsEnabled: boolean;
 	featureGamificationEnabled: boolean;
 	featureDelegatedTasksEnabled: boolean;
+	featureDayPlannerEnabled: boolean;
 }
 
 export const DEFAULT_FEATURE_SETTINGS: FeatureSettings = {
@@ -22,7 +23,8 @@ export const DEFAULT_FEATURE_SETTINGS: FeatureSettings = {
 	featureAiEnabled: true,
 	featureBriefingsEnabled: true,
 	featureGamificationEnabled: true,
-	featureDelegatedTasksEnabled: false
+	featureDelegatedTasksEnabled: false,
+	featureDayPlannerEnabled: false
 };
 
 export interface FeatureDefinition {
@@ -78,6 +80,15 @@ export const FEATURE_DEFINITIONS: FeatureDefinition[] = [
 		icon: 'user-check',
 		desc: t('feat.delegatedDesc'),
 		includes: t('feat.delegatedIncludes'),
+		defaultEnabled: false
+	},
+	{
+		key: 'dayPlanner',
+		setting: 'featureDayPlannerEnabled',
+		name: t('feat.dayPlanner'),
+		icon: 'calendar-range',
+		desc: t('feat.dayPlannerDesc'),
+		includes: t('feat.dayPlannerIncludes'),
 		defaultEnabled: false
 	}
 ];

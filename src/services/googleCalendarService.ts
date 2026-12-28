@@ -699,7 +699,7 @@ export class GoogleCalendarService {
 	 * heure de début et titre. Les agendas d'autres personnes et les agendas ignorés sont écartés.
 	 */
 	/** Événement d'un agenda de l'utilisateur (principal ou secondaire), pas de l'agenda de quelqu'un d'autre. */
-	private static isOwnEvent(ev: GoogleCalendarEvent, settings?: GoogleCalendarSettings): boolean {
+	public static isOwnEvent(ev: GoogleCalendarEvent, settings?: GoogleCalendarSettings): boolean {
 		const defaultCalId = settings?.defaultCalendarId || 'primary';
 		const calendarsConfig: Record<string, CalendarConfig> = settings?.calendarsConfig || {};
 		const calId = ev.calendarId;

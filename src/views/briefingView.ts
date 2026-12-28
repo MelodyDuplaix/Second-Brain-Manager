@@ -18,6 +18,8 @@ import { localDateStr } from '../services/briefingContext';
 import { DEFAULT_BRIEFING_PREFERENCES } from '../models/briefingPreferences';
 import { DecisionList, PlanCardsContext, renderAdvance, renderAgenda, renderInbox, renderPlan, renderPreviousFocus, renderStalledGoals, renderUpcoming } from './briefingPlanCards';
 
+import { DayPlanCard } from './dayPlanCard';
+import { DayPlannerService } from '../services/dayPlannerService';
 import { asyncHandler } from '../utils/asyncHandler';
 import { cleanAiMarkdown } from '../utils/text';
 import { keepInputAboveKeyboard } from '../utils/keyboardInset';
@@ -37,6 +39,7 @@ export class BriefingView extends ItemView {
 	private selectedPriorityFiles: string[] = [];
 	private selectedPriorityTags: string[] = [];
 	private customAdhocPriority = '';
+	private dayPlanCard: DayPlanCard | null = null;
 	/** Jour pour lequel le mode reprise a été demandé (commande « Reprendre après une pause ») */
 	private recoveryRequestedFor: string | null = null;
 
@@ -88,6 +91,11 @@ export class BriefingView extends ItemView {
 		this.generatedBriefingText = '';
 		this.briefingVaultData = null;
 		await this.render();
+	}
+
+	/** Le planning a changé ailleurs (calendrier, commande) : la carte suit. */
+	public refreshDayPlan(): void {
+		this.dayPlanCard?.render();
 	}
 
 	private isRecoveryRequested(): boolean {
@@ -520,6 +528,12 @@ export class BriefingView extends ItemView {
 			renderPreviousFocus(display, data.previousFocus, plan, ctx);
 
 			renderAgenda(display, agenda, ctx, planTasks);
+			this.dayPlanCard = null;
+			if (this.plugin.isFeatureEnabled('dayPlanner')) {
+				DayPlannerService.setBriefingTasks(planTasks.map(tk => tk.title));
+				this.dayPlanCard = new DayPlanCard(display, this.plugin);
+				this.dayPlanCard.render();
+			}
 			const firstStepEl = renderPlan(display, plan, ctx);
 			const firstStepText = firstStepEl?.querySelector<HTMLElement>('.sbm-plan-first-step-text') ?? null;
 			// Avec une tâche principale, la réponse a deux parties : « PREMIER PAS : … » puis « À NOTER : … »

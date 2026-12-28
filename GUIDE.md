@@ -4,6 +4,7 @@ This guide covers every feature, including the shortcuts and gestures that are e
 
 - [Tasks: the syntax the plugin reads](#tasks-the-syntax-the-plugin-reads)
 - [Morning briefing](#morning-briefing)
+- [Day planner](#day-planner)
 - [Evening review](#evening-review)
 - [Calendar](#calendar)
 - [AI chat](#ai-chat)
@@ -79,6 +80,53 @@ Good to know:
 - **Nothing is created behind your back**: changes are proposed and you check what to apply. Proposals that duplicate an existing task or appointment are dropped. Accepted tasks go into the note's body (never its properties), at the end of its task section or under the heading set in *Settings → General → New tasks section*.
 - **Daily note**: by default, starting the briefing creates today's daily note from your template and opens it (*Settings → General*). On mobile, the briefing panel stays open.
 - What the AI receives matches your setup: without Google Calendar, rewards or quadrants, it doesn't mention them. A quiet day gives a short briefing.
+
+---
+
+## Day planner
+
+An option, off by default: *Settings → Features → Day planner*. Type `/planning` in the AI chat (or run **Plan my day**): the AI asks you a few questions, then gives you an hour-by-hour plan for the rest of the day.
+
+1. **Describe your typical week** in a note (*Settings → Day planner → Create or open* writes an example to adapt). One heading per day or group of days (`Monday, Tuesday`, `Monday to Friday`, `Every day except Sunday`), one line per activity:
+
+   ```markdown
+   ## Every day
+   - 12:30 Lunch (60 min, min 30, essential)
+   - 14:00 - 17:00 Projects (min 60, tasks)
+   - 17:00 - 19:30 Free time (filler)
+   - 23:00 Bedtime
+   ```
+
+   | Option | Effect |
+   | --- | --- |
+   | `45 min`, `min 20` | Duration, and the shortest one accepted |
+   | `essential` | Placed first, as close to its time as possible |
+   | `fixed` | Never moves |
+   | `filler` | Takes the time that is left |
+   | `tasks` | Receives the briefing's tasks, main task first |
+   | `private` | Name never sent when reading your constraints, nor written to the daily note |
+   | `with sport`, `without sport` | Only on days when the activity named in this note takes place, or doesn't: "no sport today" then switches to the other version of the evening |
+   | `before 17:00`, `after 10:00`, `between 11:00 and 15:00` | Limits |
+
+   Without options, an activity can move later or get shorter (down to its `min`). A line without a duration is a marker; the last one of the evening is the end of the day.
+2. **Type `/planning`**, alone or with what you already know: `/planning meeting from 2 to 3, restaurant tonight, tired`. The AI only asks what changes the plan and that it can't know: have you eaten, is tonight's class on, anything else to do? Answer in your own words.
+3. **Get the plan.** The AI passes your answers on; the plugin picks the times. The plan appears under the answer, in the calendar and on the briefing's **Day plan** card.
+4. **Change it as you talk**, in any chat conversation, without typing the command again: "move the shower to 9 pm", "I'm done with the housework", "the meeting is at 3 after all", "what about lunch?", "I'm exhausted". Only that change is applied; the answer lists exactly what moved, and the plan under it stays up to date. "Undo that" or the **Undo** button goes back one step.
+
+Once the day has a plan, `/planning add the laundry` only changes what you ask, like any other message. To start over from your typical week, say so: `/planning redo everything`. What you removed or changed today is then forgotten, what you marked as done isn't.
+
+*Settings → Day planner → Instructions for the AI* adds your own rules to every `/planning`: what it should always ask, or what it should know about your days.
+
+The planner uses the time of day: essential routines (brushing your teeth, shower) more than an hour past their time are assumed done, but meals are always asked about. If a routine isn't done, say so.
+
+The plan works around your own Google Calendar appointments and the timed lines of your daily note. An activity you have already logged is not planned again (a restaurant counts as dinner). An activity whose usual time is taken goes into a later gap if there is one, and one you ask for in the chat can go anywhere in the rest of the day. What doesn't fit is listed once, with nothing to catch up on.
+
+**Where the plan goes** (*Settings → Day planner*):
+
+- **See-through blocks** (default): dashed blocks in the calendar. Drag one to move it, pull its edge to resize it, or click it to log it in the daily note, remove it, or create something else there; the card can bring removed blocks back. The rest is gone the next day.
+- **Lines in the daily note**: written straight into the section read by the calendar. Rearrange the day yourself: change the times of a line, or drag its block in the calendar, and it stays exactly where you put it while the rest of the plan works around it at the next change. You can still move it from the chat. A line you delete doesn't come back that day, one you rename or complete becomes yours, and your own lines are never changed. "I'm done with…" keeps the line and ends it at the current time. Only redoing the whole plan puts moved lines back to their usual time. Private blocks stay see-through. A time after midnight goes below the evening's lines.
+
+While the option is on, every message sent to the chat also gives the AI the names of the usual activities (except private ones), the times already taken without the titles of your appointments, the timed lines already in today's note (unless that note is excluded in the AI privacy settings), the current plan and the briefing's tasks, so that it can change the plan at any time. The typical week is an ordinary note: exclude it in the AI privacy settings if the chat should not read it directly.
 
 ---
 
@@ -185,7 +233,7 @@ Command **Open AI chat**, or the robot icon.
 - **Suggestions** at the top start common requests: *Make sense of this note*, *Contacts & meetings*, *Today's focus*.
 - **Add context**: the **@ Add context** button, or type `@` in the message, to attach notes. **+ Active note** attaches the note you are on.
 - **Excluded folders**: folders excluded in the settings are invisible to the AI. A note with an excluded tag is never sent either; its tasks still show up in the briefings, unless a task carries the tag itself. **+ Excluded folder** (or `/include`, or the command *Temporarily include an excluded folder in the chat*) opens one up for the current conversation. Click ✕ on it to take access back.
-- **Slash commands**: type `/` to see them. `/ActionName some text` runs one of your [AI actions](#ai-actions-on-notes) on that text, `/ActionName` alone runs it on the active note. The result shows up in the conversation with a button to apply it.
+- **Slash commands**: type `/` to see them. With the [day planner](#day-planner) on, `/planning` prepares your day with you. `/ActionName some text` runs one of your [AI actions](#ai-actions-on-notes) on that text, `/ActionName` alone runs it on the active note. The result shows up in the conversation with a button to apply it.
 - `Enter` sends, `Shift+Enter` adds a new line. The model menu under the input switches model for the next messages, and the microphone starts [dictation](#voice-dictation).
 - **Proposals**: when the assistant wants to change something (create a note or a task, edit a section, move or link notes, update a task, create a calendar event), it shows a **suggested plan** instead of doing it. Each line has its own buttons (*Apply*, *Tomorrow*, *Today*, *No date*, quadrant, *Edit*) and a checkbox. **Apply selected changes** applies the checked ones. Updates show the old value next to the new one.
 - **Messages**: copy, regenerate or delete any answer, edit your own messages. The view doesn't force-scroll while you read further up; a button brings you back down.
@@ -263,7 +311,7 @@ The microphone in the chat and the briefing turns speech into text. In *Settings
 ## Settings
 
 - **Search settings** finds any setting, sub-pages included.
-- **Features**: turn whole parts of the plugin on or off (calendar, AI, briefings, gamification, people in tasks). A feature that is off disappears from the ribbon, the command palette, the settings and the AI's instructions. Nothing is deleted.
+- **Features**: turn whole parts of the plugin on or off (calendar, AI, briefings, gamification, people in tasks, day planner). A feature that is off disappears from the ribbon, the command palette, the settings and the AI's instructions. Nothing is deleted.
 - **General**: density (*Comfortable*, *Compact*, *Very compact*) for every view, views opened at startup, folders (journal, inbox, templates…), daily note template, new tasks section.
 - **Tasks**: syntax and prefixes, priorities, statuses, pausing, Eisenhower matrix, exclusions, people.
 - **Calendar**: time grid, daily-note entries, colors, display rules, filter presets.
@@ -271,6 +319,7 @@ The microphone in the chat and the briefing turns speech into text. In *Settings
 - **Energy**: the daily energy gauge and your capacity.
 - **Artificial intelligence**: API keys (stored in Obsidian's secret storage), provider and model, context window and answer length, AI actions, privacy.
 - **Briefings & reviews**: your profile and goals, working days, tone and sections of the briefing and the review.
+- **Day planner** (when the feature is on): typical week note, see-through blocks or lines in the daily note, instructions for the AI.
 - **Voice dictation** and **Gamification & shop**.
 
 The interface follows Obsidian's language (English or French). Built-in names you haven't changed (actions, presets) follow it too.

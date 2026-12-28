@@ -2,6 +2,7 @@ import { t, dateLocale } from '../i18n';
 import type { App } from 'obsidian';
 import { ObsidianTask } from '../models/task';
 import type { BriefingMemory } from '../models/briefingMemory';
+import type { DayPlanRecord } from '../models/dayPlanner';
 import {
 	Wallet,
 	Reward,
@@ -39,6 +40,8 @@ export interface PluginData {
 	walletBaseline?: WalletBaseline;
 	/** Mémoire des briefings (tâche principale du jour, propositions mises de côté) */
 	briefingMemory?: BriefingMemory;
+	/** Planning de la journée (option) : celui du jour seulement */
+	dayPlan?: DayPlanRecord;
 }
 
 export class GamificationService {

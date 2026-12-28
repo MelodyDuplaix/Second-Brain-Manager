@@ -1,0 +1,88 @@
+import { Menu, Notice, setIcon } from 'obsidian';
+import { t } from '../i18n';
+import type SecondBrainPlugin from '../main';
+import { PlacedBlock } from '../models/dayPlanner';
+import { DayPlannerService, blockTime } from '../services/dayPlannerService';
+import { asyncHandler } from '../utils/asyncHandler';
+
+/** Menu d'un bloc transparent : fait, retiré, ou journée à recalculer. */
+export function openPlanBlockMenu(plugin: SecondBrainPlugin, block: PlacedBlock, evt: MouseEvent, createHere?: () => void): void {
+	const run = (action: () => Promise<void>) => () => {
+		action().catch((err: unknown) => new Notice(err instanceof Error ? err.message : String(err)));
+	};
+	const menu = new Menu();
+	menu.addItem(item => item.setTitle(block.private ? t('planner.donePrivate') : t('planner.done')).setIcon('check')
+		.onClick(run(() => DayPlannerService.markDone(plugin, block.id))));
+	menu.addItem(item => item.setTitle(t('planner.remove')).setIcon('x')
+		.onClick(run(() => DayPlannerService.remove(plugin, block.id))));
+	menu.addSeparator();
+	if (createHere) menu.addItem(item => item.setTitle(t('planner.createHere')).setIcon('plus').onClick(createHere));
+	menu.addItem(item => item.setTitle(t('command.planDay')).setIcon('calendar-range')
+		.onClick(() => void plugin.startDayPlanning()));
+	menu.showAtMouseEvent(evt);
+}
+
+/** Carte du planning, dans le briefing ou sous une réponse du chat. */
+export class DayPlanCard {
+	private readonly el: HTMLElement;
+	private readonly body: HTMLElement;
+	private readonly undo: HTMLButtonElement;
+
+	constructor(parent: HTMLElement, private plugin: SecondBrainPlugin, inChat = false) {
+		const el = this.el = parent.createDiv({ cls: 'sbm-plan-section sbm-day-plan' });
+		const header = el.createDiv({ cls: 'sbm-plan-section-header' });
+		setIcon(header.createSpan({ cls: 'sbm-plan-section-icon' }), 'calendar-range');
+		header.createSpan({ cls: 'sbm-plan-section-title', text: t('planner.title') });
+		this.undo = header.createEl('button', { cls: 'sbm-plan-header-btn', text: t('planner.undo') });
+		this.undo.setAttribute('aria-label', t('planner.undoDesc'));
+		this.undo.addEventListener('click', asyncHandler(async () => { await DayPlannerService.undo(plugin); }));
+		if (!inChat) {
+			header.createEl('button', { cls: 'sbm-plan-header-btn', text: t('command.planDay') })
+				.addEventListener('click', () => void plugin.startDayPlanning());
+		}
+		this.body = el.createDiv({ cls: 'sbm-plan-section-body' });
+	}
+
+	remove(): void {
+		this.el.remove();
+	}
+
+	render(): void {
+		this.body.empty();
+		this.undo.toggle(DayPlannerService.canUndo());
+		const record = DayPlannerService.current(this.plugin);
+		if (!record) {
+			this.body.createDiv({ cls: 'sbm-plan-empty', text: t('planner.none') });
+			return;
+		}
+		const notes = this.body.createDiv({ cls: 'sbm-day-plan-notes' });
+		record.understood.forEach(line => notes.createDiv({ text: line }));
+		const removed = record.removed.filter(id => !record.done.includes(id)).length;
+		if (removed) {
+			const row = notes.createDiv({ cls: 'sbm-day-plan-removed' });
+			row.createSpan({ text: t('planner.removedCount', { count: removed }) });
+			const back = row.createEl('button', { cls: 'sbm-decision-btn', text: t('planner.restore') });
+			back.addEventListener('click', asyncHandler(async () => {
+				back.disabled = true;
+				await DayPlannerService.run(this.plugin, { restart: true });
+			}));
+		}
+
+		const list = this.body.createDiv({ cls: 'sbm-plan-agenda' });
+		const now = new Date();
+		const minutes = now.getHours() * 60 + now.getMinutes() + (now.getHours() < 5 ? 24 * 60 : 0);
+		for (const block of record.blocks.filter(b => !b.gone)) {
+			const row = list.createDiv({ cls: 'sbm-plan-agenda-row' });
+			row.toggleClass('is-past', block.end < minutes);
+			row.createSpan({ cls: 'sbm-plan-agenda-time', text: blockTime(block) });
+			row.createSpan({ cls: 'sbm-plan-agenda-title', text: block.label });
+			if (block.raw) continue;
+			const more = row.createEl('button', { cls: 'sbm-plan-row-more clickable-icon' });
+			setIcon(more, 'more-horizontal');
+			more.setAttribute('aria-label', t('planner.more', { label: block.label }));
+			more.addEventListener('click', (evt) => openPlanBlockMenu(this.plugin, block, evt));
+		}
+		if (!record.blocks.length) this.body.createDiv({ cls: 'sbm-plan-empty', text: t('planner.empty') });
+		if (record.left.length) this.body.createDiv({ cls: 'sbm-plan-empty', text: t('planner.left', { labels: record.left.join(', ') }) });
+	}
+}

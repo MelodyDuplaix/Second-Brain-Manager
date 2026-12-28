@@ -83,7 +83,9 @@ import { applyRuleColorTo, taskRuleSubject } from '../services/ruleStyling';
 import { getTaskExclusionRules } from '../services/taskExclusionService';
 import { TaskStatusRegistry } from '../models/taskStatusRegistry';
 import SecondBrainPlugin from '../main';
-import { DAY_START } from '../models/dayPlanner';
+import { DAY_START, PlacedBlock } from '../models/dayPlanner';
+import { DayPlannerService, blockTime } from '../services/dayPlannerService';
+import { openPlanBlockMenu } from './dayPlanCard';
 
 import { asyncHandler } from '../utils/asyncHandler';
 export const VIEW_TYPE_TASK_CALENDAR = 'sbm-task-calendar-view';
@@ -93,7 +95,7 @@ type LayoutSize = 'compact' | 'medium' | 'wide';
 
 /** Élément placé dans la grille horaire (événement Google minuté ou entrée de note quotidienne). */
 interface TimedItem {
-	kind: 'event' | 'entry';
+	kind: 'event' | 'entry' | 'plan';
 	key: string;
 	day: string;
 	/** Minutes depuis minuit sur ce jour */
@@ -105,6 +107,8 @@ interface TimedItem {
 	point: boolean;
 	event?: GoogleCalendarEvent;
 	entry?: DailyEntry;
+	/** Bloc transparent du planning de la journée */
+	plan?: PlacedBlock;
 	col: number;
 	cols: number;
 }
@@ -679,6 +683,11 @@ export class TaskCalendarView extends ItemView {
 		}
 		this.renderUnlessBusy();
 		if (this.googleReady() && this.state.showEvents) await this.refreshEvents(true);
+	}
+
+	/** Le planning de la journée a changé : rien à relire, ni les notes ni l'agenda. */
+	public refreshDayPlan(): void {
+		this.requestRender();
 	}
 
 	/* ======================================================================
@@ -1577,6 +1586,20 @@ export class TaskCalendarView extends ItemView {
 		this.renderUnlessBusy();
 	}
 
+	/** Bloc transparent déplacé ou étiré : le planning garde l'heure choisie. */
+	private async movePlanBlock(item: TimedItem, el: HTMLElement, gridDay: string, gridStart: number, gridEnd: number): Promise<void> {
+		const block = item.plan as PlacedBlock;
+		const shift = CalendarDate.diffDays(DayPlannerService.currentDate(), gridDay) * 1440;
+		if (gridStart + shift === block.start && gridEnd + shift === block.end) return;
+		if (gridDay === item.day) this.placeGridItemEl(el, gridStart, gridEnd);
+		try {
+			if (!(await DayPlannerService.moveBlock(this.plugin, block.id, gridStart + shift, gridEnd + shift))) new Notice(t('planner.todayOnly'));
+		} catch (err) {
+			new Notice(t('cal.moveFailed', { message: err instanceof Error ? err.message : String(err) }));
+		}
+		this.renderUnlessBusy();
+	}
+
 	private openEntryModal(entry?: DailyEntry, draft?: Partial<DailyEntryDraft>): void {
 		this.hidePeek();
 		if (entry) {
@@ -2343,8 +2366,8 @@ export class TaskCalendarView extends ItemView {
 			const col = grid.createDiv({ cls: 'sbm-tcal-tg-col' });
 			this.decorateDayCell(col, day);
 			col.dataset.gridDay = day;
-			const items = this.layoutTimedItems(this.timedItemsFor(day), hh);
-			items.forEach(item => this.renderGridItem(col, item, startH, endH, hh));
+			const items = this.layoutTimedItems([...this.timedItemsFor(day), ...this.planItems(day, startH, endH)], hh);
+			items.forEach(item => (item.plan ? this.renderPlanBlock(col, item, startH, endH, hh) : this.renderGridItem(col, item, startH, endH, hh)));
 			if (day === nowCell.day) col.createDiv({ cls: 'sbm-tcal-tg-now' });
 			col.addEventListener('pointerdown', (e) => this.onGridPointerDown(e, col, day));
 			// Appui long au doigt sur un créneau vide : il sélectionne, pas de menu natif
@@ -2371,6 +2394,69 @@ export class TaskCalendarView extends ItemView {
 		const target = remembered ?? Math.max(0, (Math.min(focusHour, endH - 1) - startH) * hh);
 		scroller.scrollTop = target;
 		if (scroller.clientHeight > 0) this.gridScroll = { top: target, hourHeight: hh };
+	}
+
+	/** Blocs du planning encore transparents (pas écrits dans la note), pour la journée en cours. */
+	private planBlocks(day: string): PlacedBlock[] {
+		if (!this.entriesEnabled()) return [];
+		if (day !== DayPlannerService.currentDate()) return [];
+		return (DayPlannerService.current(this.plugin, day)?.blocks ?? []).filter(b => !b.raw);
+	}
+
+	private planItems(day: string, startH: number, endH: number): TimedItem[] {
+		// Grille qui s'arrête à minuit : la fin de soirée se lit en haut de la colonne du lendemain
+		const eve = this.gridSpill() > 0 ? [] : this.planBlocks(CalendarDate.addDays(day, -1)).map(block => ({ block, shift: 1440 }));
+		return [...this.planBlocks(day).map(b => ({ block: b, shift: 0 })), ...eve].map(({ block, shift }): TimedItem => ({
+			kind: 'plan', key: `plan::${block.id}`, day, start: block.start - shift, end: block.end - shift,
+			clippedStart: false, clippedEnd: false, point: block.end === block.start, plan: block, col: 0, cols: 1
+		})).filter(i => (i.point ? i.start >= startH * 60 : i.end > startH * 60) && i.start < endH * 60);
+	}
+
+	/**
+	 * Bloc transparent du planning de la journée. Il se déplace et s'étire comme les autres ; un
+	 * clic ouvre son menu, qui permet aussi de créer autre chose à cet endroit.
+	 */
+	private renderPlanBlock(col: HTMLElement, item: TimedItem, startH: number, endH: number, hh: number): void {
+		const block = item.plan as PlacedBlock;
+		const marker = item.point;
+		const top = Math.max(startH * 60, item.start);
+		const el = col.createDiv({ cls: 'sbm-tcal-tg-plan' });
+		const height = marker ? 18 : Math.max(18, (Math.min(endH * 60, item.end) - top) / 60 * hh - 2);
+		el.style.top = `${(top - startH * 60) / 60 * hh + 1}px`;
+		el.style.height = `${height}px`;
+		el.style.left = `calc(${(item.col / item.cols) * 100}% + 2px)`;
+		el.style.width = `calc(${100 / item.cols}% - 4px)`;
+		el.toggleClass('is-marker', marker);
+		el.toggleClass('is-short', height < 34);
+		el.createSpan({ cls: 'sbm-tcal-tg-item-time', text: blockTime(block) });
+		el.createSpan({ cls: 'sbm-tcal-tg-item-title', text: block.label });
+		el.addEventListener('pointerdown', (e) => this.onGridItemPointerDown(e, item, el, 'move'));
+		if (!marker && !this.touchUi) {
+			if (height >= 34) this.addGridEdgeBand(el, item, 'start');
+			this.addGridEdgeBand(el, item, 'end');
+		}
+		const openMenu = (e: MouseEvent) => {
+			if (Date.now() < this.suppressClickUntil) return;
+			openPlanBlockMenu(this.plugin, block, e, marker ? undefined : () => this.openCreateMenu(e, item.day, item.start, item.end, true));
+		};
+		el.addEventListener('click', openMenu);
+		el.addEventListener('contextmenu', (e) => {
+			e.preventDefault();
+			e.stopPropagation();
+			if (!this.isTouchHold()) openMenu(e);
+		});
+		this.addPlanMenu(el, block);
+	}
+
+	private addPlanMenu(el: HTMLElement, block: PlacedBlock): void {
+		const more = el.createEl('button', { cls: 'sbm-tcal-tg-plan-more clickable-icon' });
+		setIcon(more, 'more-horizontal');
+		more.setAttribute('aria-label', t('planner.more', { label: block.label }));
+		more.addEventListener('pointerdown', (e) => e.stopPropagation());
+		more.addEventListener('click', (e) => {
+			e.stopPropagation();
+			openPlanBlockMenu(this.plugin, block, e);
+		});
 	}
 
 	/** Événements minutés et entrées d'un jour, en minutes sur ce jour. */
@@ -2797,7 +2883,7 @@ export class TaskCalendarView extends ItemView {
 				: null;
 			this.setGridDropCell(d, 'allDayTarget', cell && this.rootEl.contains(cell) ? cell : null);
 			// Jour du ruban : le bloc y passe en gardant ses heures
-			const dayCell = d.allDayTarget
+			const dayCell = d.allDayTarget || d.item.plan
 				? null
 				: under?.closest<HTMLElement>(GRID_DAY_TARGETS) ?? this.stripPillAt(d);
 			this.setGridDropCell(d, 'dayTarget', dayCell?.dataset.dropDate && this.rootEl.contains(dayCell) ? dayCell : null);
@@ -3053,7 +3139,7 @@ export class TaskCalendarView extends ItemView {
 		const d = this.gridDrag;
 		if (!d || e.pointerId !== d.pointerId) return;
 		const wasActive = d.active;
-		const { item, mode, targetDay, targetStart, targetEnd, dayItems } = d;
+		const { item, el, mode, targetDay, targetStart, targetEnd, dayItems } = d;
 		const shifts = [...d.shifts];
 		const allDayDate = d.allDayTarget?.dataset.dropDate;
 		const otherDay = d.dayTarget?.dataset.dropDate;
@@ -3086,6 +3172,8 @@ export class TaskCalendarView extends ItemView {
 				await this.moveEntry(entry, targetDay, targetStart, end === targetStart ? null : end);
 			} else if (item.event) {
 				await this.moveEventTo(item.event, targetDay, targetStart, targetEnd);
+			} else if (item.plan) {
+				await this.movePlanBlock(item, el, targetDay, targetStart, targetEnd);
 			}
 			// Puis les voisins poussés, un par un : chaque écriture relit la note ou appelle l'agenda
 			await this.applyPushShifts(shifts, dayItems, targetDay);
@@ -3212,7 +3300,7 @@ export class TaskCalendarView extends ItemView {
 
 	private onGridPointerDown(e: PointerEvent, col: HTMLElement, day: string): void {
 		if (e.button !== 0 || this.drag || this.gridDrag) return;
-		if ((e.target as HTMLElement).closest('.sbm-tcal-tg-item, .sbm-tcal-chip')) return;
+		if ((e.target as HTMLElement).closest('.sbm-tcal-tg-item, .sbm-tcal-chip, .sbm-tcal-tg-plan-more')) return;
 		this.clearGridSelection();
 		this.clearGridItemSelection();
 		const anchor = this.minuteAt(col, e.clientY, this.gridSnap(), 'floor');
@@ -3521,6 +3609,18 @@ export class TaskCalendarView extends ItemView {
 
 			const items = section.createDiv({ cls: 'sbm-tcal-agenda-items' });
 			this.renderDayItems(items, day, variant, dayTasks, dayEvents);
+			const planned = this.planBlocks(day);
+			if (planned.length) {
+				section.removeClass('is-empty');
+				const group = section.createDiv({ cls: 'sbm-tcal-agenda-plan' });
+				group.createDiv({ cls: 'sbm-tcal-agenda-plan-title', text: t('planner.planned') });
+				for (const block of planned) {
+					const row = group.createDiv({ cls: 'sbm-tcal-agenda-plan-row' });
+					row.createSpan({ cls: 'sbm-tcal-agenda-plan-time', text: blockTime(block) });
+					row.createSpan({ cls: 'sbm-tcal-agenda-plan-label', text: block.label });
+					this.addPlanMenu(row, block);
+				}
+			}
 		}
 	}
 

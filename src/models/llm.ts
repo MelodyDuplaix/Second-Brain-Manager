@@ -9,6 +9,8 @@ export interface ChatMessage {
 	timestamp?: string;
 	tasks?: ObsidianTask[];
 	proposals?: ActionProposal[];
+	/** Le planning de la journée s'affiche sous ce message */
+	dayPlan?: boolean;
 }
 
 export interface LLMConfig {

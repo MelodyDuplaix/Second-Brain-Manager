@@ -19,6 +19,9 @@ import { SpeechToTextService } from '../services/speechToTextService';
 import SecondBrainPlugin from '../main';
 import type { ConfiguredPrompt } from '../models/prompt';
 import { PromptSession } from '../services/prompts/promptRunner';
+import { isPlanningCommand, wantsRestart } from '../services/dayPlannerPrompt';
+import { DayPlanCard } from './dayPlanCard';
+import { DayPlannerService } from '../services/dayPlannerService';
 import { INCLUDE_COMMANDS, SlashItem, SlashSuggest, matchSlashCommand } from './chatSlashCommands';
 import { conversationFileName, conversationTitle, parseConversation, replaceConversationBody, savableMessages, serializeConversation } from '../services/chatTranscript';
 import { ConversationPickerModal } from '../modals/conversationPickerModal';
@@ -59,6 +62,8 @@ export class ChatView extends ItemView {
 	private lastActiveFile: TFile | null = null;
 	private voiceStatusPillEl: HTMLElement | null = null;
 	private slashSuggest: SlashSuggest | null = null;
+	/** Planning affiché sous la dernière réponse qui l'a changé */
+	private planCard: DayPlanCard | null = null;
 	/** Exécutions d'actions IA lancées par « / », pour appliquer leur résultat à la note. */
 	private promptSessions = new WeakMap<ChatMessage, PromptSession>();
 	/** Note où la conversation actuelle est sauvegardée (mise à jour aux sauvegardes suivantes). */
@@ -132,6 +137,17 @@ export class ChatView extends ItemView {
 		if (autoTrigger) {
 			await this.triggerAssistantGeneration();
 		}
+	}
+
+	/** Lance « /planning » dans la conversation en cours. */
+	public async startPlanning(): Promise<void> {
+		if (this.isGenerating) {
+			new Notice(t('chat.waitToSave'));
+			return;
+		}
+		this.messages.push({ role: 'user', content: '/planning', timestamp: new Date().toISOString() });
+		this.renderFullMessages(true);
+		await this.triggerAssistantGeneration();
 	}
 
 	private cancelCurrentGeneration(): void {
@@ -518,6 +534,27 @@ export class ChatView extends ItemView {
 		this.updateJumpButton();
 	}
 
+	/** Planning sous un message : un seul à la fois, toujours à jour. */
+	private renderPlanCard(bubbleEl: HTMLElement): void {
+		this.planCard?.remove();
+		this.planCard = new DayPlanCard(bubbleEl, this.plugin, true);
+		this.planCard.render();
+	}
+
+	public refreshDayPlan(): void {
+		this.planCard?.render();
+	}
+
+	/**
+	 * « /planning » tapé, et pas encore de planning donné depuis. S'il en existe déjà un pour la
+	 * suite de la journée, il est gardé, sauf demande claire de tout refaire.
+	 */
+	private isPlanningFresh(): boolean {
+		const asked = this.messages.map(m => m.role === 'user' && isPlanningCommand(m.content)).lastIndexOf(true);
+		if (asked === -1 || this.messages.slice(asked + 1).some(m => m.dayPlan)) return false;
+		return !DayPlannerService.hasPlanAhead(this.plugin) || this.messages.slice(asked).some(m => m.role === 'user' && wantsRestart(m.content));
+	}
+
 	private renderSuggestedPrompts(container: HTMLElement): void {
 		const suggestionsBox = container.createDiv({ cls: 'sbm-suggested-prompts-box' });
 		suggestionsBox.createDiv({ cls: 'sbm-suggested-title', text: t('chat.suggested') });
@@ -654,6 +691,8 @@ export class ChatView extends ItemView {
 				}
 			}
 		}
+
+		if (msg.dayPlan && this.plugin.isFeatureEnabled('dayPlanner') && !this.messages.slice(msgIndex + 1).some(m => m.dayPlan)) this.renderPlanCard(bubbleEl);
 
 		// Barre de métadonnées et actions (Copilot-like)
 		const metaBar = bubbleEl.createDiv({ cls: 'sbm-msg-meta-bar' });
@@ -1017,7 +1056,10 @@ export class ChatView extends ItemView {
 			detail: p.description?.trim() || t('chat.slash.aiAction'),
 			prompt: p
 		}));
-		return [...prompts, { name: 'inclure', icon: 'folder-open', detail: t('chat.slash.include') }];
+		const planning: SlashItem[] = this.plugin.isFeatureEnabled('dayPlanner')
+			? [{ name: 'planning', icon: 'calendar-range', detail: t('chat.slash.planning') }]
+			: [];
+		return [...planning, ...prompts, { name: 'inclure', icon: 'folder-open', detail: t('chat.slash.include') }];
 	}
 
 	/** Vue Markdown de la note de travail : la dernière note active, sinon la plus récente. */
@@ -1195,6 +1237,14 @@ export class ChatView extends ItemView {
 				}
 			}
 
+			// Planning de la journée modifiable dans toute conversation ; son échec ne bloque pas le chat
+			const planning = this.plugin.isFeatureEnabled('dayPlanner')
+				? await DayPlannerService.chatMode(this.plugin, this.isPlanningFresh()).catch((err: unknown) => {
+					console.warn('[Second Brain Manager] Planning indisponible dans le chat :', err);
+					return undefined;
+				})
+				: undefined;
+
 			const agentResponse = await this.orchestrator.executeAgentLoop(
 				this.messages.slice(0, -1),
 				config,
@@ -1214,7 +1264,8 @@ export class ChatView extends ItemView {
 					textContentEl.setText(cleaned);
 					this.scrollToBottom();
 				},
-				currentActiveFile
+				currentActiveFile,
+				planning
 			);
 
 			bubbleEl.removeClass('sbm-msg-streaming');
@@ -1242,6 +1293,11 @@ export class ChatView extends ItemView {
 			}
 			if (agentResponse.actionProposals.length > 0) {
 				assistantMsg.proposals = agentResponse.actionProposals;
+			}
+
+			if (agentResponse.ownTools?.length) {
+				assistantMsg.dayPlan = true;
+				this.renderPlanCard(bubbleEl);
 			}
 
 			// Rendu in-place des widgets de tâches interactifs

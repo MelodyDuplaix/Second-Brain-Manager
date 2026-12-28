@@ -1,4 +1,5 @@
 import { BriefingMemory, mergeBriefingMemory } from '../models/briefingMemory';
+import { DayPlanRecord, mergeDayPlan } from '../models/dayPlanner';
 import {
 	Wallet,
 	Reward,
@@ -42,6 +43,8 @@ export interface SyncableData<S = unknown> {
 	walletBaseline?: WalletBaseline;
 	/** Mémoire des briefings : la plus récente gagne, les mises de côté s'additionnent */
 	briefingMemory?: BriefingMemory;
+	/** Planning de la journée : le dernier calculé gagne */
+	dayPlan?: DayPlanRecord;
 }
 
 /** Durée de conservation des marqueurs de suppression (au-delà, la suppression est considérée propagée). */
@@ -97,7 +100,8 @@ export class PluginDataSyncService {
 					earned: Math.max(local.walletBaseline?.earned || 0, remote.walletBaseline?.earned || 0),
 					spent: Math.max(local.walletBaseline?.spent || 0, remote.walletBaseline?.spent || 0)
 				},
-			briefingMemory: mergeBriefingMemory(local.briefingMemory, remote.briefingMemory)
+			briefingMemory: mergeBriefingMemory(local.briefingMemory, remote.briefingMemory),
+			dayPlan: mergeDayPlan(local.dayPlan, remote.dayPlan)
 		};
 
 		this.recomputeWallet(merged);
