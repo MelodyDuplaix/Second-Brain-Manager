@@ -802,7 +802,7 @@ export class CalendarEventModal extends Modal {
 		// Description
 		const descGroup = form.createDiv({ cls: 'sbm-form-group' });
 		descGroup.createEl('label', { text: t('gcal.description') });
-		this.descInput = descGroup.createEl('textarea', { placeholder: t('gcal.notesPlaceholder'), attr: { rows: 3 } });
+		this.descInput = descGroup.createEl('textarea', { attr: { rows: 3, placeholder: t('gcal.notesPlaceholder') } });
 		this.descInput.value = this.existingEvent?.description || '';
 
 		// Boutons

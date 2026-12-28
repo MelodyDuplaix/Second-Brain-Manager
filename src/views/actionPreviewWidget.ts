@@ -1254,7 +1254,7 @@ export class ActionPreviewWidget {
 
 			const contentTextarea = contentCard.createEl('textarea', {
 				cls: 'sbm-edit-textarea',
-				placeholder: t('preview.contentPlaceholder')
+				attr: { placeholder: t('preview.contentPlaceholder') }
 			});
 			contentTextarea.value = createProp.content || '';
 			contentTextarea.addEventListener('input', () => {
@@ -1396,7 +1396,7 @@ export class ActionPreviewWidget {
 
 			const appendTextarea = appendCard.createEl('textarea', {
 				cls: 'sbm-edit-textarea',
-				placeholder: t('preview.textPlaceholder')
+				attr: { placeholder: t('preview.textPlaceholder') }
 			});
 			appendTextarea.value = moveProp.appendContent || '';
 			appendTextarea.addEventListener('input', () => {

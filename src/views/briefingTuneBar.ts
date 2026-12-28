@@ -45,9 +45,7 @@ class InstructionModal extends Modal {
 		});
 		const input = contentEl.createEl('textarea', {
 			cls: 'sbm-briefing-pref-textarea',
-			placeholder: this.kind === 'morning'
-				? t('tune.phMorning')
-				: t('tune.phEvening')
+			attr: { placeholder: this.kind === 'morning' ? t('tune.phMorning') : t('tune.phEvening') }
 		});
 		input.rows = 3;
 		const buttons = contentEl.createDiv({ cls: 'modal-button-container' });

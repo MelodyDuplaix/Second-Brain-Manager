@@ -724,7 +724,7 @@ export class BriefingView extends ItemView {
 		// 2. Zone de texte qui s'agrandit avec le contenu
 		const textarea = inputCard.createEl('textarea', {
 			cls: 'sbm-chat-textarea',
-			placeholder: t('brief.reply')
+			attr: { placeholder: t('brief.reply') }
 		});
 		const adjustHeight = () => {
 			// Sans hauteur imposée, scrollHeight donne la hauteur naturelle du texte
