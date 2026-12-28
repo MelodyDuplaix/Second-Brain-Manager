@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { gridClock, gridTimeLabel, splitGridRange } from '../../src/views/taskCalendarView';
+import { gridClock, gridTimeLabel, entryDrop, splitGridRange } from '../../src/views/taskCalendarView';
 
 const h = (hours: number, minutes = 0) => hours * 60 + minutes;
 
@@ -24,5 +24,19 @@ describe('journée prolongée après minuit', () => {
 
 	it('fait finir après minuit une plage à cheval (fin plus petite que le début)', () => {
 		expect(splitGridRange('2026-11-23', h(23), h(25, 30))).toEqual({ day: '2026-11-23', start: h(23), end: h(1, 30) });
+	});
+});
+
+describe('entrée d’après minuit glissée dans la grille', () => {
+	const late = { date: '2026-12-28', start: 1485 };
+
+	it('reste dans la note de sa journée, dans l’une ou l’autre colonne', () => {
+		expect(entryDrop(late, '2026-12-29', 30, null)).toEqual({ day: '2026-12-28', start: 1470, end: null });
+		expect(entryDrop(late, '2026-12-28', 1470, 1500)).toEqual({ day: '2026-12-28', start: 1470, end: 1500 });
+	});
+
+	it('change de jour pour une vraie heure du lendemain, comme une entrée du matin', () => {
+		expect(entryDrop(late, '2026-12-29', 600, 660)).toEqual({ day: '2026-12-29', start: 600, end: 660 });
+		expect(entryDrop({ date: '2026-12-28', start: 600 }, '2026-12-29', 30, null)).toEqual({ day: '2026-12-29', start: 30, end: null });
 	});
 });

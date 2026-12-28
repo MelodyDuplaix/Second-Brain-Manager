@@ -158,6 +158,18 @@ const splitEntryRange = (draft: { date: string; start: number; end: number | nul
 };
 
 /**
+ * Entrée lâchée dans la grille → jour de sa note et heures. Une fin de soirée reste dans la note de
+ * sa journée, qu'elle soit affichée en bas de sa colonne ou en haut de celle du lendemain.
+ */
+export function entryDrop(entry: { date: string; start: number }, gridDay: string, start: number, end: number | null): { day: string; start: number; end: number | null } {
+	if (gridDay === entry.date && start >= 1440 && start < 1440 + DAY_START) return { day: gridDay, start, end };
+	if (entry.start >= 1440 && start < DAY_START && gridDay === CalendarDate.addDays(entry.date, 1)) {
+		return { day: entry.date, start: start + 1440, end: end === null ? null : end + 1440 };
+	}
+	return splitGridRange(gridDay, start, end);
+}
+
+/**
  * Façons de saisir un bloc de la grille horaire.
  *
  * `move` : le corps du bloc, déplaçable librement (y compris vers un autre jour).
@@ -1569,10 +1581,7 @@ export class TaskCalendarView extends ItemView {
 
 	/** Déplacement optimiste (glisser-déposer) : l'affichage suit immédiatement. */
 	private async moveEntry(entry: DailyEntry, gridDay: string, gridStart: number, gridEnd: number | null): Promise<void> {
-		// Minutes de la grille (au-delà de minuit si la journée se prolonge) → jour et heures réels
-		// Fin de soirée : la ligne reste dans la note du jour, sous celles du soir
-		const late = gridDay === entry.date && gridStart >= 1440 && gridStart < 1440 + DAY_START;
-		const { day, start, end } = late ? { day: gridDay, start: gridStart, end: gridEnd } : splitGridRange(gridDay, gridStart, gridEnd);
+		const { day, start, end } = entryDrop(entry, gridDay, gridStart, gridEnd);
 		if (day === entry.date && start === entry.start && end === entry.end) return;
 		const original = { ...entry };
 		// La ligne en mémoire suit aussi : un second glisser peut partir avant la relecture de la note
@@ -2405,8 +2414,9 @@ export class TaskCalendarView extends ItemView {
 	}
 
 	private planItems(day: string, startH: number, endH: number): TimedItem[] {
-		// Grille qui s'arrête à minuit : la fin de soirée se lit en haut de la colonne du lendemain
-		const eve = this.gridSpill() > 0 ? [] : this.planBlocks(CalendarDate.addDays(day, -1)).map(block => ({ block, shift: 1440 }));
+		// Ce qui ne tient pas en bas de la colonne de la veille se lit en haut de celle-ci
+		const horizon = this.gridHorizon();
+		const eve = this.planBlocks(CalendarDate.addDays(day, -1)).filter(b => b.end > horizon || b.start >= horizon).map(block => ({ block, shift: 1440 }));
 		return [...this.planBlocks(day).map(b => ({ block: b, shift: 0 })), ...eve].map(({ block, shift }): TimedItem => ({
 			kind: 'plan', key: `plan::${block.id}`, day, start: block.start - shift, end: block.end - shift,
 			clippedStart: false, clippedEnd: false, point: block.end === block.start, plan: block, col: 0, cols: 1
