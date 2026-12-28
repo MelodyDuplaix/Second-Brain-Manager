@@ -283,9 +283,9 @@ export function planDay(input: PlanInput): PlanResult {
 		pinned.add(b.id);
 	}
 
-	/** Premier trou assez grand d'ici la fin de la journée, rempli autant que possible. */
-	const firstGap = (b: PlanBlock): boolean => {
-		for (let start = now; start + b.min <= dayEnd; start += STEP) {
+	/** Premier trou assez grand à partir de `from`, rempli autant que possible. */
+	const firstGap = (b: PlanBlock, from = now): boolean => {
+		for (let start = Math.max(now, Math.ceil(from / STEP) * STEP); start + b.min <= dayEnd; start += STEP) {
 			for (let duration = b.duration; duration >= b.min && duration > 0; duration -= STEP) {
 				if (start + duration > dayEnd || !isFree(start, start + duration)) continue;
 				place(b, start, start + duration);
@@ -378,7 +378,8 @@ export function planDay(input: PlanInput): PlanResult {
 		}
 	}
 
-	for (const b of later) if (!firstGap(b)) left.push(b.label);
+	// Jamais plus tôt que d'habitude : une lecture du soir ne passe pas au matin
+	for (const b of later) if (!firstGap(b, bounds(b).from)) left.push(b.label);
 
 	// 8. Repères (lever, coucher)
 	for (const b of template.filter(x => x.duration === 0 && !consumed.has(x.id))) {

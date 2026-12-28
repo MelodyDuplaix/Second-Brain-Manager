@@ -277,6 +277,10 @@ describe('placement', () => {
 		expect(r.left).not.toContain('Lecture du courrier');
 		const full = plan({ busy: [busy('10:00', '15:00'), busy('19:30', '23:59')], now: at('10:00') });
 		expect(full.left).toContain('Lecture du courrier');
+		// Une activité du soir ne passe pas au matin
+		const evening = plan({ busy: [busy('20:00', '03:00')] });
+		expect(evening.left).toContain('Messages');
+		expect(find(evening, 'Messages')).toBeUndefined();
 	});
 
 	it('tient ses garanties sur des journées quelconques', () => {
