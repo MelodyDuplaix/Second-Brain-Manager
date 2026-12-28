@@ -20,6 +20,7 @@ import { DayPlan, buildDayPlan, goalsWithoutTask, groupUpcoming, lastCompletionB
 import { TimeSlot, slotText } from './briefingSlots';
 import { DailyEntryParser } from './dailyEntriesService';
 import { entriesBusy } from './dayPlannerNote';
+import { findDayPlan } from '../models/dayPlanner';
 import { InboxNote, inboxCreated, inboxKind, inboxSource } from './briefingInbox';
 import { splitTitleTags } from '../utils/text';
 import { ActionDraft, ActionProposal } from '../models/actions';
@@ -619,7 +620,7 @@ export class MorningBriefingService {
 
 		// Temps pris : agenda et lignes horaires à venir de la note du jour. Avec un planning de la
 		// journée, c'est lui qui donne une heure aux tâches : pas de créneaux proposés en plus
-		const dayPlan = plugin.isFeatureEnabled?.('dayPlanner') && plugin.pluginData?.dayPlan?.date === dateStr ? plugin.pluginData.dayPlan : undefined;
+		const dayPlan = plugin.isFeatureEnabled?.('dayPlanner') ? findDayPlan(plugin.pluginData, dateStr) : undefined;
 		let busyRanges: TimeSlot[] = [];
 		if (!dayPlan) {
 			busyRanges = calendarEvents.length ? GoogleCalendarService.ownBusyRanges(calendarEvents, dateStr, plugin.settings) : [];

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { TFile } from 'obsidian';
-import { DayPlanRecord, dayMinutes, mergeDayPlan, normalizeDayPlanRecord, parseWeekNote } from '../../src/models/dayPlanner';
+import { DayPlanRecord, dayMinutes, mentionedDay, mergeDayPlan, mergeDayPlanStores, normalizeDayPlanRecord, parseWeekNote } from '../../src/models/dayPlanner';
 import { DEFAULT_DAILY_ENTRIES_SETTINGS, DailyEntryParser } from '../../src/services/dailyEntriesService';
 import { readNote, writePlan } from '../../src/services/dayPlannerNote';
 import { PLAN_TOOL, PlanningContext, applyOps, claimsPlanChange, isPlanningCommand, planningInstructions, wantsRestart } from '../../src/services/dayPlannerPrompt';
@@ -249,7 +249,16 @@ describe('DayPlannerService.run', () => {
 			history.push({ role: 'assistant', content: res.text });
 			return res;
 		};
-		return { say, seen };
+		/** Comme la vue du chat : les jours dont il est question viennent de la conversation. */
+		const chat = async (text: string) => {
+			history.push({ role: 'user', content: text, timestamp: new Date().toISOString() });
+			const about = DayPlannerService.chatDays(plugin, history);
+			const mode = await DayPlannerService.chatMode(plugin, about.fresh, about.other);
+			const res = await agent.executeAgentLoop(history, {}, [], () => undefined, () => undefined, null, mode);
+			history.push({ role: 'assistant', content: res.text, ...(mode.dates.size ? { dayPlan: true } : {}) });
+			return { ...res, dates: [...mode.dates].sort() };
+		};
+		return { say, chat, seen };
 	};
 	const call = (...ops: unknown[]) => `\`\`\`json\n${JSON.stringify([{ tool: PLAN_TOOL, arguments: { ops } }])}\n\`\`\``;
 	const labels = () => DayPlannerService.current(plugin)!.blocks.map(b => b.label);
@@ -717,6 +726,129 @@ describe('DayPlannerService.run', () => {
 		for (const b of first.blocks) await DayPlannerService.remove(plugin, b.id);
 		expect(DayPlannerService.current(plugin)?.blocks).toEqual([]);
 		expect((await DayPlannerService.run(plugin)).record.blocks).toEqual(first.blocks);
+	});
+
+	describe('un autre jour', () => {
+		const TOMORROW = '2026-12-29';
+		const NEXT = '## Recap du jour\n- 10:00 - 11:00 dentiste\n';
+		const onDay = (day: string, ...ops: unknown[]) => ({ tool: PLAN_TOOL, arguments: { day, ops } });
+		const list = (...calls: unknown[]) => `\`\`\`json\n${JSON.stringify(calls)}\n\`\`\``;
+		const ahead = (label: string) => DayPlannerService.current(plugin, TOMORROW)?.blocks.find(b => b.label === label);
+		let next = '';
+		const nextFile = Object.assign(new TFile(), { path: 'k.md' });
+		beforeEach(() => {
+			next = NEXT;
+			const read = (date?: string) => (date === TOMORROW ? { path: 'k.md', exists: true, content: next } : { path: 'j.md', exists: true, content: date === '2026-12-28' ? content : '' });
+			vi.spyOn(VaultContextService.prototype, 'getDailyNote').mockImplementation(async date => read(date));
+			vi.spyOn(VaultContextService.prototype, 'getOrCreateDailyNote').mockImplementation(async date => ({ ...read(date), file: date === TOMORROW ? nextFile : file, created: false }));
+			plugin.app.vault.process = async (f: TFile, fn: (c: string) => string) => { if (f === nextFile) next = fn(next); else content = fn(content); };
+		});
+
+		it('reconnaît le jour nommé, pas une habitude ni le passé', () => {
+			const day = (text: string) => mentionedDay(text, '2026-12-28'); // un lundi
+			expect(['demain', 'Tomorrow I get up early', 'après-demain', 'prépare mardi', 'mardi 29 décembre', 'lundi prochain', 'le 3 janvier', 'January 3rd', 'le 3/01', '2027-01-03', 'ce week-end'].map(day))
+				.toEqual(['2026-12-29', '2026-12-29', '2026-12-30', '2026-12-29', '2026-12-29', '2027-01-04', '2027-01-03', '2027-01-03', '2027-01-03', '2027-01-03', '2027-01-02']);
+			['tous les mardis', 'les mardis', 'mardi dernier', 'lundi', 'il en reste 2 mais ça va', 'à 14h', 'le 31 février', 'les lundis et mardi'].slice(0, 7).forEach(x => expect(day(x)).toBeUndefined());
+		});
+
+		it('« /planning demain » : questions, planning depuis le lever, aujourd’hui intact', async () => {
+			await DayPlannerService.run(plugin);
+			plugin.app.vault.cachedRead = async () => `${WEEK}- 08:00 Lever\n- 09:00 Sport (45 min)\n`;
+			const today = DayPlannerService.current(plugin);
+			vi.setSystemTime(new Date(2026, 11, 28, 20, 0));
+			const { chat, seen } = talk(['À quelle heure te lèves-tu ?', list(onDay('demain', { op: 'move', id: 'xb1', start: '07:00' }, { op: 'busy', label: 'réunion', start: '14:00', end: '15:00' }))]);
+			await chat('/planning demain');
+			expect(seen[0]).toContain('AUTRE JOUR : Demain');
+			expect(seen[0]).toContain('SES MOMENTS DÉJÀ PRIS : 10:00-11:00');
+			const { text, dates } = await chat('à 7h, et une réunion de 14h à 15h');
+			expect(dates).toEqual([TOMORROW]);
+			expect(text).toMatch(/\*\*Demain, |\*\*Tomorrow, /);
+			expect(DayPlannerService.current(plugin)).toBe(today);
+			expect(ahead('Lever')?.start).toBe(at('07:00'));
+			expect(ahead('Sport')?.start).toBe(at('09:00'));
+			expect(ahead('Projet')?.start).toBe(at('15:00'));
+			expect(next).toBe(NEXT);
+
+			// Le lendemain matin, c'est le planning du jour
+			vi.setSystemTime(new Date(2026, 11, 29, 8, 0));
+			expect(DayPlannerService.current(plugin)?.date).toBe(TOMORROW);
+			expect(DayPlannerService.hasPlanAhead(plugin)).toBe(true);
+			await DayPlannerService.run(plugin);
+			expect(plugin.pluginData.dayPlansAhead).toBeUndefined();
+			expect(start('Projet')).toBe(at('15:00'));
+		});
+
+		it('écrit dans la note de ce jour, suit ses lignes et s’annule', async () => {
+			plugin.settings.dayPlanner.output = 'note';
+			await DayPlannerService.run(plugin);
+			const before = content;
+			await DayPlannerService.run(plugin, { date: TOMORROW, undoable: true });
+			expect(next).toContain('- 14:00 - 15:30 Projet');
+			next = next.replace('- 14:00 - 15:30 Projet', '- 16:00 - 17:30 Projet');
+			await DayPlannerService.syncNote(plugin);
+			expect(ahead('Projet')?.start).toBe(at('16:00'));
+			expect(content).toBe(before);
+			expect(await DayPlannerService.undo(plugin, TOMORROW)).toBe(true);
+			expect(next).toBe(NEXT);
+			expect(DayPlannerService.hasPlanAhead(plugin, TOMORROW)).toBe(false);
+			expect(content).toBe(before);
+		});
+
+		it('« reporte à demain » retient la chose sans faire tout le planning ; « annule » défait les deux', async () => {
+			await DayPlannerService.run(plugin);
+			const { chat } = talk([
+				list({ tool: PLAN_TOOL, arguments: { ops: [{ op: 'remove', id: 'b2' }] } }, onDay('demain', { op: 'add', label: 'tri photos', duration: 30 })),
+				call({ op: 'undo' }),
+				list(onDay('demain', { op: 'add', label: 'tri photos', duration: 30 })),
+				list(onDay('demain'))
+			]);
+			const { dates, text } = await chat('laisse le projet, et le tri photos demain');
+			expect(dates).toEqual(['2026-12-28']);
+			expect(text).toContain('tri photos');
+			expect(labels()).not.toContain('Projet');
+			expect(DayPlannerService.current(plugin, TOMORROW)).toMatchObject({ pending: true, blocks: [], constraints: { add: [{ label: 'tri photos' }] } });
+			await chat('non, annule');
+			expect(labels()).toContain('Projet');
+			expect(DayPlannerService.current(plugin, TOMORROW)?.constraints).toBeUndefined();
+			await chat('finalement si, tri photos demain');
+			await chat('/planning demain, rien de spécial');
+			expect(ahead('tri photos')).toBeDefined();
+			expect(ahead('Projet')).toBeDefined();
+		});
+
+		it('ne confond pas les jours : refuse un changement ambigu, montre un jour pas encore chargé', async () => {
+			await DayPlannerService.run(plugin);
+			await DayPlannerService.run(plugin, { date: TOMORROW });
+			const before = [DayPlannerService.current(plugin), DayPlannerService.current(plugin, TOMORROW)];
+			const { chat, seen } = talk([
+				list(onDay('demain', { op: 'move', id: 'b2', start: '17:00' })), 'ok',
+				list(onDay('demain', { op: 'done', id: 'xb2' })), 'ok',
+				list(onDay('2026-12-30', { op: 'move', id: 'Projet', start: '17:00' })), list(onDay('2026-12-30', { op: 'move', id: 'xb2', start: '17:00' })),
+				list(onDay('hier', { op: 'remove', id: 'b2' })), 'ok'
+			]);
+			await chat('demain, projet à 17h');
+			expect(seen[1]).toContain('commencent par « x »');
+			await chat('demain, projet fini');
+			expect(seen[3]).toContain('ne peut pas déjà être fait');
+			expect([DayPlannerService.current(plugin), DayPlannerService.current(plugin, TOMORROW)]).toEqual(before);
+			vi.setSystemTime(new Date(2026, 11, 28, 12, 0));
+			const { dates } = await chat('et le projet du 30, à 17h');
+			expect(seen[5]).toContain('voici ce jour');
+			expect(dates).toEqual(['2026-12-30']);
+			expect(DayPlannerService.current(plugin, '2026-12-30')?.blocks.find(b => b.label === 'Projet')?.start).toBe(at('17:00'));
+			await chat('et hier');
+			expect(seen[seen.length - 1]).toContain('pas utilisable');
+		});
+
+		it('fusionne les jours de deux appareils, le plus récent gagne', () => {
+			const rec = (date: string, updatedAt: string) => ({ date, updatedAt, blocks: [], removed: [], done: [], left: [], taskTitles: [], understood: [] });
+			const merged = mergeDayPlanStores(
+				{ dayPlansAhead: [rec('2026-12-29', '1'), rec('2026-12-30', '5')], dayPlanLines: { '2026-12-27': ['a'] } },
+				{ dayPlansAhead: [rec('2026-12-29', '2')], dayPlanLines: { '2026-12-27': ['b'] } }
+			);
+			expect(merged.dayPlansAhead!.map(r => r.updatedAt)).toEqual(['2', '5']);
+			expect(merged.dayPlanLines).toEqual({ '2026-12-27': ['a', 'b'] });
+		});
 	});
 
 	it('après minuit, reste sur la journée de la veille', () => {

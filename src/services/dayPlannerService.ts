@@ -1,13 +1,13 @@
 import { TFile, normalizePath } from 'obsidian';
-import { t, weekdayName } from '../i18n';
+import { dateLocale, t, weekdayName } from '../i18n';
 import type SecondBrainPlugin from '../main';
 import { GoogleCalendarEvent } from '../models/googleCalendar';
-import { DAY_START, DayConstraints, DayPlanRecord, PlacedBlock, PlanBlock, WeekDay, baseId, dayClock, emptyConstraints, fold, parseWeekNote } from '../models/dayPlanner';
-import { plainLinks, splitTitleTags } from '../utils/text';
+import { DAY_START, DayConstraints, DayPlanRecord, PlacedBlock, PlanBlock, WeekDay, baseId, dayClock, emptyConstraints, findDayPlan, fold, mentionedDay, parseWeekNote } from '../models/dayPlanner';
+import { plainLinks, splitTitleTags, toText } from '../utils/text';
 import { localDateStr } from './briefingContext';
 import { DailyEntryParser } from './dailyEntriesService';
 import { ADD, BusyItem, hasId, mealsToAsk, planDay, sameActivity, sameThing } from './dayPlannerEngine';
-import { CLAIM_FEEDBACK, PLAN_TOOL, applyOps, claimsPlanChange, isPlanningCommand, PRIVATE_LABEL, maskLabels, maskPrivate, planLines, planRefs, planningInstructions, wantsRestart } from './dayPlannerPrompt';
+import { CLAIM_FEEDBACK, OtherDayContext, PLAN_TOOL, PlanningContext, applyOps, asksPlan, claimsPlanChange, isPlanningCommand, PRIVATE_LABEL, maskLabels, maskPrivate, otherDaySection, planLines, planRefs, planningInstructions, wantsRestart } from './dayPlannerPrompt';
 import type { ChatMessage } from '../models/llm';
 import type { AgentMode, AgentToolResult } from './agentOrchestrator';
 import { atTime, closeLine, foldMoves, insertPlanLine, isWritable, lateBusy, planLine, readNote, writePlan } from './dayPlannerNote';
@@ -20,11 +20,31 @@ const DAY = 24 * 60;
 const PRIVATE_LINE = /\b(?:privee?|private)\b/;
 /** Dans une conversation, l'agenda n'est pas relu à chaque message */
 const CHAT_EVENTS_AGE = 3 * 60 * 1000;
+/** Un jour nommé dans la conversation reste le sujet pendant ce temps */
+const DAY_TOPIC_AGE = 60 * 60 * 1000;
+/** Jusqu'où un planning peut être préparé, et combien de temps les lignes écrites sont retenues */
+const MAX_DAYS_AHEAD = 60;
+const LINES_KEPT = 35;
 
 /** État précédent, et la ligne ajoutée à la note par « c'est fait », à retirer si on annule. */
-type PastPlan = Pick<DayPlanRecord, 'date' | 'constraints' | 'removed' | 'done' | 'blocks'> & { logged?: string };
+type PastPlan = Pick<DayPlanRecord, 'date' | 'constraints' | 'removed' | 'done' | 'blocks'> & { logged?: string; batch?: number; pending?: boolean; none?: boolean };
+
+/** Jour dont il est question dans le chat. `asked` : son planning est demandé, pas seulement une chose à retenir. */
+export interface ChatDay {
+	date: string;
+	fresh: boolean;
+	asked: boolean;
+}
+
+interface LoadedDay extends ChatDay {
+	/** Début des identifiants donnés à l'IA */
+	prefix: string;
+	blocks: PlanBlock[];
+}
 
 export interface DayPlanRequest {
+	/** Jour du planning ; aujourd'hui par défaut */
+	date?: string;
 	/** Contraintes du jour ; sans elles, celles du planning en cours */
 	constraints?: DayConstraints;
 	/** Remettre les blocs retirés */
@@ -44,8 +64,9 @@ export interface DayPlanRequest {
 	forget?: boolean;
 	/** Retour à un état précédent */
 	back?: PastPlan;
-	/** Le changement pourra être annulé */
+	/** Le changement pourra être annulé ; `batch` : avec les autres de la même réponse */
 	undoable?: boolean;
+	batch?: number;
 	/** Âge accepté des rendez-vous déjà lus, en ms */
 	eventsAge?: number;
 	signal?: AbortSignal;
@@ -88,25 +109,52 @@ export class DayPlannerService {
 	/** États précédents d'aujourd'hui, pour « annule ». */
 	private static history: PastPlan[] = [];
 
-	private static remember(record: PastPlan | undefined): void {
-		this.history = [...this.history.filter(r => r.date === record?.date), ...(record ? [record] : [])].slice(-20);
+	/** Changements faits par une même réponse (« reporte à demain » touche deux jours) : annulés ensemble. */
+	private static batch = 0;
+
+	private static remember(date: string, record: PastPlan | undefined, batch?: number): void {
+		// Le premier planning d'un jour à venir s'annule aussi : ce jour redevient vide
+		const empty = date > this.currentDate() ? { date, none: true, constraints: undefined, removed: [], done: [], blocks: [] } : undefined;
+		const past: PastPlan | undefined = record ?? empty;
+		const kept = this.history.filter(r => r.date >= this.currentDate() && (past || r.date !== date));
+		this.history = [...kept, ...(past ? [{ ...past, batch }] : [])].slice(-20);
 	}
 
-	public static canUndo(): boolean {
-		return this.history.some(r => r.date === this.currentDate());
+	public static canUndo(date = this.currentDate()): boolean {
+		return this.history.some(r => r.date === date);
+	}
+
+	/** Heure de référence d'un jour : maintenant, ou le tout début pour un jour à venir. */
+	private static clock(date: string): number {
+		return date > this.currentDate() ? DAY_START : this.minutesOf(date);
 	}
 
 	/** Annule le dernier changement ; faux s'il n'y en a pas. */
-	public static undo(plugin: SecondBrainPlugin): Promise<boolean> {
+	public static undo(plugin: SecondBrainPlugin, date = this.currentDate()): Promise<boolean> {
 		return this.exclusive(async () => {
-			const back = this.canUndo() ? this.history[this.history.length - 1] : undefined;
+			const back = [...this.history].reverse().find(r => r.date === date);
 			if (!back) return false;
 			await this.keepingHistory(async () => {
-				this.history = this.history.slice(0, -1);
-				await this.compute(plugin, { back, eventsAge: CHAT_EVENTS_AGE });
+				this.history = this.history.filter(r => r !== back);
+				if (back.pending || back.none) await this.unplan(plugin, back);
+				else await this.compute(plugin, { date, back, eventsAge: CHAT_EVENTS_AGE });
 			});
 			return true;
 		});
+	}
+
+	/** Retour à un jour sans planning : ses lignes quittent la note, ce qui était retenu est gardé. */
+	private static async unplan(plugin: SecondBrainPlugin, back: PastPlan): Promise<void> {
+		const record = this.current(plugin, back.date);
+		if (record?.blocks.some(b => b.raw)) {
+			const daily = await new VaultContextService(plugin.app, plugin.settings).getOrCreateDailyNote(back.date, plugin.settings.dailyNoteTemplatePath);
+			if (!daily.file) throw new Error(t('cal.dailyNotFound'));
+			const parser = new DailyEntryParser(plugin.settings);
+			await plugin.app.vault.process(daily.file, content =>
+				writePlan(content, parser, readNote(content, parser, record.blocks, plugin.settings.dailyEntriesDefaultDuration, record.own).intact, [], true).content);
+		}
+		const empty = { left: [], taskTitles: [], understood: [], updatedAt: new Date().toISOString() };
+		await this.save(plugin, back.none ? { ...empty, date: back.date, blocks: [], removed: [], done: [] } : { ...empty, ...back, updatedAt: empty.updatedAt });
 	}
 
 	/** Un changement qui échoue ne laisse pas d'étape à annuler, et n'en perd pas. */
@@ -121,23 +169,49 @@ export class DayPlannerService {
 	}
 
 	/** Remet les blocs retirés aujourd'hui. */
-	public static async bringBack(plugin: SecondBrainPlugin): Promise<void> {
-		await this.run(plugin, { restart: true, undoable: true });
+	public static async bringBack(plugin: SecondBrainPlugin, date = this.currentDate()): Promise<void> {
+		await this.run(plugin, { date, restart: true, undoable: true });
 	}
 
 	/**
 	 * « /planning » attend-il encore son planning ? S'il en existe déjà un pour la suite de la
 	 * journée, il est gardé, sauf demande claire de tout refaire, faite aujourd'hui et pas encore servie.
 	 */
-	public static isPlanningFresh(plugin: SecondBrainPlugin, messages: ChatMessage[]): boolean {
+	public static isPlanningFresh(plugin: SecondBrainPlugin, messages: ChatMessage[], date = this.currentDate()): boolean {
 		const asked = messages.map(m => m.role === 'user' && isPlanningCommand(m.content)).lastIndexOf(true);
 		if (asked === -1 || messages.slice(asked + 1).some(m => m.dayPlan)) return false;
-		if (!this.hasPlanAhead(plugin)) return true;
+		const sentOn = this.dayOf(messages[asked]);
+		if ((mentionedDay(messages[asked].content, sentOn) ?? this.currentDate()) !== date) return false;
+		if (!this.hasPlanAhead(plugin, date)) return true;
 		// Conversation rouverte, ou réponse supprimée : le planning lui-même dit quand il a été refait
 		const at = messages[asked].timestamp;
-		const served = this.current(plugin)?.restartedAt;
-		if (at && ((served && served >= at) || this.currentDate(new Date(at)) !== this.currentDate())) return false;
+		const served = this.current(plugin, date)?.restartedAt;
+		if (at && ((served && served >= at) || sentOn !== this.currentDate())) return false;
 		return messages.slice(asked).some(m => m.role === 'user' && wantsRestart(m.content));
+	}
+
+	private static dayOf(message: ChatMessage): string {
+		return message.timestamp ? this.currentDate(new Date(message.timestamp)) : this.currentDate();
+	}
+
+	/** Jours dont parle la conversation : aujourd'hui, et le dernier jour à venir nommé depuis peu. */
+	public static chatDays(plugin: SecondBrainPlugin, messages: ChatMessage[]): { fresh: boolean; other?: ChatDay } {
+		const today = this.currentDate();
+		const said = messages.filter(m => m.role === 'user');
+		const last = said[said.length - 1];
+		const age = (m: ChatMessage): number => (m === last ? 0 : Date.parse(last.timestamp ?? '') - Date.parse(m.timestamp ?? ''));
+		const recent = said.filter(m => age(m) < DAY_TOPIC_AGE).reverse();
+		const date = recent.map(m => mentionedDay(m.content, this.dayOf(m))).find(d => d !== undefined);
+		const fresh = this.isPlanningFresh(plugin, messages);
+		if (!date || date <= today || date > CalendarDate.addDays(today, MAX_DAYS_AHEAD)) return { fresh };
+		const other = this.isPlanningFresh(plugin, messages, date);
+		return { fresh, other: { date, fresh: other, asked: other || recent.some(m => mentionedDay(m.content, this.dayOf(m)) === date && asksPlan(m.content)) } };
+	}
+
+	/** « Demain, mardi 29 décembre » */
+	public static dayTitle(date: string): string {
+		const name = CalendarDate.fromISO(date).toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' });
+		return CalendarDate.diffDays(this.currentDate(), date) === 1 ? t('planner.tomorrow', { date: name }) : name.charAt(0).toUpperCase() + name.slice(1);
 	}
 
 	private static exclusive<T>(action: () => Promise<T>): Promise<T> {
@@ -152,58 +226,72 @@ export class DayPlannerService {
 		return now.getHours() * 60 < DAY_START ? CalendarDate.addDays(today, -1) : today;
 	}
 
-	/** Planning enregistré, s'il concerne la journée en cours. */
+	public static tomorrow(): string {
+		return CalendarDate.addDays(this.currentDate(), 1);
+	}
+
+	/** Planning enregistré d'un jour, aujourd'hui par défaut. */
 	public static current(plugin: SecondBrainPlugin, date = this.currentDate()): DayPlanRecord | undefined {
 		if (!plugin.isFeatureEnabled('dayPlanner')) return undefined;
-		const record = plugin.pluginData?.dayPlan;
-		return record?.date === date ? record : undefined;
+		return findDayPlan(plugin.pluginData, date);
+	}
+
+	/** Le planning a-t-il écrit des lignes dans une note, aujourd'hui ou pour un jour à venir ? */
+	public static hasLines(plugin: SecondBrainPlugin): boolean {
+		return this.written(plugin).length > 0;
+	}
+
+	private static written(plugin: SecondBrainPlugin): DayPlanRecord[] {
+		const { dayPlan, dayPlansAhead = [] } = plugin.pluginData ?? {};
+		const today = this.currentDate();
+		return plugin.isFeatureEnabled('dayPlanner')
+			? [dayPlan, ...dayPlansAhead].filter((r): r is DayPlanRecord => !!r && r.date >= today && r === findDayPlan(plugin.pluginData, r.date) && r.blocks.some(b => b.raw))
+			: [];
 	}
 
 	/** Suit les lignes déplacées ou effacées dans la note, sans rien y écrire. */
 	public static syncNote(plugin: SecondBrainPlugin): Promise<void> {
-		return this.exclusive(() => this.follow(plugin));
+		return this.exclusive(async () => {
+			for (const record of this.written(plugin)) await this.follow(plugin, record);
+		});
 	}
 
-	private static async follow(plugin: SecondBrainPlugin): Promise<void> {
-		const record = this.current(plugin);
-		if (!record?.blocks.some(b => b.raw)) return;
+	private static async follow(plugin: SecondBrainPlugin, record: DayPlanRecord): Promise<void> {
 		const daily = await new VaultContextService(plugin.app, plugin.settings).getDailyNote(record.date);
 		if (daily.content === undefined) return;
 		const { current } = readNote(daily.content, new DailyEntryParser(plugin.settings), record.blocks, plugin.settings.dailyEntriesDefaultDuration, record.own);
 		if (current.every((b, i) => b === record.blocks[i])) return;
 		// Gardé en mémoire, sans nouvelle date : la note fait foi, et un planning recalculé
 		// sur un autre appareil doit rester le plus récent
-		plugin.pluginData.dayPlan = {
+		this.store(plugin, {
 			...record,
 			blocks: [...current].sort((a, b) => a.start - b.start || a.end - b.end),
 			constraints: foldMoves(record.constraints, current.filter((b, i) => b !== record.blocks[i]))
-		};
+		});
 		plugin.refreshDayPlanViews();
 	}
 
-	/** Reste-t-il quelque chose de prévu aujourd'hui ? */
-	public static hasPlanAhead(plugin: SecondBrainPlugin): boolean {
-		const record = this.current(plugin);
-		return Boolean(record?.blocks.some(b => !b.gone && b.end > this.minutesOf(record.date)));
+	/** Reste-t-il quelque chose de prévu ce jour-là ? */
+	public static hasPlanAhead(plugin: SecondBrainPlugin, date = this.currentDate()): boolean {
+		return Boolean(this.current(plugin, date)?.blocks.some(b => !b.gone && b.end > this.clock(date)));
 	}
 
-	private static taskTitles(record: DayPlanRecord | undefined): string[] {
-		return this.briefing?.date === this.currentDate() ? this.briefing.titles : record?.taskTitles ?? [];
+	/** Les tâches du briefing sont celles d'aujourd'hui : un autre jour garde les siennes. */
+	private static taskTitles(record: DayPlanRecord | undefined, date: string): string[] {
+		return this.briefing?.date === date && date === this.currentDate() ? this.briefing.titles : record?.taskTitles ?? [];
 	}
 
-	/**
-	 * Consignes et outil du planning, ajoutés à toute conversation du chat. `fresh` : « /planning »
-	 * vient d'être tapé, le premier appel repart de la semaine type (blocs retirés compris).
-	 */
-	public static async chatMode(plugin: SecondBrainPlugin, fresh = false): Promise<AgentMode> {
-		const date = this.currentDate();
-		const now = this.minutesOf(date);
-		await this.syncNote(plugin);
+	/** Ce que l'IA doit savoir d'un jour : ses blocs, ce qui est pris, son planning. */
+	private static async dayContext(plugin: SecondBrainPlugin, date: string, asked: boolean): Promise<{ context: PlanningContext; pending: boolean }> {
+		const today = date === this.currentDate();
+		const now = this.clock(date);
 		const saved = this.current(plugin, date);
+		// Des choses seulement retenues pour ce jour restent valables quand son planning est demandé
+		const fresh = asked && !saved?.pending;
 		const record: DayPlanRecord | undefined = saved && fresh
 			? { ...saved, constraints: saved.constraints?.done.length ? { ...emptyConstraints(), done: saved.constraints.done } : undefined, removed: saved.done, blocks: saved.blocks.filter(b => b.raw || b.end <= now) }
 			: saved;
-		const taskTitles = this.taskTitles(saved);
+		const taskTitles = this.taskTitles(saved, date);
 		const week = await this.readWeek(plugin, date);
 		const blocks = withTasks(week?.blocks ?? [], taskTitles);
 		const vault = new VaultContextService(plugin.app, plugin.settings);
@@ -222,52 +310,171 @@ export class DayPlannerService {
 		];
 		const input = { blocks, busy, now, constraints: record?.constraints, removed: [...(record?.removed ?? []), ...note.touched, ...already], done: already, previous: note.intact };
 		return {
-			instructions: planningInstructions({
+			pending: Boolean(saved?.pending),
+			context: {
 				blocks, busy, now,
 				weekday: weekdayName(CalendarDate.fromISO(date).getDay()),
-				meals: mealsToAsk(input),
-				assumed: planDay({ ...input, blocks: maskPrivate(blocks) }).assumed,
+				meals: today ? mealsToAsk(input) : [],
+				assumed: today ? planDay({ ...input, blocks: maskPrivate(blocks) }).assumed : [],
 				constraints: record?.constraints,
 				plan: fresh ? [] : note.intact,
 				removed: input.removed.map(baseId),
 				doneToday,
-				fresh,
+				fresh: asked,
 				tasks: taskTitles.map(title => splitTitleTags(plainLinks(title)).text || title),
 				noWeek: week === null,
 				instructions: plugin.settings.dayPlanner.instructions
-			}),
-			tools: { [PLAN_TOOL]: { label: t('planner.building'), run: args => this.planFromChat(plugin, args, blocks, fresh, () => { fresh = false; }) } },
+			}
+		};
+	}
+
+	/** Prépare un autre jour pour le chat : ce que l'IA en saura, et ses identifiants. */
+	private static async loadDay(plugin: SecondBrainPlugin, day: ChatDay, prefix: string): Promise<{ loaded: LoadedDay; other: OtherDayContext }> {
+		const { context, pending } = await this.dayContext(plugin, day.date, day.fresh);
+		return {
+			loaded: { ...day, fresh: day.fresh && !pending, prefix, blocks: context.blocks },
+			other: { ...context, date: day.date, title: this.dayTitle(day.date), prefix, pending }
+		};
+	}
+
+	/**
+	 * Consignes et outil du planning, ajoutés à toute conversation du chat. `fresh` : « /planning »
+	 * vient d'être tapé, le premier appel repart de la semaine type (blocs retirés compris).
+	 * `dates` reçoit les jours dont le planning a changé.
+	 */
+	public static async chatMode(plugin: SecondBrainPlugin, fresh = false, other?: ChatDay): Promise<AgentMode & { dates: Set<string> }> {
+		const today = this.currentDate();
+		await this.syncNote(plugin);
+		const { context, pending } = await this.dayContext(plugin, today, fresh);
+		const days = new Map<string, LoadedDay>([[today, { date: today, fresh: fresh && !pending, asked: true, prefix: '', blocks: context.blocks }]]);
+		const second = other && other.date > today ? await this.loadDay(plugin, other, 'x') : undefined;
+		if (second) days.set(second.loaded.date, second.loaded);
+		const dates = new Set<string>();
+		const batch = ++this.batch;
+		return {
+			dates,
+			instructions: planningInstructions(context, second?.other),
+			tools: { [PLAN_TOOL]: { label: t('planner.building'), run: args => this.runCall(plugin, args, days, batch, dates) } },
 			check: text => (claimsPlanChange(text) ? CLAIM_FEEDBACK : undefined),
 			// Le modèle a pu oublier l'enveloppe { tool, arguments }
 			inferTool: args => (Array.isArray(args.ops) ? PLAN_TOOL : undefined)
 		};
 	}
 
+	/** Un appel de l'IA : chaque changement va au jour qu'il désigne, par "day" ou par son identifiant. */
+	private static async runCall(plugin: SecondBrainPlugin, args: Record<string, unknown>, days: Map<string, LoadedDay>, batch: number, dates: Set<string>): Promise<AgentToolResult> {
+		const today = this.currentDate();
+		const nothing = (why: string): AgentToolResult => ({ output: `Rien n'a été changé. ${why}` });
+		const read = (value: unknown): string | null | undefined => {
+			const text = toText(value).trim();
+			if (!text) return undefined;
+			if (/^(aujourd.?hui|today|ce jour)$/i.test(text) || text === today) return today;
+			const date = mentionedDay(text, today);
+			return date && date >= today && date <= CalendarDate.addDays(today, MAX_DAYS_AHEAD) ? date : null;
+		};
+		const others = [...days.values()].filter(d => d.date !== today);
+		const common = read(args.day);
+		const ops = (Array.isArray(args.ops) ? args.ops : args.ops ? [args.ops] : []) as unknown[];
+		const fallback = !others.length ? today : others.length === 1 && others[0].fresh ? others[0].date : undefined;
+		const groups = new Map<string, unknown[]>();
+		if (!ops.length) groups.set(common ?? fallback ?? today, []);
+		if (common === null) return nothing(`Le jour « ${toText(args.day)} » n'est pas utilisable : "day" est "demain" ou une date AAAA-MM-JJ à venir.`);
+		for (const raw of ops) {
+			const op = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+			const id = toText(op.id).trim().toLowerCase();
+			const own = read(op.day);
+			const named = others.find(d => new RegExp(`^${d.prefix}[abm]\\d+$`).test(id))?.date ?? (/^[abm]\d+$/.test(id) ? today : undefined);
+			const kind = toText(op.op).trim().toLowerCase();
+			const lastChange = kind === 'undo' ? this.history[this.history.length - 1]?.date : undefined;
+			const date = own ?? named ?? common ?? lastChange ?? fallback;
+			const told = own ?? common;
+			if (own === null || !date) return nothing(`Précise "day" pour ${kind || 'ce changement'} : "${today}" (aujourd'hui) ou ${others.map(d => `"${d.date}"`).join(', ')}.`);
+			if (named === today && told && told !== today) {
+				const loaded = days.get(told);
+				return nothing(`${id} est un bloc d'aujourd'hui, pas du ${told}. ${loaded ? `Les identifiants de ce jour commencent par « ${loaded.prefix} ».` : 'Reprends sans "day" pour aujourd\'hui, ou avec l\'intitulé du bloc à la place de l\'identifiant.'}`);
+			}
+			if (kind === 'done' && date > today) return nothing(`${id || 'Ce bloc'} est prévu le ${date} : il ne peut pas déjà être fait. Utilise remove s'il n'a pas lieu.`);
+			groups.set(date, [...(groups.get(date) ?? []), raw]);
+		}
+
+		const results: AgentToolResult[] = [];
+		for (const [date, list] of groups) {
+			let day = days.get(date);
+			if (!day) {
+				const next = await this.loadDay(plugin, { date, fresh: false, asked: !list.length || !this.onlyKeeps(list) }, String.fromCharCode('x'.charCodeAt(0) + others.length));
+				day = next.loaded;
+				days.set(date, day);
+				// Des blocs habituels sont visés sans que l'IA ait vu ceux de ce jour
+				if (list.length && !this.onlyKeeps(list)) {
+					results.push({ output: `Rien n'a été changé pour ${this.dayTitle(date)} : voici ce jour, refais ton appel avec ses identifiants.\n${otherDaySection(next.other)}` });
+					continue;
+				}
+			}
+			const res = await this.planFromChat(plugin, { ...args, ops: list }, day, batch, dates);
+			const title = date === today ? '' : `**${this.dayTitle(date)}**\n`;
+			results.push({ output: title + res.output, ...(res.answer !== undefined ? { answer: title + res.answer } : {}) });
+		}
+		const answers = results.flatMap(r => (r.answer !== undefined ? [r.answer] : []));
+		return { output: results.map(r => r.output).join('\n\n'), ...(answers.length === results.length ? { answer: answers.join('\n\n') } : {}) };
+	}
+
+	/** Seulement des choses à retenir (ajout, moment pris), sans toucher aux blocs habituels ? */
+	private static onlyKeeps(ops: unknown[]): boolean {
+		return ops.every(op => ['add', 'busy'].includes(toText((op as Record<string, unknown> | null)?.op).trim().toLowerCase()));
+	}
+
+	/** Retient des choses pour un jour à venir sans en faire le planning. */
+	private static keepForLater(plugin: SecondBrainPlugin, date: string, constraints: DayConstraints, blocks: PlanBlock[], batch: number): Promise<void> {
+		return this.exclusive(() => this.keepingHistory(async () => {
+			this.remember(date, this.current(plugin, date), batch);
+			await this.save(plugin, {
+				date, pending: true, constraints, blocks: [], removed: [], done: [], left: [], taskTitles: [],
+				understood: describeConstraints(constraints, blocks), forAi: describeConstraints(constraints, maskPrivate(blocks)), updatedAt: new Date().toISOString()
+			});
+		}));
+	}
+
 	/** Changements demandés par l'IA : planning recalculé, et ce qui a bougé en clair. */
-	private static async planFromChat(plugin: SecondBrainPlugin, args: Record<string, unknown>, blocks: PlanBlock[], fresh: boolean, onApplied: () => void): Promise<AgentToolResult> {
+	private static async planFromChat(plugin: SecondBrainPlugin, args: Record<string, unknown>, day: LoadedDay, batch: number, dates: Set<string>): Promise<AgentToolResult> {
+		const { date, blocks, fresh, prefix } = day;
 		await this.syncNote(plugin);
-		let before = this.current(plugin);
+		let before = this.current(plugin, date);
 		const { ops } = args;
-		const undoing = !fresh && applyOps(before?.constraints, ops, blocks).undo;
-		if (undoing && !(await this.undo(plugin))) return { output: 'Rien à annuler : aucun changement fait aujourd\'hui.' };
-		const base = this.current(plugin);
-		const applied = applyOps(base?.constraints, ops, blocks, fresh);
+		const undoing = !fresh && applyOps(before?.constraints, ops, blocks, false, prefix).undo;
+		const undone = undoing ? [...this.history].reverse().find(x => x.date === date) : undefined;
+		if (undoing && !(await this.undo(plugin, date))) return { output: 'Rien à annuler : aucun changement fait aujourd\'hui.' };
+		// Tout ce que la même réponse avait changé revient, l'autre jour compris (« reporte à demain »)
+		const twins = new Set<string>();
+		for (let twin; undone?.batch && (twin = [...this.history].reverse().find(x => x.batch === undone.batch));) {
+			await this.undo(plugin, twin.date);
+			if (twin.date === date) continue;
+			twins.add(twin.date);
+			dates.add(twin.date);
+		}
+		const base = this.current(plugin, date);
+		const applied = applyOps(base?.constraints, ops, blocks, fresh, prefix);
 		const list = Array.isArray(ops) ? ops : [];
 		const more = !undoing || list.length > 1;
 		// Rien d'utilisable : le planning ne bouge pas, l'IA corrige son appel
 		if (applied.problems.length && applied.problems.length === list.length) {
 			return { output: `Rien n'a été changé. ${applied.problems.join(' ; ')}.` };
 		}
+		if (date > this.currentDate() && !day.asked && !base?.blocks.length && list.length && this.onlyKeeps(list)) {
+			await this.keepForLater(plugin, date, applied.constraints, blocks, batch);
+			const kept = describeConstraints(applied.constraints, maskPrivate(blocks)).join(' ; ');
+			return { output: `RETENU pour ce jour, planning pas encore fait : ${kept}`, answer: `- ${t('planner.keptForLater', { items: kept })}` };
+		}
 		let warnings: string[] = [];
 		if (more) {
 			({ warnings } = await this.run(plugin, {
-				undoable: !undoing,
+				date, batch, undoable: !undoing,
 				constraints: applied.constraints, changed: applied.changed, restore: applied.restore, again: applied.again,
 				finished: applied.finished, redone: applied.redone, claimed: applied.claimed, restart: applied.reset, forget: applied.reset, eventsAge: CHAT_EVENTS_AGE
 			}));
 		}
-		onApplied();
-		const record = this.current(plugin) as DayPlanRecord;
+		day.fresh = false;
+		dates.add(date);
+		const record = this.current(plugin, date) as DayPlanRecord;
 		if (applied.reset) before = undefined;
 
 		const shown = maskPrivate(record.blocks);
@@ -277,18 +484,19 @@ export class DayPlannerService {
 			return got && Math.abs(got.start - w.start) > 10 ? [t('planner.notAtTime', { label: w.label, wanted: dayClock(w.start), got: dayClock(got.start) })] : [];
 		});
 		// À remettre, mais la note a déjà une ligne pour cette activité : le plugin n'y touche pas, il le dit
-		const absent = planRefs(blocks, record.constraints)
+		const absent = planRefs(blocks, record.constraints, prefix)
 			.filter(r => r.kind !== 'busy' && applied.restore.includes(r.id) && !record.blocks.some(b => baseId(b.id) === r.id) && !left.includes(r.label))
 			.map(r => t('planner.notPlaced', { label: r.label }));
 		// Un ajout écarté parce qu'il est déjà fait : le dire, pour pouvoir le redemander avec une heure
 		const dropped = applied.constraints.add.filter(a => a.start === undefined && !record.blocks.some(b => b.id === `${ADD}${fold(a.label)}`)
 			&& record.understood.includes(t('planner.gotAlready', { label: a.label })) && applied.again.some(id => sameThing(id.slice(ADD.length), a.label)));
-		const diff = before ? planDiff(maskPrivate(before.blocks.filter(b => !b.gone)), shown, this.minutesOf(record.date), [...applied.constraints.done, ...applied.finished]) : [];
+		const diff = before ? planDiff(maskPrivate(before.blocks.filter(b => !b.gone)), shown, this.clock(record.date), [...applied.constraints.done, ...applied.finished]) : [];
 		// Demandé mais déjà prévu : dire à quelle heure, sinon la réponse semble vide
 		const was = new Set(before?.blocks.filter(b => !b.gone).map(b => `${b.id}|${b.start}|${b.end}`));
 		const inPlace = shown.filter(b => was.has(`${b.id}|${b.start}|${b.end}`) && b.kind !== 'filler' && (applied.restore.includes(b.id)
 			|| applied.constraints.add.some(a => applied.again.includes(`${ADD}${fold(a.label)}`) && record.understood.includes(t('planner.gotCovered', { label: a.label, by: b.label })))));
 		const summary = [
+			...[...twins].map(d => t('planner.undoneToo', { day: this.dayTitle(d) })),
 			...dropped.map(a => t('planner.gotAlready', { label: a.label })),
 			...elsewhere,
 			...absent,
@@ -301,7 +509,7 @@ export class DayPlannerService {
 			output: [
 				...(applied.problems.length ? [`NON APPLIQUÉ, à corriger ou à demander : ${applied.problems.join(' ; ')}`] : []),
 				'PLANNING ENREGISTRÉ :',
-				...planLines(record.blocks, planRefs(blocks, record.constraints)),
+				...planLines(record.blocks, planRefs(blocks, record.constraints, prefix)),
 				...summary
 			].join('\n'),
 			// Tout est passé : le résultat s'affiche tout de suite, sans second appel à l'IA
@@ -312,19 +520,20 @@ export class DayPlannerService {
 	/** Calcule le planning du jour et l'enregistre (dans la note aussi, selon le réglage). */
 	public static run(plugin: SecondBrainPlugin, options: DayPlanRequest = {}): Promise<DayPlanOutcome> {
 		return this.exclusive(() => this.keepingHistory(() => {
-			if (options.undoable) this.remember(this.current(plugin));
+			if (options.undoable) this.remember(options.date ?? this.currentDate(), this.current(plugin, options.date), options.batch);
 			return this.compute(plugin, options);
 		}));
 	}
 
 	private static async compute(plugin: SecondBrainPlugin, options: DayPlanRequest): Promise<DayPlanOutcome> {
 		if (options.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-		const date = this.currentDate();
-		const now = () => this.minutesOf(date);
+		const date = options.date ?? this.currentDate();
+		const ahead = date > this.currentDate();
+		const now = () => this.clock(date);
 		const settings = plugin.settings;
 		const previous = this.current(plugin, date);
 		const warnings: string[] = [];
-		const taskTitles = this.taskTitles(previous);
+		const taskTitles = this.taskTitles(previous, date);
 		const asked = options.back ? options.back.constraints : options.constraints ?? previous?.constraints;
 		const changed = new Set(options.changed ?? []);
 		const restored = (id: string) => hasId(options.restore ?? [], id);
@@ -387,7 +596,7 @@ export class DayPlannerService {
 				...reopened.map(r => r.block),
 				...(options.back?.blocks ?? []).filter(b => !b.raw && b.moved && b.kind === 'filler' && b.end > time)
 			];
-			const result = planDay({ blocks: template, busy: [...events, ...note.busy], now: time, constraints, removed: [...removed, ...already], done: [...done, ...already], previous: kept });
+			const result = planDay({ blocks: template, busy: [...events, ...note.busy], now: ahead ? openingTime(template, constraints) : time, constraints, removed: [...removed, ...already], done: [...done, ...already], previous: kept });
 			const written = writePlan(content, parser, [...note.intact, ...reopened.map(r => ({ ...r.block, raw: r.raw }))], result.blocks, writing);
 			unreadable = written.unreadable;
 			const lines = new Set(written.blocks.map(b => b.raw));
@@ -415,9 +624,9 @@ export class DayPlannerService {
 	}
 
 	/** Bloc transparent déplacé dans le calendrier ; faux s'il sort de la journée. Le reste ne bouge pas. */
-	public static moveBlock(plugin: SecondBrainPlugin, id: string, start: number, end: number): Promise<boolean> {
+	public static moveBlock(plugin: SecondBrainPlugin, id: string, start: number, end: number, date = this.currentDate()): Promise<boolean> {
 		return this.exclusive(async () => {
-			const record = this.current(plugin);
+			const record = this.current(plugin, date);
 			const block = record?.blocks.find(b => b.id === id);
 			if (!record || !block || block.raw || start < DAY_START || start >= DAY + DAY_START) return false;
 			const settings = plugin.settings;
@@ -436,7 +645,7 @@ export class DayPlannerService {
 				});
 				if (written) moved = { ...moved, raw };
 			}
-			if (!moved.raw) this.remember(record);
+			if (!moved.raw) this.remember(date, record);
 			await this.save(plugin, {
 				...record,
 				blocks: record.blocks.map(b => (b === block ? moved : b)).sort((a, b) => a.start - b.start || a.end - b.end),
@@ -479,20 +688,20 @@ export class DayPlannerService {
 				await write(CalendarDate.addDays(record.date, 1), content => parser.insert(content, line, block.start - DAY));
 			}
 		}
-		this.remember({ ...record, logged });
+		this.remember(record.date, { ...record, logged });
 		await this.drop(plugin, id, block.kind !== 'filler', true);
 	}
 
 	/** Retire un bloc transparent : il n'est pas replacé aujourd'hui. */
-	public static remove(plugin: SecondBrainPlugin, id: string): Promise<void> {
+	public static remove(plugin: SecondBrainPlugin, id: string, date = this.currentDate()): Promise<void> {
 		return this.exclusive(() => {
-			this.remember(this.current(plugin));
-			return this.drop(plugin, id, true);
+			this.remember(date, this.current(plugin, date));
+			return this.drop(plugin, id, true, false, date);
 		});
 	}
 
-	private static async drop(plugin: SecondBrainPlugin, id: string, forToday: boolean, done = false): Promise<void> {
-		const record = this.current(plugin);
+	private static async drop(plugin: SecondBrainPlugin, id: string, forToday: boolean, done = false, date = this.currentDate()): Promise<void> {
+		const record = this.current(plugin, date);
 		if (!record) return;
 		await this.save(plugin, {
 			...record,
@@ -522,9 +731,24 @@ export class DayPlannerService {
 	}
 
 	private static async save(plugin: SecondBrainPlugin, record: DayPlanRecord): Promise<void> {
-		plugin.pluginData.dayPlan = record;
+		this.store(plugin, record);
 		plugin.refreshDayPlanViews();
 		await plugin.savePluginData();
+	}
+
+	/** Range un planning à son jour ; les jours passés sont oubliés. */
+	private static store(plugin: SecondBrainPlugin, record: DayPlanRecord): void {
+		const data = plugin.pluginData;
+		const today = this.currentDate();
+		const ahead = (data.dayPlansAhead ?? []).filter(r => r.date >= today && r.date !== record.date);
+		if (record.date <= today) data.dayPlan = record;
+		else ahead.push(record);
+		data.dayPlansAhead = ahead.length ? ahead.sort((a, b) => (a.date < b.date ? -1 : 1)) : undefined;
+		// Lignes laissées comme le planning les a écrites : elles ne disent rien du temps vraiment passé
+		const oldest = CalendarDate.addDays(today, -LINES_KEPT);
+		const lines = Object.entries(data.dayPlanLines ?? {}).filter(([date]) => date >= oldest && date !== record.date);
+		const own = record.blocks.filter(b => b.raw && !b.resized && !b.gone).map(b => b.raw as string);
+		data.dayPlanLines = own.length || lines.length ? Object.fromEntries([...lines, ...(own.length ? [[record.date, own] as [string, string[]]] : [])]) : undefined;
 	}
 
 	private static async readWeek(plugin: SecondBrainPlugin, date: string): Promise<WeekDay | null> {
@@ -540,12 +764,12 @@ export class DayPlannerService {
 		return content ? lateBusy(content, new DailyEntryParser(plugin.settings), plugin.settings.dailyEntriesDefaultDuration) : [];
 	}
 
-	private static lastEvents: { date: string; items: BusyItem[]; at: number } | null = null;
+	private static lastEvents = new Map<string, { items: BusyItem[]; at: number }>();
 
 	private static async readEvents(plugin: SecondBrainPlugin, date: string, warnings: string[], maxAge = 0): Promise<BusyItem[]> {
 		if (!plugin.settings.googleRefreshToken || !plugin.isFeatureEnabled('calendar')) return [];
-		const last = this.lastEvents;
-		if (last?.date === date && Date.now() - last.at < maxAge) return last.items;
+		const last = this.lastEvents.get(date);
+		if (last && Date.now() - last.at < maxAge) return last.items;
 		try {
 			const start = CalendarDate.fromISO(date);
 			start.setHours(0, 0, 0, 0);
@@ -553,7 +777,7 @@ export class DayPlannerService {
 			end.setHours(DAY_START / 60, 0, 0, 0);
 			const events = await GoogleCalendarService.getEvents(plugin.settings, { timeMin: start.toISOString(), timeMax: end.toISOString() });
 			const items = eventsBusy(events, date, ev => GoogleCalendarService.isOwnEvent(ev, plugin.settings));
-			this.lastEvents = { date, items, at: Date.now() };
+			this.lastEvents.set(date, { items, at: Date.now() });
 			return items;
 		} catch (err) {
 			console.warn('[Second Brain Manager] Agenda illisible pour le planning du jour :', err);
@@ -561,6 +785,18 @@ export class DayPlannerService {
 			return [];
 		}
 	}
+}
+
+/** Début d'un jour à venir : le lever, à l'heure habituelle ou demandée, sauf si une chose est voulue plus tôt. */
+function openingTime(blocks: PlanBlock[], constraints: DayConstraints | undefined): number {
+	const first = blocks.find(b => b.duration === 0 && b.start < DAY / 2);
+	const asked = (id: string) => constraints?.changes.find(x => x.id === id)?.start;
+	const usual = first ? asked(first.id) ?? first.start : Math.min(blocks.find(b => b.duration > 0)?.start ?? 8 * 60, 9 * 60);
+	const wanted = [
+		...(constraints?.add ?? []).map(a => a.start),
+		...(constraints?.changes ?? []).filter(x => x.id !== first?.id).map(x => x.start)
+	].filter((s): s is number => s !== undefined);
+	return Math.floor(Math.min(usual, ...wanted) / 5) * 5;
 }
 
 /** Ce qui a bougé entre deux plannings, sans le remplissage ni ce qui est passé. */

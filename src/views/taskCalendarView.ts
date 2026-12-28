@@ -110,6 +110,7 @@ interface TimedItem {
 	entry?: DailyEntry;
 	/** Bloc transparent du planning de la journée */
 	plan?: PlacedBlock;
+	planDate?: string;
 	col: number;
 	cols: number;
 }
@@ -1599,11 +1600,12 @@ export class TaskCalendarView extends ItemView {
 	/** Bloc transparent déplacé ou étiré : le planning garde l'heure choisie. */
 	private async movePlanBlock(item: TimedItem, el: HTMLElement, gridDay: string, gridStart: number, gridEnd: number): Promise<void> {
 		const block = item.plan as PlacedBlock;
-		const shift = CalendarDate.diffDays(DayPlannerService.currentDate(), gridDay) * 1440;
+		const date = item.planDate as string;
+		const shift = CalendarDate.diffDays(date, gridDay) * 1440;
 		if (gridStart + shift === block.start && gridEnd + shift === block.end) return;
 		if (gridDay === item.day) this.placeGridItemEl(el, gridStart, gridEnd);
 		try {
-			if (!(await DayPlannerService.moveBlock(this.plugin, block.id, gridStart + shift, gridEnd + shift))) new Notice(t('planner.todayOnly'));
+			if (!(await DayPlannerService.moveBlock(this.plugin, block.id, gridStart + shift, gridEnd + shift, date))) new Notice(t('planner.todayOnly'));
 		} catch (err) {
 			new Notice(t('cal.moveFailed', { message: err instanceof Error ? err.message : String(err) }));
 		}
@@ -2406,10 +2408,10 @@ export class TaskCalendarView extends ItemView {
 		if (scroller.clientHeight > 0) this.gridScroll = { top: target, hourHeight: hh };
 	}
 
-	/** Blocs du planning encore transparents (pas écrits dans la note), pour la journée en cours. */
+	/** Blocs du planning encore transparents (pas écrits dans la note), pour aujourd'hui ou un jour à venir. */
 	private planBlocks(day: string): PlacedBlock[] {
 		if (!this.entriesEnabled()) return [];
-		if (day !== DayPlannerService.currentDate()) return [];
+		if (day < DayPlannerService.currentDate()) return [];
 		return (DayPlannerService.current(this.plugin, day)?.blocks ?? []).filter(b => !b.raw);
 	}
 
@@ -2419,7 +2421,7 @@ export class TaskCalendarView extends ItemView {
 		const eve = this.planBlocks(CalendarDate.addDays(day, -1)).filter(b => b.end > horizon || b.start >= horizon).map(block => ({ block, shift: 1440 }));
 		return [...this.planBlocks(day).map(b => ({ block: b, shift: 0 })), ...eve].map(({ block, shift }): TimedItem => ({
 			kind: 'plan', key: `plan::${block.id}`, day, start: block.start - shift, end: block.end - shift,
-			clippedStart: false, clippedEnd: false, point: block.end === block.start, plan: block, col: 0, cols: 1
+			clippedStart: false, clippedEnd: false, point: block.end === block.start, plan: block, planDate: shift ? CalendarDate.addDays(day, -1) : day, col: 0, cols: 1
 		})).filter(i => (i.point ? i.start >= startH * 60 : i.end > startH * 60) && i.start < endH * 60);
 	}
 
@@ -2448,7 +2450,7 @@ export class TaskCalendarView extends ItemView {
 		}
 		const openMenu = (e: MouseEvent) => {
 			if (Date.now() < this.suppressClickUntil) return;
-			openPlanBlockMenu(this.plugin, block, e, marker ? undefined : () => this.openCreateMenu(e, item.day, item.start, item.end, true));
+			openPlanBlockMenu(this.plugin, block, item.planDate as string, e, marker ? undefined : () => this.openCreateMenu(e, item.day, item.start, item.end, true));
 		};
 		el.addEventListener('click', openMenu);
 		el.addEventListener('contextmenu', (e) => {
@@ -2456,17 +2458,17 @@ export class TaskCalendarView extends ItemView {
 			e.stopPropagation();
 			if (!this.isTouchHold()) openMenu(e);
 		});
-		this.addPlanMenu(el, block);
+		this.addPlanMenu(el, block, item.planDate as string);
 	}
 
-	private addPlanMenu(el: HTMLElement, block: PlacedBlock): void {
+	private addPlanMenu(el: HTMLElement, block: PlacedBlock, date: string): void {
 		const more = el.createEl('button', { cls: 'sbm-tcal-tg-plan-more clickable-icon' });
 		setIcon(more, 'more-horizontal');
 		more.setAttribute('aria-label', t('planner.more', { label: block.label }));
 		more.addEventListener('pointerdown', (e) => e.stopPropagation());
 		more.addEventListener('click', (e) => {
 			e.stopPropagation();
-			openPlanBlockMenu(this.plugin, block, e);
+			openPlanBlockMenu(this.plugin, block, date, e);
 		});
 	}
 
@@ -3629,7 +3631,7 @@ export class TaskCalendarView extends ItemView {
 					const row = group.createDiv({ cls: 'sbm-tcal-agenda-plan-row' });
 					row.createSpan({ cls: 'sbm-tcal-agenda-plan-time', text: blockTime(block) });
 					row.createSpan({ cls: 'sbm-tcal-agenda-plan-label', text: block.label });
-					this.addPlanMenu(row, block);
+					this.addPlanMenu(row, block, day);
 				}
 			}
 		}

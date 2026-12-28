@@ -61,8 +61,8 @@ export class ChatView extends ItemView {
 	private lastActiveFile: TFile | null = null;
 	private voiceStatusPillEl: HTMLElement | null = null;
 	private slashSuggest: SlashSuggest | null = null;
-	/** Planning affiché sous la dernière réponse qui l'a changé */
-	private planCard: DayPlanCard | null = null;
+	/** Plannings affichés sous la dernière réponse qui en a changé un */
+	private planCards: DayPlanCard[] = [];
 	/** Exécutions d'actions IA lancées par « / », pour appliquer leur résultat à la note. */
 	private promptSessions = new WeakMap<ChatMessage, PromptSession>();
 	/** Note où la conversation actuelle est sauvegardée (mise à jour aux sauvegardes suivantes). */
@@ -139,12 +139,12 @@ export class ChatView extends ItemView {
 	}
 
 	/** Lance « /planning » dans la conversation en cours. */
-	public async startPlanning(): Promise<void> {
+	public async startPlanning(command = '/planning'): Promise<void> {
 		if (this.isGenerating) {
 			new Notice(t('chat.waitToSave'));
 			return;
 		}
-		this.messages.push({ role: 'user', content: '/planning', timestamp: new Date().toISOString() });
+		this.messages.push({ role: 'user', content: command, timestamp: new Date().toISOString() });
 		this.renderFullMessages(true);
 		await this.triggerAssistantGeneration();
 	}
@@ -533,15 +533,17 @@ export class ChatView extends ItemView {
 		this.updateJumpButton();
 	}
 
-	/** Planning sous un message : un seul à la fois, toujours à jour. */
-	private renderPlanCard(bubbleEl: HTMLElement): void {
-		this.planCard?.remove();
-		this.planCard = new DayPlanCard(bubbleEl, this.plugin, true);
-		this.planCard.render();
+	/** Planning des jours changés, sous un seul message à la fois, toujours à jour. */
+	private renderPlanCards(bubbleEl: HTMLElement, msg: ChatMessage): void {
+		this.planCards.forEach(card => card.remove());
+		const today = DayPlannerService.currentDate();
+		const dates = (msg.planDates ?? [today]).filter(date => date >= today);
+		this.planCards = (dates.length ? dates : [today]).map(date => new DayPlanCard(bubbleEl, this.plugin, true, date));
+		this.refreshDayPlan();
 	}
 
 	public refreshDayPlan(): void {
-		this.planCard?.render();
+		this.planCards.forEach(card => card.render());
 	}
 
 	private renderSuggestedPrompts(container: HTMLElement): void {
@@ -681,7 +683,7 @@ export class ChatView extends ItemView {
 			}
 		}
 
-		if (msg.dayPlan && this.plugin.isFeatureEnabled('dayPlanner') && !this.messages.slice(msgIndex + 1).some(m => m.dayPlan)) this.renderPlanCard(bubbleEl);
+		if (msg.dayPlan && this.plugin.isFeatureEnabled('dayPlanner') && !this.messages.slice(msgIndex + 1).some(m => m.dayPlan)) this.renderPlanCards(bubbleEl, msg);
 
 		// Barre de métadonnées et actions (Copilot-like)
 		const metaBar = bubbleEl.createDiv({ cls: 'sbm-msg-meta-bar' });
@@ -1227,8 +1229,9 @@ export class ChatView extends ItemView {
 			}
 
 			// Planning de la journée modifiable dans toute conversation ; son échec ne bloque pas le chat
+			const about = DayPlannerService.chatDays(this.plugin, this.messages);
 			const planning = this.plugin.isFeatureEnabled('dayPlanner')
-				? await DayPlannerService.chatMode(this.plugin, DayPlannerService.isPlanningFresh(this.plugin, this.messages)).catch((err: unknown) => {
+				? await DayPlannerService.chatMode(this.plugin, about.fresh, about.other).catch((err: unknown) => {
 					console.warn('[Second Brain Manager] Planning indisponible dans le chat :', err);
 					return undefined;
 				})
@@ -1284,9 +1287,10 @@ export class ChatView extends ItemView {
 				assistantMsg.proposals = agentResponse.actionProposals;
 			}
 
-			if (agentResponse.ownTools?.length) {
+			if (planning?.dates.size) {
 				assistantMsg.dayPlan = true;
-				this.renderPlanCard(bubbleEl);
+				assistantMsg.planDates = [...planning.dates].sort();
+				this.renderPlanCards(bubbleEl, assistantMsg);
 			}
 
 			// Rendu in-place des widgets de tâches interactifs

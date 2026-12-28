@@ -8,7 +8,7 @@ import { CustomMatrixTagMapping, MatrixFeature } from './adapters/matrixAdapter'
 import { TaskSyntaxConfig, DEFAULT_SYNTAX_CONFIG } from './models/syntaxConfig';
 import { BriefingPreferences, DEFAULT_BRIEFING_PREFERENCES, normalizeBriefingPreferences } from './models/briefingPreferences';
 import { BriefingMemory, normalizeBriefingMemory } from './models/briefingMemory';
-import { DEFAULT_DAY_PLANNER_SETTINGS, DayPlanRecord, DayPlannerSettings, normalizeDayPlanRecord, normalizeDayPlannerSettings } from './models/dayPlanner';
+import { DEFAULT_DAY_PLANNER_SETTINGS, DayPlanRecord, DayPlannerSettings, normalizeDayPlanStore, normalizeDayPlannerSettings } from './models/dayPlanner';
 import { DayPlannerService } from './services/dayPlannerService';
 import { DashboardView, VIEW_TYPE_DASHBOARD } from './views/dashboardView';
 import { GamificationHistoryView, VIEW_TYPE_GAMIFICATION_HISTORY } from './views/gamificationHistoryView';
@@ -298,6 +298,8 @@ interface StoredData {
 	walletBaseline?: WalletBaseline;
 	briefingMemory?: BriefingMemory;
 	dayPlan?: DayPlanRecord;
+	dayPlansAhead?: DayPlanRecord[];
+	dayPlanLines?: Record<string, string[]>;
 }
 
 const DEFAULT_STORED_DATA: StoredData = {
@@ -620,7 +622,7 @@ export default class SecondBrainPlugin extends Plugin {
 		this.registerEvent(
 			this.app.vault.on('modify', async (file) => {
 				if (file instanceof TFile && file.extension === 'md') {
-					if (DayPlannerService.current(this)?.blocks.some(b => b.raw)) planNoteChanged();
+					if (DayPlannerService.hasLines(this)) planNoteChanged();
 					await this.checkFileForCompletedTasks(file);
 				}
 			})
@@ -892,6 +894,7 @@ export default class SecondBrainPlugin extends Plugin {
 			{ feature: 'briefings', command: { id: 'ouvrir-revue-soir', name: t('command.openEveningReview'), callback: () => void this.activateEveningReviewView() } },
 			{ feature: 'briefings', command: { id: 'ouvrir-reprise-pause', name: t('command.resumeAfterBreak'), callback: () => void this.activateRecoveryView() } },
 			{ feature: 'dayPlanner', command: { id: 'planifier-ma-journee', name: t('command.planDay'), icon: 'calendar-range', callback: () => void this.startDayPlanning() } },
+			{ feature: 'dayPlanner', command: { id: 'planifier-demain', name: t('command.planTomorrow'), icon: 'calendar-plus', callback: () => void this.startDayPlanning(true) } },
 			{ feature: 'ai', command: { id: 'ouvrir-chat-ia', name: t('command.openChat'), callback: () => void this.activateChatView() } },
 			{
 				feature: 'ai',
@@ -1494,10 +1497,10 @@ export default class SecondBrainPlugin extends Plugin {
 	}
 
 	/** Planning de la journée : conversation « /planning », ou calcul direct si l'IA est désactivée. */
-	public async startDayPlanning(): Promise<void> {
+	public async startDayPlanning(tomorrow = false): Promise<void> {
 		if (!this.isFeatureEnabled('ai')) {
 			try {
-				const { warnings } = await DayPlannerService.run(this, { undoable: true });
+				const { warnings } = await DayPlannerService.run(this, { undoable: true, ...(tomorrow ? { date: DayPlannerService.tomorrow() } : {}) });
 				if (!this.settings.dayPlanner.weekNotePath.trim()) warnings.push(t('planner.weekUnset'));
 				new Notice([t('planner.updated'), ...warnings].join('\n'), warnings.length ? 10000 : undefined);
 			} catch (err) {
@@ -1507,7 +1510,7 @@ export default class SecondBrainPlugin extends Plugin {
 		}
 		await this.activateChatView();
 		const view = this.getLeavesByViewType(VIEW_TYPE_CHAT)[0]?.view;
-		if (view instanceof ChatView) await view.startPlanning();
+		if (view instanceof ChatView) await view.startPlanning(tomorrow ? t('planner.tomorrowCommand') : '/planning');
 	}
 
 	async activateChatView() {
@@ -1617,7 +1620,7 @@ export default class SecondBrainPlugin extends Plugin {
 			gamificationResetAt: raw.gamificationResetAt,
 			walletBaseline: raw.walletBaseline,
 			briefingMemory: raw.briefingMemory ? normalizeBriefingMemory(raw.briefingMemory) : undefined,
-			dayPlan: normalizeDayPlanRecord(raw.dayPlan)
+			...normalizeDayPlanStore(raw)
 		};
 
 		GamificationService.ensureDataStructures(this.pluginData);
@@ -1652,7 +1655,9 @@ export default class SecondBrainPlugin extends Plugin {
 			gamificationResetAt: this.pluginData.gamificationResetAt,
 			walletBaseline: this.pluginData.walletBaseline,
 			briefingMemory: this.pluginData.briefingMemory,
-			dayPlan: this.pluginData.dayPlan
+			dayPlan: this.pluginData.dayPlan,
+			dayPlansAhead: this.pluginData.dayPlansAhead,
+			dayPlanLines: this.pluginData.dayPlanLines
 		};
 	}
 
@@ -1664,7 +1669,8 @@ export default class SecondBrainPlugin extends Plugin {
 		// Un appareil resté sur une version plus ancienne n'a pas les réglages récents : ceux d'ici restent
 		this.settings = Object.assign({}, this.settings, data.settings);
 		this.settings.dayPlanner = normalizeDayPlannerSettings(this.settings.dayPlanner);
-		const planChanged = data.dayPlan?.updatedAt !== this.pluginData.dayPlan?.updatedAt;
+		const plans = (d: Pick<StoredData, 'dayPlan' | 'dayPlansAhead'>) => [d.dayPlan, ...(d.dayPlansAhead ?? [])].map(r => r?.updatedAt).join();
+		const planChanged = plans(data) !== plans(this.pluginData);
 		this.settingsUpdatedAt = data.settingsUpdatedAt;
 		this.pluginData.wallet = data.wallet;
 		this.pluginData.rewards = data.rewards;
@@ -1679,7 +1685,7 @@ export default class SecondBrainPlugin extends Plugin {
 		this.pluginData.gamificationResetAt = data.gamificationResetAt;
 		this.pluginData.walletBaseline = data.walletBaseline;
 		this.pluginData.briefingMemory = data.briefingMemory;
-		this.pluginData.dayPlan = normalizeDayPlanRecord(data.dayPlan);
+		Object.assign(this.pluginData, normalizeDayPlanStore(data));
 		GamificationService.ensureDataStructures(this.pluginData);
 		if (planChanged) this.refreshDayPlanViews();
 	}

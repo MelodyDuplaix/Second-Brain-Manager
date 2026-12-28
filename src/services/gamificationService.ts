@@ -40,8 +40,10 @@ export interface PluginData {
 	walletBaseline?: WalletBaseline;
 	/** Mémoire des briefings (tâche principale du jour, propositions mises de côté) */
 	briefingMemory?: BriefingMemory;
-	/** Planning de la journée (option) : celui du jour seulement */
+	/** Planning de la journée (option), et ceux des jours à venir */
 	dayPlan?: DayPlanRecord;
+	dayPlansAhead?: DayPlanRecord[];
+	dayPlanLines?: Record<string, string[]>;
 }
 
 export class GamificationService {

@@ -75,6 +75,8 @@ export interface PlacedBlock {
 	raw?: string;
 	/** Ligne déplacée à la main dans la note : elle garde son heure */
 	moved?: boolean;
+	/** Durée changée à la main, donc plus celle du planning */
+	resized?: boolean;
 	/** Ligne effacée ou renommée dans la note depuis le dernier calcul */
 	gone?: boolean;
 }
@@ -94,9 +96,11 @@ export interface DayConstraints {
 
 export const emptyConstraints = (): DayConstraints => ({ busy: [], skip: [], done: [], changes: [], add: [], unclear: [] });
 
-/** Planning du jour enregistré avec les données du plugin (un seul jour à la fois). */
+/** Planning d'un jour, enregistré avec les données du plugin. */
 export interface DayPlanRecord {
 	date: string;
+	/** Choses retenues pour un jour à venir dont le planning n'est pas encore fait */
+	pending?: boolean;
 	constraints?: DayConstraints;
 	blocks: PlacedBlock[];
 	/** Blocs faits, retirés ou effacés de la note : pas replacés aujourd'hui */
@@ -128,6 +132,7 @@ export function normalizeDayPlanRecord(raw: unknown): DayPlanRecord | undefined 
 	const c = src.constraints;
 	return {
 		date: src.date,
+		...(src.pending === true ? { pending: true } : {}),
 		constraints: c && typeof c === 'object'
 			? {
 				busy: Array.isArray(c.busy) ? c.busy : [],
@@ -148,6 +153,41 @@ export function normalizeDayPlanRecord(raw: unknown): DayPlanRecord | undefined 
 		own: strings(src.own),
 		restartedAt: typeof src.restartedAt === 'string' ? src.restartedAt : undefined,
 		updatedAt: typeof src.updatedAt === 'string' ? src.updatedAt : ''
+	};
+}
+
+/** Plannings enregistrés : celui du jour, et ceux des jours à venir. */
+export interface DayPlanStore {
+	dayPlan?: DayPlanRecord;
+	dayPlansAhead?: DayPlanRecord[];
+	/** Lignes écrites par le planning et laissées telles quelles, par jour : ce n'est pas du temps noté */
+	dayPlanLines?: Record<string, string[]>;
+}
+
+export const findDayPlan = (store: DayPlanStore | undefined, date: string): DayPlanRecord | undefined =>
+	[store?.dayPlan, ...(store?.dayPlansAhead ?? [])].find(r => r?.date === date);
+
+export function normalizeDayPlanStore(raw: DayPlanStore): DayPlanStore {
+	const ahead = (Array.isArray(raw.dayPlansAhead) ? raw.dayPlansAhead : []).map(normalizeDayPlanRecord).filter((r): r is DayPlanRecord => !!r);
+	const lines = Object.entries(raw.dayPlanLines && typeof raw.dayPlanLines === 'object' ? raw.dayPlanLines : {}).map(([date, list]) => [date, strings(list)] as const);
+	return {
+		dayPlan: normalizeDayPlanRecord(raw.dayPlan),
+		dayPlansAhead: ahead.length ? ahead : undefined,
+		dayPlanLines: lines.length ? Object.fromEntries(lines) : undefined
+	};
+}
+
+/** Deux appareils : pour chaque jour, le planning calculé en dernier gagne. */
+export function mergeDayPlanStores(a: DayPlanStore, b: DayPlanStore): DayPlanStore {
+	const ahead = new Map<string, DayPlanRecord>();
+	for (const r of [...(a.dayPlansAhead ?? []), ...(b.dayPlansAhead ?? [])]) ahead.set(r.date, mergeDayPlan(ahead.get(r.date), r) as DayPlanRecord);
+	const lines: Record<string, string[]> = { ...a.dayPlanLines };
+	for (const [date, list] of Object.entries(b.dayPlanLines ?? {})) lines[date] = [...new Set([...(lines[date] ?? []), ...list])];
+	const sorted = [...ahead.values()].sort((x, y) => (x.date < y.date ? -1 : 1));
+	return {
+		dayPlan: mergeDayPlan(a.dayPlan, b.dayPlan),
+		dayPlansAhead: sorted.length ? sorted : undefined,
+		dayPlanLines: Object.keys(lines).length ? lines : undefined
 	};
 }
 
@@ -206,6 +246,50 @@ export function headingDays(heading: string): Set<number> | null {
 	const days = read(base);
 	if (except.length) read(except.join(' ')).forEach(d => days.delete(d));
 	return days.size ? days : null;
+}
+
+const MONTHS = [
+	'janvier|janv|january|jan', 'fevrier|fevr|february|feb', 'mars|march', 'avril|avr|april|apr', 'mai|may', 'juin|june',
+	'juillet|juil|july', 'aout|august|aug', 'septembre|september|sept', 'octobre|october|oct', 'novembre|november|nov', 'decembre|december|dec'
+];
+const MONTH_WORD = MONTHS.join('|');
+
+const isoPlus = (iso: string, days: number): string => {
+	const [y, m, d] = iso.split('-').map(Number);
+	return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+};
+
+/** Jour à venir nommé dans un texte (« demain », « mardi », « le 3 janvier », « 2027-01-03 »), ou undefined. */
+export function mentionedDay(text: string, today: string): string | undefined {
+	const s = fold(text);
+	const next = (day: number, month: number, year?: number): string | undefined => {
+		const y = year ?? Number(today.slice(0, 4));
+		const iso = (n: number) => `${n}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+		if (day < 1 || day > 31 || month < 1 || month > 12) return undefined;
+		const date = iso(y) < today && !year ? iso(y + 1) : iso(y);
+		return isoPlus(date, 0) === date ? date : undefined;
+	};
+	const exact = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(s);
+	if (exact) return next(Number(exact[3]), Number(exact[2]), Number(exact[1]));
+	if (/\bapres[- ]demain\b|\bday after tomorrow\b/.test(s)) return isoPlus(today, 2);
+	if (/\bdemain\b|\btomorrow\b/.test(s)) return isoPlus(today, 1);
+	const month = (word: string) => MONTHS.findIndex(m => m.split('|').includes(word)) + 1;
+	const written = new RegExp(`\\b(\\d{1,2})(?:er|st|nd|rd|th)?\\s+(${MONTH_WORD})\\b`).exec(s);
+	if (written) return next(Number(written[1]), month(written[2]));
+	const english = new RegExp(`\\b(${MONTH_WORD})\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`).exec(s);
+	if (english) return next(Number(english[2]), month(english[1]));
+	const slashed = /\b(?:le|du|on)\s+(\d{1,2})\/(\d{1,2})\b/.exec(s);
+	if (slashed) return next(Number(slashed[1]), Number(slashed[2]));
+	// « les lundis », « tous les mardis », « lundi dernier » : pas un jour à venir
+	const named = new RegExp(`(?<!\\b(?:les|chaque|every|last)\\s)\\b(${DAY_WORD})\\b(?!\\s+(?:dernier|passe))`).exec(s);
+	const from = new Date(`${today}T00:00:00Z`).getUTCDay();
+	if (named) {
+		const diff = (DAY_NAMES[named[1]] - from + 7) % 7;
+		if (diff || /prochain|\bnext\b/.test(s)) return isoPlus(today, diff || 7);
+		return undefined;
+	}
+	if (/\b(?:ce|this) week-?\s?end\b/.test(s) && from !== 0 && from !== 6) return isoPlus(today, 6 - from);
+	return undefined;
 }
 
 const CLOCK = '\\d{1,2}\\s*[:h]\\s*(?:[0-5]\\d)?';

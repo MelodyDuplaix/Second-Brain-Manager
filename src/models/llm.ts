@@ -11,6 +11,8 @@ export interface ChatMessage {
 	proposals?: ActionProposal[];
 	/** Le planning de la journée s'affiche sous ce message */
 	dayPlan?: boolean;
+	/** Jours dont le planning a changé ; aujourd'hui si absent */
+	planDates?: string[];
 }
 
 export interface LLMConfig {

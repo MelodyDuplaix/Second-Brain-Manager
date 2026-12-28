@@ -115,6 +115,8 @@ An option, off by default: *Settings → Features → Day planner*. Type `/plann
 
 Once the day has a plan, `/planning add the laundry` only changes what you ask, like any other message. To start over from your typical week, say so: `/planning redo everything`. What you removed or changed today is then forgotten, what you marked as done isn't.
 
+**Prepare another day**: `/planning tomorrow` (or the command **Plan tomorrow**), "plan Tuesday", "tomorrow I get up at 7". It works like today's plan, up to 60 days ahead, and doesn't touch today's. When that day comes, its plan is the plan of the day. "Leave the laundry for tomorrow" takes it out of today and keeps it for tomorrow, without planning the whole day until you ask. "Undo that" puts both days back.
+
 *Settings → Day planner → Instructions for the AI* adds your own rules to every `/planning`: what it should always ask, or what it should know about your days.
 
 The planner uses the time of day: essential routines (brushing your teeth, shower) more than an hour past their time are assumed done, but meals are always asked about. If a routine isn't done, say so.
@@ -123,8 +125,8 @@ The plan works around your own Google Calendar appointments and the timed lines 
 
 **Where the plan goes** (*Settings → Day planner*):
 
-- **See-through blocks** (default): dashed blocks in the calendar. Drag one to move it, pull its edge to resize it, or click it to log it in the daily note, remove it, or create something else there; the card can bring removed blocks back. The rest is gone the next day.
-- **Lines in the daily note**: written straight into the section read by the calendar. Rearrange the day yourself: change the times of a line, or drag its block in the calendar, and it stays exactly where you put it while the rest of the plan works around it at the next change. You can still move it from the chat. A line you delete doesn't come back that day, one you rename or complete becomes yours, and your own lines are never changed. "I'm done with…" keeps the line and ends it at the current time. Only redoing the whole plan puts moved lines back to their usual time. Private blocks stay see-through. A time after midnight goes below the evening's lines.
+- **See-through blocks** (default): dashed blocks in the calendar. Drag one to move it, pull its edge to resize it, or click it to log it in the daily note, remove it, or create something else there; the card can bring removed blocks back. Past days disappear.
+- **Lines in the daily note**: written straight into the section read by the calendar, in the note of the day being planned (created from your template if needed). Rearrange the day yourself: change the times of a line, or drag its block in the calendar, and it stays exactly where you put it while the rest of the plan works around it at the next change. You can still move it from the chat. A line you delete doesn't come back that day, one you rename or complete becomes yours, and your own lines are never changed. "I'm done with…" keeps the line and ends it at the current time. Only redoing the whole plan puts moved lines back to their usual time. Private blocks stay see-through. A time after midnight goes below the evening's lines.
 
 While the option is on, every message sent to the chat also gives the AI the names of the usual activities (except private ones), the times already taken without the titles of your appointments, the timed lines already in today's note (unless that note is excluded in the AI privacy settings), the current plan and the briefing's tasks, so that it can change the plan at any time. The typical week is an ordinary note: exclude it in the AI privacy settings if the chat should not read it directly.
 

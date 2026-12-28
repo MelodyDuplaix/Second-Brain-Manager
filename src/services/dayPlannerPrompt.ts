@@ -13,6 +13,9 @@ export const PLAN_TOOL = 'update_day_plan';
 /** « /planning », seul ou suivi de texte. */
 export const isPlanningCommand = (text: string): boolean => /^\s*\/planning(\s|$)/i.test(text);
 
+/** Demande de planning, et pas seulement une chose à retenir pour ce jour. */
+export const asksPlan = (text: string): boolean => /\bplanning\b|\b(?:prepar|organis|planifi)|\b(?:plan|schedule|organi[sz]e)\b/.test(fold(text));
+
 const RESTART = /\b(?:de|a) zero\b|\b(?:refai[st]|refaire|recommence[rz]?) (?:tout|(?:le|un|mon|ma|la) (?:planning|journee))|\bnouveau planning|from scratch|start over|\b(?:redo|rebuild) (?:everything|the (?:plan|day)|my (?:plan|day))|\bnew plan\b/;
 
 /** Demande claire de tout refaire : la seule façon d'effacer un planning en cours. */
@@ -53,11 +56,12 @@ interface PlanRef {
 	index: number;
 }
 
-export function planRefs(blocks: PlanBlock[], constraints: DayConstraints | undefined): PlanRef[] {
+/** `prefix` : les identifiants d'un autre jour que celui en cours ne se confondent pas avec les siens. */
+export function planRefs(blocks: PlanBlock[], constraints: DayConstraints | undefined, prefix = ''): PlanRef[] {
 	return [
-		...maskPrivate(blocks).map((b, index): PlanRef => ({ alias: `b${index + 1}`, id: b.id, label: b.label, kind: 'week', index })),
-		...(constraints?.add ?? []).map((a, index): PlanRef => ({ alias: `a${index + 1}`, id: addId(a.label), label: a.label, kind: 'add', index })),
-		...(constraints?.busy ?? []).map((b, index): PlanRef => ({ alias: `m${index + 1}`, id: busyId(b), label: b.label, kind: 'busy', index }))
+		...maskPrivate(blocks).map((b, index): PlanRef => ({ alias: `${prefix}b${index + 1}`, id: b.id, label: b.label, kind: 'week', index })),
+		...(constraints?.add ?? []).map((a, index): PlanRef => ({ alias: `${prefix}a${index + 1}`, id: addId(a.label), label: a.label, kind: 'add', index })),
+		...(constraints?.busy ?? []).map((b, index): PlanRef => ({ alias: `${prefix}m${index + 1}`, id: busyId(b), label: b.label, kind: 'busy', index }))
 	];
 }
 
@@ -95,45 +99,77 @@ export interface PlanningContext {
 	instructions: string;
 }
 
-/**
- * Consignes ajoutées au chat. Les blocs privés n'ont pas d'intitulé, et les moments pris
- * n'ont que des heures : leurs titres ne servent à rien ici.
- */
-export function planningInstructions(ctx: PlanningContext): string {
-	const refs = planRefs(ctx.blocks, ctx.constraints);
+/** Autre jour dont il est question dans la conversation. */
+export interface OtherDayContext extends Pick<PlanningContext, 'blocks' | 'busy' | 'constraints' | 'plan' | 'removed' | 'fresh'> {
+	date: string;
+	/** « mardi 29 décembre » */
+	title: string;
+	prefix: string;
+	/** Choses déjà retenues, planning pas encore fait */
+	pending?: boolean;
+}
+
+function dayLists(ctx: Pick<PlanningContext, 'blocks' | 'constraints' | 'plan' | 'removed'>, refs: PlanRef[], away: string): { plan: string; usual: string } {
 	const alias = (id: string): string => refs.find(r => r.id === id)?.alias ?? '';
 	const planned = new Set(ctx.plan.map(b => baseId(b.id)));
 	const state = (b: PlanBlock): string => {
 		if (ctx.constraints?.done.includes(b.id)) return ' | déjà fait';
-		if (ctx.constraints?.skip.includes(b.id) || ctx.removed.includes(b.id)) return ' | retiré aujourd\'hui';
+		if (ctx.constraints?.skip.includes(b.id) || ctx.removed.includes(b.id)) return ` | retiré ${away}`;
 		// La condition désigne l'autre bloc par son identifiant neutre : il peut être privé
 		const name = b.onlyWith ?? b.unless;
 		const target = name ? ctx.blocks.find(o => !o.onlyWith && !o.unless && fold(o.label).includes(name)) : undefined;
 		return target ? ` | ${b.onlyWith ? 'seulement avec' : 'seulement sans'} ${alias(target.id)}` : '';
 	};
-	const usual = maskPrivate(ctx.blocks)
-		.filter(b => !planned.has(b.id))
-		.map(b => `- ${alias(b.id)} | ${dayClock(b.start)}${b.duration ? `, ${b.duration} min` : ' (repère)'} | ${KIND_LABEL[b.kind]} | ${b.label}${state(b)}`);
-	const taken = ctx.busy.filter(b => b.end > ctx.now).map(b => `${dayClock(b.start)}-${dayClock(b.end)}`);
+	return {
+		plan: planLines(ctx.plan, refs).join('\n'),
+		usual: maskPrivate(ctx.blocks)
+			.filter(b => !planned.has(b.id))
+			.map(b => `- ${alias(b.id)} | ${dayClock(b.start)}${b.duration ? `, ${b.duration} min` : ' (repère)'} | ${KIND_LABEL[b.kind]} | ${b.label}${state(b)}`).join('\n')
+	};
+}
+
+const takenTimes = (busy: BusyItem[], from: number): string => busy.filter(b => b.end > from).map(b => `${dayClock(b.start)}-${dayClock(b.end)}`).join(', ') || 'aucun';
+
+/** Ce que l'IA doit savoir d'un autre jour pour le préparer. */
+export function otherDaySection(ctx: OtherDayContext): string {
+	const refs = planRefs(ctx.blocks, ctx.constraints, ctx.prefix);
+	const { plan, usual } = dayLists(ctx, refs, 'ce jour-là');
+	const kept = ctx.pending ? refs.filter(r => r.kind !== 'week').map(r => `- ${r.alias} | ${r.label}`).join('\n') : '';
+	return `AUTRE JOUR : ${ctx.title}, "day": "${ctx.date}". Ses identifiants commencent par « ${ctx.prefix} ».
+SON PLANNING :
+${plan || (kept ? `pas encore fait, mais déjà retenu pour ce jour :\n${kept}` : 'aucun pour l\'instant')}
+${ctx.plan.length ? 'SES AUTRES BLOCS HABITUELS, absents du planning' : 'SES BLOCS HABITUELS'} :
+${usual || 'aucun'}
+SES MOMENTS DÉJÀ PRIS : ${takenTimes(ctx.busy, 0)}${ctx.fresh ? '\nIl vient de demander le planning de ce jour : c\'est de ce jour qu\'il parle.' : ''}`;
+}
+
+/**
+ * Consignes ajoutées au chat. Les blocs privés n'ont pas d'intitulé, et les moments pris
+ * n'ont que des heures : leurs titres ne servent à rien ici.
+ */
+export function planningInstructions(ctx: PlanningContext, other?: OtherDayContext): string {
+	const refs = planRefs(ctx.blocks, ctx.constraints);
+	const alias = (id: string): string => refs.find(r => r.id === id)?.alias ?? '';
+	const { plan, usual } = dayLists(ctx, refs, 'aujourd\'hui');
 
 	return `
 
 PLANNING DE LA JOURNÉE (cette section passe avant les règles précédentes)
-Tu peux créer et modifier le planning d'aujourd'hui à tout moment de la conversation avec l'outil \`${PLAN_TOOL}\`. Tu traduis ce que dit l'utilisateur en changements ; un programme choisit les heures, enregistre et affiche le planning sous ta réponse. Si son message n'a pas de rapport avec l'organisation de sa journée, ignore cette section.
+Tu peux créer et modifier le planning d'aujourd'hui, ou d'un jour à venir, à tout moment de la conversation avec l'outil \`${PLAN_TOOL}\`. Tu traduis ce que dit l'utilisateur en changements ; un programme choisit les heures, enregistre et affiche le planning sous ta réponse. Si son message n'a pas de rapport avec l'organisation de sa journée, ignore cette section.
 
 Nous sommes ${ctx.weekday}, il est ${dayClock(ctx.now)}.
 
 PLANNING ACTUEL (identifiant | heure et intitulé) :
-${planLines(ctx.plan, refs).join('\n') || 'aucun pour l\'instant'}
+${plan || 'aucun pour l\'instant'}
 
 ${ctx.fresh ? 'Il vient de taper /planning : le planning va être refait depuis les blocs habituels.\n\n' : ''}${ctx.plan.length ? 'AUTRES BLOCS HABITUELS, absents du planning' : 'BLOCS HABITUELS DU JOUR'} (identifiant | heure habituelle | type | intitulé) :
-${usual.join('\n') || 'aucun'}${ctx.noWeek ? '\nAucune note de semaine type n\'est réglée : signale en une phrase qu\'elle se crée dans les réglages, « Planning de la journée ».' : ''}
+${usual || 'aucun'}${ctx.noWeek ? '\nAucune note de semaine type n\'est réglée : signale en une phrase qu\'elle se crée dans les réglages, « Planning de la journée ».' : ''}
 
-MOMENTS DÉJÀ PRIS (agenda et note du jour, le programme les contourne tout seul) : ${taken.join(', ') || 'aucun'}
+MOMENTS DÉJÀ PRIS (agenda et note du jour, le programme les contourne tout seul) : ${takenTimes(ctx.busy, ctx.now)}
 REPAS À VÉRIFIER, leur heure est venue : ${ctx.meals.map(m => `${alias(m.id)} (${m.label})`).join(', ') || 'aucun'}
 DÉJÀ FAIT OU NOTÉ AUJOURD'HUI, à ne jamais reproposer : ${ctx.doneToday.join(' ; ') || 'rien'}
 SUPPOSÉ DÉJÀ FAIT vu l'heure : ${ctx.assumed.join(', ') || 'rien'}
-TÂCHES RETENUES PAR LE BRIEFING : ${ctx.tasks.join(' ; ') || 'aucune'}
+TÂCHES RETENUES PAR LE BRIEFING : ${ctx.tasks.join(' ; ') || 'aucune'}${other ? `\n\n${otherDaySection(other)}` : ''}
 
 RÈGLE LA PLUS IMPORTANTE. Ce qu'il dit avoir déjà fait ou fini (« je viens de finir », « c'est fait », « déjà »), même si c'était dans sa demande de départ, n'est JAMAIS dans add : utilise done si c'est un bloc de la liste, sinon n'envoie rien pour cette chose. Exemple : il demande un tri et un appel, tu demandes la durée du tri, il répond « 20 minutes, mais je viens de finir » : le tri est fait, ajoute seulement l'appel.
 Ne touche pas aux blocs dont il n'a pas parlé.
@@ -142,6 +178,8 @@ A. MODIFIER. Dès que l'utilisateur dit quelque chose qui change sa journée («
    S'il tape /planning alors qu'un PLANNING ACTUEL existe, c'est aussi une modification : « /planning ajoute la lessive » ajoute la lessive et garde tout le reste. /planning sans rien d'autre : demande en une phrase s'il veut changer quelque chose ou tout refaire.
 B. CRÉER. S'il n'y a pas encore de planning et qu'il tape /planning ou en demande un, pose d'abord tes questions dans un seul message, sans outil : 4 au maximum, numérotées, courtes, faciles à répondre. Seulement ce qui change le planning et que tu ne sais pas : chaque repas à vérifier (déjà pris ?), une sortie ou un cours a-t-il bien lieu, un imprévu ou une heure à respecter, ce qu'il veut faire en plus, sa forme. Fais preuve de bon sens : rien d'évident vu l'heure, rien de supposé fait, rien qu'il ait déjà dit, et pas les durées : choisis des durées courantes. Dès qu'il a répondu, même en partie, ou s'il a déjà tout dit, appelle l'outil : ne repose pas de questions.
 C. Une question sur le planning (« je fais quoi après ? ») se répond en une phrase avec le planning actuel, sans outil.
+D. UN AUTRE JOUR (« /planning demain », « prépare mardi », « demain je me lève à 7h »). Comme A et B, mais pour ce jour : ajoute "day" à côté de "ops", avec "demain" ou la date AAAA-MM-JJ. Sans "day", c'est aujourd'hui. S'il n'a pas encore de planning ce jour-là, tes questions portent sur l'heure du lever, les rendez-vous ou sorties, ce qu'il veut faire en plus ; rien sur ce qui serait déjà fait ou mangé.
+   Reporter une chose à demain : deux appels dans la même liste, remove aujourd'hui puis add avec "day" : [{"tool": "${PLAN_TOOL}", "arguments": {"ops": [{"op": "remove", "id": "b2"}]}}, {"tool": "${PLAN_TOOL}", "arguments": {"day": "demain", "ops": [{"op": "add", "label": "lessive", "duration": 20}]}}]
 
 APPEL (une phrase courte avant le bloc, au plus ; "ops" vide pour créer le planning sans changement) :
 \`\`\`json
@@ -164,7 +202,7 @@ APPEL (une phrase courte avant le bloc, au plus ; "ops" vide pour créer le plan
 - Fatigue : raccourcis ou retire des blocs souples exigeants, jamais les essentiels (repas, hygiène, coucher).
 - Identifiants recopiés des listes ci-dessus. Heures HH:MM sur 24 h, y compris après minuit (00:30). Intitulés courts, sans crochets.
 
-RÉPONSE. Le programme ajoute sous ta phrase les changements exacts et le planning : ne les recopie pas et ne donne pas d'heure toi-même. Un changement n'existe que si tu appelles l'outil dans CE message : ne dis jamais qu'il est fait sans l'appel, et n'imite pas les lignes ajoutées sous tes réponses précédentes. N'utilise aucune action propose_* pour le planning, et ne crée un événement d'agenda que s'il parle de son agenda. Seule la journée en cours peut être planifiée : dis-le s'il parle d'un autre jour.${ctx.instructions.trim() ? `
+RÉPONSE. Le programme ajoute sous ta phrase les changements exacts et le planning : ne les recopie pas et ne donne pas d'heure toi-même. Un changement n'existe que si tu appelles l'outil dans CE message : ne dis jamais qu'il est fait sans l'appel, et n'imite pas les lignes ajoutées sous tes réponses précédentes. N'utilise aucune action propose_* pour le planning, et ne crée un événement d'agenda que s'il parle de son agenda.${ctx.instructions.trim() ? `
 
 CONSIGNES DE L'UTILISATEUR POUR SON PLANNING :
 ${ctx.instructions.trim()}` : ''}`;
@@ -200,7 +238,7 @@ export interface AppliedOps {
 }
 
 /** Applique les changements demandés par l'IA aux contraintes du jour, sans modifier l'original. */
-export function applyOps(current: DayConstraints | undefined, rawOps: unknown, blocks: PlanBlock[], fresh = false): AppliedOps {
+export function applyOps(current: DayConstraints | undefined, rawOps: unknown, blocks: PlanBlock[], fresh = false, prefix = ''): AppliedOps {
 	const ops = (Array.isArray(rawOps) ? rawOps : rawOps ? [rawOps] : []).filter((o): o is Record<string, unknown> => Boolean(o) && typeof o === 'object');
 	const named = (name: string) => ops.some(o => toText(o.op).trim().toLowerCase() === name);
 	const reset = fresh || named('reset');
@@ -213,7 +251,7 @@ export function applyOps(current: DayConstraints | undefined, rawOps: unknown, b
 	const out: AppliedOps = { constraints: c, changed: [], restore: [], again: [], finished: [], claimed: [], redone: [], wanted: [], problems: [], undo: named('undo'), reset };
 
 	// Les identifiants restent ceux de la liste donnée à l'IA, même si un ajout est retiré en route
-	const refs = planRefs(blocks, base);
+	const refs = planRefs(blocks, base, prefix);
 	const targets = new Map<string, object>(refs.filter(r => r.kind !== 'week').map(r => [r.alias, r.kind === 'add' ? c.add[r.index] : c.busy[r.index]]));
 	const find = (value: unknown): PlanRef | undefined => {
 		const name = fold(toText(value));

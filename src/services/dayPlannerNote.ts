@@ -48,7 +48,7 @@ export function atTime(block: PlacedBlock, start: number, end: number): PlacedBl
 	const { gone: _gone, ...rest } = block;
 	// Un moment pris annoncé dans le chat est identifié par son heure
 	const id = block.id.startsWith('busy:') ? `busy:${start}:${fold(block.label)}` : block.id;
-	return { ...rest, id, start, end, moved: true };
+	return { ...rest, id, start, end, moved: true, ...(end - start !== block.end - block.start ? { resized: true } : {}) };
 }
 
 /** Bloc dont l'heure a été changée dans la note. */
