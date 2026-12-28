@@ -403,7 +403,8 @@ export class BriefingView extends ItemView {
 		const adhocInputWrapper = adhocSection.createDiv({ cls: 'sbm-preflight-adhoc-wrapper' });
 		const adhocInput = adhocInputWrapper.createEl('textarea', {
 			cls: 'sbm-preflight-adhoc-textarea',
-			placeholder: t('brief.instructionPlaceholder')
+			// Obsidian n'applique l'option `placeholder` qu'aux champs d'une ligne
+			attr: { placeholder: t('brief.instructionPlaceholder') }
 		});
 		adhocInput.value = this.customAdhocPriority;
 		adhocInput.rows = 2;
