@@ -237,6 +237,9 @@ export function formatClock(totalMinutes: number): string {
 	return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
+/** Heure de début, ou valeur d'un champ `time` : minuit s'y écrit 00:00, jamais 24:00. */
+export const formatStart = (minutes: number): string => formatClock(minutes === 1440 ? 0 : minutes);
+
 export function parseClock(value: string): number | null {
 	const m = /^(\d{1,2}):(\d{2})$/.exec((value || '').trim());
 	if (!m) return null;
@@ -506,10 +509,15 @@ export class DailyEntryParser {
 
 	private fill(tpl: string, start: number, end: number | null, text: string): string {
 		return tpl
-			.replace(/\{start\}/g, this.time.format(start))
+			.replace(/\{start\}/g, this.startText(start))
 			.replace(/\{end\}/g, end !== null ? this.time.format(end) : '')
 			.replace(/\{text\}/g, text.trim())
 			.replace(/\s+$/, '');
+	}
+
+	/** Un début à minuit s'écrit 00:00 ; 24:00 n'a de sens que pour une fin. */
+	private startText(start: number): string {
+		return this.time.format(start === 1440 ? 0 : start);
 	}
 
 	/** Réécrit les heures d'une ligne en gardant le reste intact. */
@@ -517,12 +525,12 @@ export class DailyEntryParser {
 		const raw = entry.raw;
 		if (end !== null && entry.endSpan) {
 			const [s, e] = entry.startSpan[0] < entry.endSpan[0] ? [entry.startSpan, entry.endSpan] : [entry.endSpan, entry.startSpan];
-			const first = s === entry.startSpan ? this.time.format(start) : this.time.format(end);
-			const second = s === entry.startSpan ? this.time.format(end) : this.time.format(start);
+			const first = s === entry.startSpan ? this.startText(start) : this.time.format(end);
+			const second = s === entry.startSpan ? this.time.format(end) : this.startText(start);
 			return raw.slice(0, s[0]) + first + raw.slice(s[1], e[0]) + second + raw.slice(e[1]);
 		}
 		if (end === null && !entry.endSpan) {
-			return raw.slice(0, entry.startSpan[0]) + this.time.format(start) + raw.slice(entry.startSpan[1]);
+			return raw.slice(0, entry.startSpan[0]) + this.startText(start) + raw.slice(entry.startSpan[1]);
 		}
 		return entry.prefix + this.formatBody(start, end, entry.text);
 	}
@@ -589,8 +597,13 @@ export class DailyEntryParser {
 		} else if (position === 'sorted') {
 			const entries = this.timedLines(lines, [from, to], fence).map(e => ({ line: e.line, start: e.entry.start }));
 			const after = entries.find(e => e.start > start);
-			if (after) index = after.line;
-			else if (entries.length) index = entries[entries.length - 1].line + 1;
+			// Les sous-lignes restent sous leur ligne
+			const pastChildren = (line: number): number => {
+				while (line < to && /^\s+\S/.test(lines[line])) line++;
+				return line;
+			};
+			if (after) index = isChild(lines, after.line, from) ? pastChildren(after.line) : after.line;
+			else if (entries.length) index = pastChildren(entries[entries.length - 1].line + 1);
 			else index = wholeNote ? endIndex : (firstContent === -1 ? from : endIndex);
 		} else {
 			index = endIndex;
@@ -604,6 +617,13 @@ export class DailyEntryParser {
 		lines.splice(index, 0, line);
 		return lines.join(eol);
 	}
+}
+
+/** Ligne en retrait sous une ligne de liste qui ne l'est pas ? */
+function isChild(lines: string[], line: number, from: number): boolean {
+	let i = line;
+	while (i > from && /^\s+\S/.test(lines[i])) i--;
+	return i < line && /^(?:[-*+]|\d+[.)])\s/.test(lines[i]);
 }
 
 /** Titre comparable sans casse ni accents (choix d'une section par le début de son titre). */

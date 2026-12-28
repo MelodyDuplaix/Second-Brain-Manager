@@ -177,6 +177,19 @@ describe('heures d’après minuit dans la note du jour', () => {
 		expect(parser.insertInDay('- 09:00 réveil\n', '- 00:35 dents', 1475)).toBeNull();
 	});
 
+	it('laisse les sous-lignes sous leur ligne', () => {
+		const note = '- 10:00 - 11:00 réunion\n  - avec Sam\n  - 14:00 rappel\n';
+		expect(parser.insertInDay(note, '- 12:30 déjeuner', 750)).toBe(`${note}- 12:30 déjeuner\n`);
+		expect(parser.insertInDay(note, '- 23:00 coucher', 1380)).toBe(`${note}- 23:00 coucher\n`);
+		expect(parser.insertInDay(note, '- 09:00 lever', 540)).toBe(`- 09:00 lever\n${note}`);
+	});
+
+	it('écrit un début à minuit 00:00, et garde 24:00 pour une fin', () => {
+		expect(parser.formatNewLine(1440, null, 'coucher')).toBe('- 00:00 coucher');
+		expect(parser.formatNewLine(1380, 1440, 'film')).toBe('- 23:00 - 24:00 film');
+		expect(read('- 22:00 film\n- 00:00 coucher')).toEqual(['1320-null film', '1440-null coucher']);
+	});
+
 	it('réécrit l’heure normale', () => {
 		const late = parser.parse('- 22:00 film\n- 00:35 - 01:15 lecture', '', '')[1];
 		expect(parser.rewriteLine(late, 1490, 1530, late.text)).toBe('- 00:50 - 01:30 lecture');

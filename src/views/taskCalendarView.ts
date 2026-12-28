@@ -71,6 +71,7 @@ import {
 	entryTaskKey,
 	asTaskLine,
 	formatClock,
+	formatStart,
 	GRID_MAX_END_HOUR,
 	locateEntryLine,
 	untimedEntryLine
@@ -1340,8 +1341,8 @@ export class TaskCalendarView extends ItemView {
 
 	private entryRangeLabel(entry: DailyEntry): string {
 		return entry.end !== null && entry.end !== entry.start
-			? `${formatClock(entry.start)} – ${formatClock(entry.end)}`
-			: formatClock(entry.start);
+			? `${formatStart(entry.start)} – ${formatClock(entry.end)}`
+			: formatStart(entry.start);
 	}
 
 	private async openEntryNote(entry: DailyEntry, newTab = false): Promise<void> {
@@ -4222,7 +4223,7 @@ export class TaskCalendarView extends ItemView {
 			if (!task) check.disabled = true;
 		}
 
-		chip.createSpan({ cls: 'sbm-tcal-event-time', text: formatClock(entry.start) });
+		chip.createSpan({ cls: 'sbm-tcal-event-time', text: formatStart(entry.start) });
 		const content = chip.createDiv({ cls: 'sbm-tcal-chip-content' });
 		content.createDiv({ cls: 'sbm-tcal-chip-title', text: this.entryTitle(entry) });
 		if (variant !== 'mini') {

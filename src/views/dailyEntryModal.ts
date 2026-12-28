@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import { App, Modal, Notice } from 'obsidian';
-import { formatClock, parseClock } from '../services/dailyEntriesService';
+import { formatStart, parseClock } from '../services/dailyEntriesService';
 import { LinkTagSuggest } from '../suggesters/linkTagSuggest';
 
 export interface DailyEntryDraft {
@@ -57,14 +57,14 @@ export class DailyEntryModal extends Modal {
 
 		const startField = row.createDiv({ cls: 'sbm-entry-field' });
 		startField.createEl('label', { text: t('entry.start') });
-		const start = startField.createEl('input', { type: 'time', value: formatClock(opts.draft.start) });
+		const start = startField.createEl('input', { type: 'time', value: formatStart(opts.draft.start) });
 
 		const endField = row.createDiv({ cls: 'sbm-entry-field' });
 		const endLabel = endField.createEl('label');
 		const hasEnd = endLabel.createEl('input', { type: 'checkbox' });
 		hasEnd.checked = opts.draft.end !== null;
 		endLabel.appendText(t('entry.end'));
-		const end = endField.createEl('input', { type: 'time', value: formatClock(opts.draft.end ?? Math.min(1440, opts.draft.start + 60)) });
+		const end = endField.createEl('input', { type: 'time', value: formatStart(opts.draft.end ?? opts.draft.start + 60) });
 		end.disabled = !hasEnd.checked;
 		hasEnd.addEventListener('change', () => {
 			end.disabled = !hasEnd.checked;
