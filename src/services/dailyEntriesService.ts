@@ -674,10 +674,14 @@ export class DailyEntryIndex {
 		this.config = this.resolveConfig();
 		this.pathByDate.clear();
 		this.dateByPath.clear();
-		this.cache.clear();
 		this.loaded = null;
 		this.getParser();
 		for (const file of this.app.vault.getMarkdownFiles()) this.register(file);
+		// Tout sera relu, mais les entrées connues restent affichables en attendant
+		for (const [path, cached] of [...this.cache]) {
+			if (this.dateByPath.has(path)) cached.mtime = -1;
+			else this.cache.delete(path);
+		}
 		this.built = true;
 	}
 
@@ -770,6 +774,37 @@ export class DailyEntryIndex {
 		const path = this.pathByDate.get(date);
 		if (!path) return [];
 		return this.cache.get(path)?.entries || [];
+	}
+
+	/**
+	 * Montre tout de suite une entrée à sa nouvelle place, avant que sa note soit réécrite puis
+	 * relue. `undo` la remet où elle était si l'écriture échoue.
+	 */
+	public relocate(entry: DailyEntry, to: { date: string; start: number; end: number | null; raw: string }): { shown: DailyEntry; undo: () => void } {
+		const from = this.cache.get(entry.filePath);
+		// La note a pu être relue depuis le début du glisser
+		const known = from?.entries.find(e => e === entry) ?? from?.entries.find(e => e.raw === entry.raw);
+		const before = { ...entry };
+		const apply = (target: DailyEntry, raw: string) => Object.assign(target, this.getParser().parseLine(raw) ?? {}, { start: to.start, end: to.end, raw });
+		if (to.date === entry.date) {
+			const targets = new Set(known ? [entry, known] : [entry]);
+			targets.forEach(e => apply(e, to.raw));
+			return { shown: entry, undo: () => targets.forEach(e => Object.assign(e, before)) };
+		}
+		const path = this.pathByDate.get(to.date);
+		const target = path ? this.cache.get(path) : undefined;
+		if (!from || !known || !path || !target) return { shown: entry, undo: () => undefined };
+		// Ligne pas encore connue dans l'autre note : retrouvée par son contenu
+		const shown = apply({ ...entry, date: to.date, filePath: path, line: -1 }, to.raw.replace(/^\s+/, ''));
+		from.entries = from.entries.filter(e => e !== known);
+		target.entries = [...target.entries, shown].sort(compareEntries);
+		return {
+			shown,
+			undo: () => {
+				target.entries = target.entries.filter(e => e !== shown);
+				if (!from.entries.includes(known)) from.entries = [...from.entries, known].sort(compareEntries);
+			}
+		};
 	}
 
 	/** Toutes les entrées chargées, tous jours confondus (ex. pour recenser les tags utilisés). */

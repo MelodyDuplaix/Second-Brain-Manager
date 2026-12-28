@@ -500,7 +500,10 @@ export class TaskCalendarView extends ItemView {
 	/** Position verticale conservée d'une période à l'autre (même zoom) */
 	private gridScroll: { top: number; hourHeight: number } | null = null;
 
-	private scheduleRender = debounce(() => this.renderPreservingScroll(), 180, true);
+	/** Déplacements d'entrées enregistrés l'un après l'autre */
+	private entryMoves: Promise<unknown> = Promise.resolve();
+
+	private scheduleRender = debounce(() => this.renderUnlessBusy(), 180, true);
 
 	constructor(leaf: WorkspaceLeaf, plugin: SecondBrainPlugin) {
 		super(leaf);
@@ -654,14 +657,19 @@ export class TaskCalendarView extends ItemView {
 	private reindexForDelegation = debounce(async () => {
 		if (!this.loaded) return;
 		await this.index.buildAll();
-		this.renderPreservingScroll();
+		this.renderUnlessBusy();
 	}, 800, true);
 
 	/** Recharge complètement l'index (commande "Rafraîchir"). */
 	public async refresh(): Promise<void> {
 		await this.index.buildAll();
 		this.entries.rebuild();
-		this.render();
+		if (this.loaded && this.entriesEnabled()) {
+			// Notes relues avant de redessiner : sinon les entrées disparaissent un instant
+			const range = this.visibleRange();
+			await this.entries.ensureRange(CalendarDate.addDays(range.start, -7), CalendarDate.addDays(range.end, 7));
+		}
+		this.renderUnlessBusy();
 		if (this.googleReady() && this.state.showEvents) await this.refreshEvents(true);
 	}
 
@@ -1521,20 +1529,17 @@ export class TaskCalendarView extends ItemView {
 		// Minutes de la grille (au-delà de minuit si la journée se prolonge) → jour et heures réels
 		const { day, start, end } = splitGridRange(gridDay, gridStart, gridEnd);
 		if (day === entry.date && start === entry.start && end === entry.end) return;
-		const previous = { date: entry.date, start: entry.start, end: entry.end };
-		this.flash = { key: entryKey(entry), until: Date.now() + 900 };
-		if (day === entry.date) {
-			entry.start = start;
-			entry.end = end;
-			this.renderPreservingScroll();
-		}
-		const original = { ...entry, start: previous.start, end: previous.end };
-		const ok = await this.updateEntry(original, { date: day, start, end, text: entry.text });
-		if (!ok && day === previous.date) {
-			entry.start = previous.start;
-			entry.end = previous.end;
-			this.renderPreservingScroll();
-		}
+		const original = { ...entry };
+		// La ligne en mémoire suit aussi : un second glisser peut partir avant la relecture de la note
+		const raw = this.entries.getParser().rewriteLine(original, start, end, entry.text);
+		const { shown, undo } = this.entries.relocate(entry, { date: day, start, end, raw });
+		this.flash = { key: entryKey(shown), until: Date.now() + 900 };
+		this.renderPreservingScroll();
+		const write = this.entryMoves.then(() => this.updateEntry(original, { date: day, start, end, text: original.text }));
+		this.entryMoves = write.catch(() => undefined);
+		if (await write) return;
+		undo();
+		this.renderUnlessBusy();
 	}
 
 	private openEntryModal(entry?: DailyEntry, draft?: Partial<DailyEntryDraft>): void {
@@ -1662,12 +1667,18 @@ export class TaskCalendarView extends ItemView {
 
 	private requestRender(): void {
 		if (!this.loaded) return;
-		// Pas de rendu pendant un glisser ou une sélection de créneau (il les interromprait)
-		if (this.drag || this.gridDrag || this.gridSelection) {
-			this.pendingRender = true;
-			return;
-		}
-		this.scheduleRender();
+		if (!this.isBusy()) this.scheduleRender();
+		else this.pendingRender = true;
+	}
+
+	/** Pas de rendu pendant un glisser ou une sélection de créneau (il les interromprait). */
+	private isBusy(): boolean {
+		return Boolean(this.drag || this.gridDrag || this.gridSelection);
+	}
+
+	private renderUnlessBusy(): void {
+		if (this.isBusy()) this.pendingRender = true;
+		else this.renderPreservingScroll();
 	}
 
 	private getVisibleTasks(): ObsidianTask[] {
@@ -3041,7 +3052,7 @@ export class TaskCalendarView extends ItemView {
 			}
 			// Puis les voisins poussés, un par un : chaque écriture relit la note ou appelle l'agenda
 			await this.applyPushShifts(shifts, dayItems, targetDay);
-			if (this.pendingRender) this.renderPreservingScroll();
+			if (this.pendingRender) this.renderUnlessBusy();
 		})();
 	};
 
@@ -3060,7 +3071,7 @@ export class TaskCalendarView extends ItemView {
 				await this.moveEvent(item.event, delta);
 			}
 		}
-		if (this.pendingRender) this.renderPreservingScroll();
+		if (this.pendingRender) this.renderUnlessBusy();
 	}
 
 	/**

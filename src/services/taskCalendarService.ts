@@ -373,8 +373,10 @@ export class TaskIndex {
 	) {}
 
 	public async buildAll(): Promise<void> {
-		this.byFile.clear();
 		const files = this.app.vault.getMarkdownFiles().filter(f => this.isPathIncluded(f.path));
+		// Les tâches connues restent affichables pendant la relecture
+		const paths = new Set(files.map(f => f.path));
+		for (const path of [...this.byFile.keys()]) if (!paths.has(path)) this.byFile.delete(path);
 		await Promise.all(files.map(f => this.indexFile(f)));
 	}
 

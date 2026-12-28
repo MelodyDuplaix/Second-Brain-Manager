@@ -1,6 +1,8 @@
 import { calendarSnapMinutes, CALENDAR_SNAP_OPTIONS, DEFAULT_DAILY_ENTRIES_SETTINGS as SNAP_DEFAULTS } from '../../src/services/dailyEntriesService';
 import { describe, it, expect } from 'vitest';
+import { TFile } from 'obsidian';
 import {
+	DailyEntryIndex,
 	DailyEntryParser,
 	DEFAULT_DAILY_ENTRIES_SETTINGS,
 	DailyEntriesSettings,
@@ -156,5 +158,57 @@ describe('Pas d’aimantation de la grille', () => {
 	it('accepte chacune des valeurs proposées dans les réglages', () => {
 		for (const m of CALENDAR_SNAP_OPTIONS) expect(calendarSnapMinutes(m)).toBe(m);
 		expect(calendarSnapMinutes('15')).toBe(15);
+	});
+});
+
+describe('DailyEntryIndex : affichage sans trou', () => {
+	const files = new Map<string, { file: TFile; content: string }>();
+	const setup = async () => {
+		files.clear();
+		const add = (path: string, content: string) => files.set(path, {
+			content,
+			file: Object.assign(new TFile(), { path, basename: path.replace('.md', ''), extension: 'md', stat: { mtime: 1 } })
+		});
+		add('2026-12-28.md', '- 10:00 - 11:00 A\n- 23:30 - 23:50 B\n');
+		add('2026-12-29.md', '- 09:00 - 09:30 C\n');
+		const index = new DailyEntryIndex({ vault: {
+			getMarkdownFiles: () => [...files.values()].map(f => f.file),
+			getAbstractFileByPath: (p: string) => files.get(p)?.file ?? null,
+			cachedRead: async (f: TFile) => files.get(f.path)?.content ?? ''
+		} } as never, () => ({ ...DEFAULT_DAILY_ENTRIES_SETTINGS }));
+		index.rebuild();
+		await index.ensureRange('2026-12-28', '2026-12-29');
+		return index;
+	};
+	const texts = (index: DailyEntryIndex, day: string) => index.entriesFor(day).map(e => `${e.start} ${e.text}`);
+
+	it('garde les entrées affichées pendant une relecture complète', async () => {
+		const index = await setup();
+		index.rebuild();
+		expect(texts(index, '2026-12-28')).toEqual(['600 A', '1410 B']);
+		files.get('2026-12-28.md')!.content = '- 12:00 A\n';
+		await index.ensureRange('2026-12-28', '2026-12-29');
+		expect(texts(index, '2026-12-28')).toEqual(['720 A']);
+	});
+
+	it('déplacée le même jour, l’entrée porte déjà sa nouvelle ligne', async () => {
+		const index = await setup();
+		const [a] = index.entriesFor('2026-12-28');
+		const { undo } = index.relocate(a, { date: '2026-12-28', start: 720, end: 780, raw: '- 12:00 - 13:00 A' });
+		expect(index.entriesFor('2026-12-28')[0]).toMatchObject({ start: 720, raw: '- 12:00 - 13:00 A' });
+		expect(index.getParser().rewriteTimes(a, 600, 660)).toBe('- 10:00 - 11:00 A');
+		undo();
+		expect(a).toMatchObject({ start: 600, end: 660, raw: '- 10:00 - 11:00 A' });
+	});
+
+	it('passée au lendemain, elle change de jour tout de suite, et revient si l’écriture échoue', async () => {
+		const index = await setup();
+		const b = index.entriesFor('2026-12-28')[1];
+		const { undo } = index.relocate(b, { date: '2026-12-29', start: 10, end: 30, raw: '- 00:10 - 00:30 B' });
+		expect(texts(index, '2026-12-28')).toEqual(['600 A']);
+		expect(texts(index, '2026-12-29')).toEqual(['10 B', '540 C']);
+		undo();
+		expect(texts(index, '2026-12-28')).toEqual(['600 A', '1410 B']);
+		expect(texts(index, '2026-12-29')).toEqual(['540 C']);
 	});
 });
