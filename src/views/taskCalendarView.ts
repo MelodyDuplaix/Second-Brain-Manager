@@ -365,8 +365,10 @@ interface DragSession extends DragItem {
 const COMPACT_MAX = 520;
 const WIDE_MIN = 900;
 /** Hauteurs d'heure proposées pour la grille horaire (zoom) */
-const HOUR_HEIGHTS = [28, 36, 44, 56, 72, 96];
-const DEFAULT_HOUR_HEIGHT = 44;
+const HOUR_HEIGHTS = [28, 36, 48, 60, 76, 96];
+const DEFAULT_HOUR_HEIGHT = 60;
+/** Hauteur par défaut des versions précédentes, encore enregistrée dans les vues jamais zoomées */
+const OLD_HOUR_HEIGHT = 44;
 /**
  * Durée minimale dessinée d'un bloc (minutes). Le pas d'aimantation, lui, est réglable :
  * voir `gridSnap()`.
@@ -541,7 +543,7 @@ export class TaskCalendarView extends ItemView {
 		if (s.mode === 'day' || s.mode === 'month' || s.mode === 'week' || s.mode === 'agenda') this.state.mode = s.mode;
 		if (s.compactMode === 'agenda' || s.compactMode === 'day') this.state.compactMode = s.compactMode;
 		if (typeof s.showEntries === 'boolean') this.state.showEntries = s.showEntries;
-		if (typeof s.hourHeight === 'number' && s.hourHeight >= 20 && s.hourHeight <= 160) this.state.hourHeight = s.hourHeight;
+		if (typeof s.hourHeight === 'number' && s.hourHeight >= 20 && s.hourHeight <= 160) this.state.hourHeight = s.hourHeight === OLD_HOUR_HEIGHT ? DEFAULT_HOUR_HEIGHT : s.hourHeight;
 		if (s.dateField === 'due' || s.dateField === 'scheduled') this.state.dateField = s.dateField;
 		if (typeof s.showDone === 'boolean') this.state.showDone = s.showDone;
 		if (typeof s.miniMonthOpen === 'boolean') this.state.miniMonthOpen = s.miniMonthOpen;
