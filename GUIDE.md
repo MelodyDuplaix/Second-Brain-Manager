@@ -235,7 +235,8 @@ Optional, in *Settings → Google Calendar*. Signing in is only available on des
 Command **Open AI chat**, or the robot icon.
 
 - **Suggestions** at the top start common requests: *Make sense of this note*, *Contacts & meetings*, *Today's focus*.
-- **Add context**: the **@ Add context** button, or type `@` in the message, to attach notes. **+ Active note** attaches the note you are on.
+- **Mention a note**: type `@` (or `[[`) in the message and the first letters of its name, then pick it: a link is written right there, as in "summarize [[Garden project]] and compare it with [[Budget]]". The AI reads the notes linked in the message you send. Folders are in the list too: they are attached above the message.
+- **Add context**: the **+ Add context** button attaches notes or folders without writing them in the message. **+ Active note** attaches the note you are on.
 - **Excluded folders**: folders excluded in the settings are invisible to the AI. A note with an excluded tag is never sent either; its tasks still show up in the briefings, unless a task carries the tag itself. **+ Excluded folder** (or `/include`, or the command *Temporarily include an excluded folder in the chat*) opens one up for the current conversation. Click ✕ on it to take access back.
 - **Slash commands**: type `/` to see them. With the [day planner](#day-planner) on, `/planning` prepares your day with you. `/ActionName some text` runs one of your [AI actions](#ai-actions-on-notes) on that text, `/ActionName` alone runs it on the active note. The result shows up in the conversation with a button to apply it.
 - `Enter` sends, `Shift+Enter` adds a new line. The model menu under the input switches model for the next messages, and the microphone starts [dictation](#voice-dictation).

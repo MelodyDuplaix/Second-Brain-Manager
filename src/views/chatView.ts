@@ -21,7 +21,8 @@ import type { ConfiguredPrompt } from '../models/prompt';
 import { PromptSession } from '../services/prompts/promptRunner';
 import { DayPlanCard } from './dayPlanCard';
 import { DayPlannerService } from '../services/dayPlannerService';
-import { INCLUDE_COMMANDS, SlashItem, SlashSuggest, matchSlashCommand } from './chatSlashCommands';
+import { INCLUDE_COMMANDS, InlineSuggest, SlashItem, matchSlashCommand, slashSuggestions } from './chatSlashCommands';
+import { MentionTarget, citedLinks, matchMentions, mentionAt, mentionTargets, mentionText, replaceMention } from './chatNoteLinks';
 import { conversationFileName, conversationTitle, parseConversation, replaceConversationBody, savableMessages, serializeConversation } from '../services/chatTranscript';
 import { ConversationPickerModal } from '../modals/conversationPickerModal';
 import { TaskMatchMode, isTaskMatch } from './chatTaskMatch';
@@ -60,7 +61,8 @@ export class ChatView extends ItemView {
 	private editingMessageIndex: number | null = null;
 	private lastActiveFile: TFile | null = null;
 	private voiceStatusPillEl: HTMLElement | null = null;
-	private slashSuggest: SlashSuggest | null = null;
+	private slashSuggest: InlineSuggest<SlashItem> | null = null;
+	private noteSuggest: InlineSuggest<MentionTarget> | null = null;
 	/** Plannings affichés sous la dernière réponse qui en a changé un */
 	private planCards: DayPlanCard[] = [];
 	/** Exécutions d'actions IA lancées par « / », pour appliquer leur résultat à la note. */
@@ -261,21 +263,54 @@ export class ChatView extends ItemView {
 		// 2. Zone de texte fluide avec auto-agrandissement dynamique
 		this.textareaEl = inputCard.createEl('textarea', {
 			cls: 'sbm-chat-textarea',
-			placeholder: t('chat.placeholder')
+			// L'option placeholder de createEl est ignorée pour un textarea
+			attr: { placeholder: t('chat.placeholder') }
 		});
 
 		this.textareaEl.addEventListener('input', () => {
 			this.adjustTextareaHeight();
 			this.slashSuggest?.update();
+			this.noteSuggest?.update();
 		});
 		const textarea = this.textareaEl;
-		this.slashSuggest = new SlashSuggest(inputCard, textarea, () => this.slashItems(), item => {
-			textarea.value = `/${item.name} `;
+		const setText = (value: string, caret: number) => {
+			textarea.value = value;
 			textarea.focus();
-			textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+			textarea.setSelectionRange(caret, caret);
 			this.adjustTextareaHeight();
-		});
-		textarea.addEventListener('blur', () => window.setTimeout(() => this.slashSuggest?.close(), 150));
+		};
+		this.slashSuggest = new InlineSuggest(inputCard, textarea,
+			(value, caret) => slashSuggestions(value.slice(0, caret), this.slashItems()),
+			item => ({ icon: item.icon, label: `/${item.name}`, detail: item.detail }),
+			item => setText(`/${item.name} `, item.name.length + 2));
+		// Les notes du coffre ne sont relues qu'à l'ouverture de la liste, pas à chaque lettre
+		let targets: MentionTarget[] | null = null;
+		this.noteSuggest = new InlineSuggest(inputCard, textarea,
+			(value, caret) => {
+				const mention = mentionAt(value, caret);
+				if (!mention) {
+					targets = null;
+					return null;
+				}
+				targets ??= mentionTargets(this.app, this.orchestrator.getVaultContext().getFilterService(), this.lastActiveFile ?? this.app.workspace.getActiveFile());
+				return matchMentions(targets, mention.query);
+			},
+			target => ({
+				icon: target.kind === 'folder' ? 'folder' : 'file-text',
+				label: target.alias ?? target.name,
+				detail: target.path
+			}),
+			target => {
+				const next = replaceMention(textarea.value, textarea.selectionStart ?? textarea.value.length, target.kind === 'folder' ? '' : mentionText(target));
+				setText(next.value, next.caret);
+				targets = null;
+				// Un dossier n'a pas de lien : il reste joint au-dessus du message
+				if (target.kind === 'folder') this.addContextItem({ type: 'folder', path: normalizePath(target.path), title: target.name, desc: target.path });
+			});
+		textarea.addEventListener('blur', () => window.setTimeout(() => {
+			this.slashSuggest?.close();
+			this.noteSuggest?.close();
+		}, 150));
 
 		// 3. Barre d'outils inférieure intégrée DANS le cadre
 		const inputBottomBar = inputCard.createDiv({ cls: 'sbm-input-bottom-bar' });
@@ -318,7 +353,7 @@ export class ChatView extends ItemView {
 		this.sendBtnEl.addEventListener('click', asyncHandler(() => this.handleSendMessage()));
 
 		this.textareaEl.addEventListener('keydown', (e: KeyboardEvent) => {
-			if (this.slashSuggest?.handleKey(e)) return;
+			if (this.slashSuggest?.handleKey(e) || this.noteSuggest?.handleKey(e)) return;
 			if (e.key === 'Enter' && !e.shiftKey) {
 				const val = this.textareaEl?.value?.trim() || '';
 				if (INCLUDE_COMMANDS.some(c => val === `/${c}`)) {
@@ -332,17 +367,6 @@ export class ChatView extends ItemView {
 				}
 				e.preventDefault();
 				void this.handleSendMessage();
-			} else if (e.key === '@') {
-				window.setTimeout(() => {
-					new ContextPickerModal(this.app, (item) => {
-						this.addContextItem(item);
-						if (this.textareaEl) {
-							this.textareaEl.value = this.textareaEl.value.replace(/@\s*$/, '');
-							this.adjustTextareaHeight();
-							this.textareaEl.focus();
-						}
-					}, this.plugin.settings).open();
-				}, 10);
 			}
 		});
 
@@ -361,7 +385,7 @@ export class ChatView extends ItemView {
 		const leftPills = this.cardTopContextEl.createDiv({ cls: 'sbm-card-context-left' });
 		const filterService = this.orchestrator.getVaultContext().getFilterService();
 
-		// Bouton "+ @ Add context"
+		// Bouton « + Ajouter du contexte »
 		const addContextBtn = leftPills.createEl('button', {
 			cls: 'sbm-card-add-context-btn',
 			text: t('chat.addContext')
@@ -585,6 +609,20 @@ export class ChatView extends ItemView {
 				}
 			});
 		});
+	}
+
+	/** Notes en lien dans le message envoyé, sauf celles que l'IA n'a pas le droit de lire. */
+	private async citedNotes(): Promise<Array<{ path: string }>> {
+		const asked = [...this.messages].reverse().find(m => m.role === 'user')?.content ?? '';
+		const filter = this.orchestrator.getVaultContext().getFilterService();
+		const notes: Array<{ path: string }> = [];
+		for (const link of citedLinks(asked)) {
+			const file = this.app.metadataCache.getFirstLinkpathDest(link, '');
+			if (!file || file.extension !== 'md' || [...notes, ...this.attachedContexts].some(n => n.path === file.path)) continue;
+			if (filter.isFileExcluded(file, await this.app.vault.cachedRead(file))) new Notice(t('chat.linkExcluded', { name: file.basename }));
+			else notes.push({ path: file.path });
+		}
+		return notes;
 	}
 
 	private cleanWikilinkSyntax(rawText: string): string {
@@ -1193,7 +1231,7 @@ export class ChatView extends ItemView {
 			};
 
 			const attachedNotesData: Array<{ path: string; title: string; content: string }> = [];
-			for (const ctx of this.attachedContexts) {
+			for (const ctx of [...this.attachedContexts, ...await this.citedNotes()]) {
 				const file = this.app.vault.getFileByPath(ctx.path) || this.app.vault.getAbstractFileByPath(ctx.path);
 				if (file instanceof TFolder) {
 					const mdFiles = this.app.vault.getMarkdownFiles().filter(f => f.path.startsWith(file.path + '/'));

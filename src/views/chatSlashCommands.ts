@@ -12,7 +12,7 @@ export interface SlashItem {
 
 export const INCLUDE_COMMANDS = ['inclure', 'include'];
 
-function fold(text: string): string {
+export function fold(text: string): string {
 	return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
@@ -50,20 +50,29 @@ export function slashSuggestions(beforeCursor: string, items: SlashItem[]): Slas
 	return list.length ? list : null;
 }
 
+/** Ce qui s'affiche pour une suggestion. */
+export interface SuggestRow {
+	icon: string;
+	label: string;
+	detail?: string;
+}
+
 /**
- * Liste de suggestions « / » au-dessus de la zone de saisie du chat : flèches, Entrée/Tab,
+ * Liste de suggestions (« / », « @ ») au-dessus de la zone de saisie du chat : flèches, Entrée/Tab,
  * Échap au clavier ; tap sur mobile. Créée dans le document de la vue (barre latérale mobile).
  */
-export class SlashSuggest {
+export class InlineSuggest<T> {
 	private el: HTMLElement;
-	private items: SlashItem[] = [];
+	private items: T[] = [];
 	private selected = 0;
 
 	constructor(
 		parent: HTMLElement,
 		private textarea: HTMLTextAreaElement,
-		private source: () => SlashItem[],
-		private onChoose: (item: SlashItem) => void
+		/** Suggestions pour le texte et le curseur, ou `null` si la liste ne doit pas s'afficher */
+		private suggest: (value: string, caret: number) => T[] | null,
+		private row: (item: T) => SuggestRow,
+		private onChoose: (item: T) => void
 	) {
 		this.el = parent.createDiv({ cls: 'sbm-slash-suggest' });
 		this.el.hide();
@@ -75,8 +84,7 @@ export class SlashSuggest {
 
 	/** À appeler à chaque saisie. */
 	update(): void {
-		const before = this.textarea.value.slice(0, this.textarea.selectionStart ?? this.textarea.value.length);
-		const list = slashSuggestions(before, this.source());
+		const list = this.suggest(this.textarea.value, this.textarea.selectionStart ?? this.textarea.value.length);
 		if (!list) {
 			this.close();
 			return;
@@ -112,7 +120,7 @@ export class SlashSuggest {
 		return true;
 	}
 
-	private choose(item: SlashItem): void {
+	private choose(item: T): void {
 		this.close();
 		this.onChoose(item);
 	}
@@ -121,12 +129,13 @@ export class SlashSuggest {
 		this.el.empty();
 		this.el.show();
 		this.items.forEach((item, idx) => {
+			const { icon, label, detail } = this.row(item);
 			const row = this.el.createDiv({ cls: 'sbm-slash-item' });
 			if (idx === this.selected) row.addClass('is-selected');
-			setIcon(row.createSpan({ cls: 'sbm-slash-icon' }), item.icon);
+			setIcon(row.createSpan({ cls: 'sbm-slash-icon' }), icon);
 			const text = row.createDiv({ cls: 'sbm-slash-text' });
-			text.createSpan({ cls: 'sbm-slash-name', text: `/${item.name}` });
-			if (item.detail) text.createSpan({ cls: 'sbm-slash-detail', text: item.detail });
+			text.createSpan({ cls: 'sbm-slash-name', text: label });
+			if (detail) text.createSpan({ cls: 'sbm-slash-detail', text: detail });
 			// mousedown : garder le focus dans la zone de saisie.
 			row.addEventListener('mousedown', e => e.preventDefault());
 			row.addEventListener('click', () => this.choose(item));
