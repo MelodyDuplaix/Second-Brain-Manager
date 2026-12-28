@@ -48,7 +48,25 @@ export interface AgentResponse {
 	text: string;
 	actionProposals: ActionProposal[];
 	executedTools: string[];
+	/** Outils du mode qui ont été exécutés */
+	ownTools?: string[];
 	relevantTasks?: ObsidianTask[];
+}
+
+export interface AgentToolResult {
+	/** Résultat rendu à l'IA */
+	output: string;
+	/** Texte ajouté à la réponse : la conversation n'attend alors pas un second appel à l'IA */
+	answer?: string;
+}
+
+/** Capacité ajoutée au chat (planning de la journée) : consignes, et outils exécutés tout de suite. */
+export interface AgentMode {
+	instructions: string;
+	tools: Record<string, { label: string; run: (args: Record<string, unknown>) => Promise<AgentToolResult> }>;
+	/** Relit une réponse sans appel d'outil : message à renvoyer à l'IA si elle annonce un changement pas fait */
+	check?: (text: string) => string | undefined;
+	inferTool?: (args: Record<string, unknown>) => string | undefined;
 }
 
 export class AgentOrchestrator {
@@ -309,13 +327,14 @@ ${toolDocs}`;
 		attachedContextNotes: Array<{ path: string; title: string; content: string }>,
 		onStatusUpdate: (status: AgentStepEvent) => void,
 		onChunk: (chunk: string, fullVisibleText: string) => void,
-		activeFile?: TFile | null
+		activeFile?: TFile | null,
+		mode?: AgentMode
 	): Promise<AgentResponse> {
 		// Optimisation de la latence : fenêtre glissante des 8 derniers messages pour accélérer le préfill GPU
 		const trimmedHistory = conversationHistory.length > 8 ? conversationHistory.slice(-8) : conversationHistory;
 
 		const messages: ChatMessage[] = [
-			{ role: 'system', content: this.buildSystemPrompt(attachedContextNotes, activeFile) },
+			{ role: 'system', content: this.buildSystemPrompt(attachedContextNotes, activeFile) + (mode?.instructions ?? '') },
 			...trimmedHistory
 		];
 
@@ -333,11 +352,13 @@ ${toolDocs}`;
 		const collectedTasks: ObsidianTask[] = [];
 		const executedTools: string[] = [];
 		// Une note longue peut demander plusieurs pages de read_note avant la réponse
-		const MAX_TURNS = 4;
+		let maxTurns = 4;
+		const ownTools: string[] = [];
+		let checked = false;
 		let currentTurn = 0;
 		let finalAnswerText = '';
 
-		while (currentTurn < MAX_TURNS) {
+		while (currentTurn < maxTurns) {
 			currentTurn++;
 			let currentTurnOutput = '';
 
@@ -358,7 +379,7 @@ ${toolDocs}`;
 			);
 
 			// Extraction robuste des appels d'outils
-			const { toolCalls, cleanText } = this.extractToolCallsFromOutput(currentTurnOutput);
+			const { toolCalls, cleanText } = this.extractToolCallsFromOutput(currentTurnOutput, mode);
 
 			// Séparation lecture vs écriture
 			const readCalls = toolCalls.filter(c => !c.name.startsWith('propose_'));
@@ -374,8 +395,17 @@ ${toolDocs}`;
 				}
 			}
 
+			// Changement annoncé mais pas fait : l'IA doit appeler l'outil, ou ne pas l'annoncer (une seule relance)
+			const claim = !toolCalls.length && !ownTools.length && !checked ? mode?.check?.(cleanText) : undefined;
+			if (claim) {
+				checked = true;
+				maxTurns++;
+				messages.push({ role: 'assistant', content: currentTurnOutput }, { role: 'user', content: claim });
+				continue;
+			}
+
 			// Si aucun outil de lecture n'est demandé, ou si les tours sont épuisés, c'est la réponse finale
-			if (readCalls.length === 0 || currentTurn >= MAX_TURNS) {
+			if (readCalls.length === 0 || currentTurn >= maxTurns) {
 				finalAnswerText = cleanText || JsonUtils.extractToolCallsFromText(currentTurnOutput).cleanText;
 				break;
 			}
@@ -384,9 +414,11 @@ ${toolDocs}`;
 			messages.push({ role: 'assistant', content: currentTurnOutput });
 
 			const readResults: string[] = [];
+			const answers: string[] = [];
 			for (const call of readCalls) {
-				const label = this.formatToolCallHumanReadable(call);
-				executedTools.push(label);
+				const own = mode && Object.prototype.hasOwnProperty.call(mode.tools, call.name) ? mode.tools[call.name] : undefined;
+				const label = own ? own.label : this.formatToolCallHumanReadable(call);
+				if (!own) executedTools.push(label);
 				onStatusUpdate({
 					type: 'searching',
 					message: label,
@@ -406,11 +438,23 @@ ${toolDocs}`;
 					}
 				}
 
-				const res = await this.toolRegistry.executeTool(call);
+				let res: AgentToolResult;
+				if (own) {
+					res = await own.run(call.arguments || {}).catch((err: unknown) => ({ output: `Erreur : ${err instanceof Error ? err.message : String(err)}` }));
+					ownTools.push(call.name);
+					if (res.answer !== undefined) answers.push(res.answer);
+					// Un changement ne compte pas dans les recherches permises
+					else maxTurns = Math.min(6, maxTurns + 1);
+				} else res = await this.toolRegistry.executeTool(call);
 				readResults.push(`Résultat de ${call.name}(${JSON.stringify(call.arguments)}) :\n${res.output}`);
 			}
 
-			const lastTurn = currentTurn + 1 >= MAX_TURNS;
+			if (answers.length === readCalls.length) {
+				finalAnswerText = [cleanText, ...answers].filter(Boolean).join('\n\n');
+				break;
+			}
+
+			const lastTurn = currentTurn + 1 >= maxTurns;
 			const nextStep = lastTurn
 				? 'Tu ne peux plus appeler d\'outil de lecture : donne maintenant ta réponse finale complète'
 				: 'Si une note lue est incomplète ("truncated": true) et que la suite compte pour la question, rappelle read_note avec son "nextOffset". Sinon, donne maintenant ta réponse finale complète';
@@ -437,6 +481,7 @@ ${toolDocs}`;
 			text: finalAnswerText,
 			actionProposals: dropRedundantProposals(collectedProposals),
 			executedTools,
+			ownTools,
 			relevantTasks: collectedTasks
 		};
 	}
@@ -461,8 +506,8 @@ ${toolDocs}`;
 		}
 	}
 
-	private extractToolCallsFromOutput(text: string): { toolCalls: ToolCallRequest[]; cleanText: string } {
-		const res = JsonUtils.extractToolCallsFromText(text, args => ToolRegistry.inferToolName(args));
+	private extractToolCallsFromOutput(text: string, mode?: AgentMode): { toolCalls: ToolCallRequest[]; cleanText: string } {
+		const res = JsonUtils.extractToolCallsFromText(text, args => mode?.inferTool?.(args) ?? ToolRegistry.inferToolName(args));
 		const toolCalls: ToolCallRequest[] = res.toolCalls.map(tc => ({
 			name: tc.name,
 			arguments: tc.arguments
