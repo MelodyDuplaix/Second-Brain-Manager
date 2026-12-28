@@ -3,7 +3,6 @@ import { t } from '../i18n';
 import type SecondBrainPlugin from '../main';
 import { PlacedBlock } from '../models/dayPlanner';
 import { DayPlannerService, blockTime } from '../services/dayPlannerService';
-import { asyncHandler } from '../utils/asyncHandler';
 
 /** Menu d'un bloc transparent : fait, retiré, ou journée à recalculer. */
 export function openPlanBlockMenu(plugin: SecondBrainPlugin, block: PlacedBlock, evt: MouseEvent, createHere?: () => void): void {
@@ -35,12 +34,20 @@ export class DayPlanCard {
 		header.createSpan({ cls: 'sbm-plan-section-title', text: t('planner.title') });
 		this.undo = header.createEl('button', { cls: 'sbm-plan-header-btn', text: t('planner.undo') });
 		this.undo.setAttribute('aria-label', t('planner.undoDesc'));
-		this.undo.addEventListener('click', asyncHandler(async () => { await DayPlannerService.undo(plugin); }));
+		this.undo.addEventListener('click', () => void this.act(async () => { await DayPlannerService.undo(plugin); }));
 		if (!inChat) {
 			header.createEl('button', { cls: 'sbm-plan-header-btn', text: t('command.planDay') })
 				.addEventListener('click', () => void plugin.startDayPlanning());
 		}
 		this.body = el.createDiv({ cls: 'sbm-plan-section-body' });
+	}
+
+	private async act(action: () => Promise<void>): Promise<void> {
+		try {
+			await action();
+		} catch (err) {
+			new Notice(t('planner.failed', { message: err instanceof Error ? err.message : String(err) }));
+		}
 	}
 
 	remove(): void {
@@ -62,10 +69,10 @@ export class DayPlanCard {
 			const row = notes.createDiv({ cls: 'sbm-day-plan-removed' });
 			row.createSpan({ text: t('planner.removedCount', { count: removed }) });
 			const back = row.createEl('button', { cls: 'sbm-decision-btn', text: t('planner.restore') });
-			back.addEventListener('click', asyncHandler(async () => {
+			back.addEventListener('click', () => {
 				back.disabled = true;
-				await DayPlannerService.run(this.plugin, { restart: true });
-			}));
+				void this.act(() => DayPlannerService.bringBack(this.plugin)).finally(() => { back.disabled = false; });
+			});
 		}
 
 		const list = this.body.createDiv({ cls: 'sbm-plan-agenda' });

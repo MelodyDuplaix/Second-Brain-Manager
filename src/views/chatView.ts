@@ -19,7 +19,6 @@ import { SpeechToTextService } from '../services/speechToTextService';
 import SecondBrainPlugin from '../main';
 import type { ConfiguredPrompt } from '../models/prompt';
 import { PromptSession } from '../services/prompts/promptRunner';
-import { isPlanningCommand, wantsRestart } from '../services/dayPlannerPrompt';
 import { DayPlanCard } from './dayPlanCard';
 import { DayPlannerService } from '../services/dayPlannerService';
 import { INCLUDE_COMMANDS, SlashItem, SlashSuggest, matchSlashCommand } from './chatSlashCommands';
@@ -545,16 +544,6 @@ export class ChatView extends ItemView {
 		this.planCard?.render();
 	}
 
-	/**
-	 * « /planning » tapé, et pas encore de planning donné depuis. S'il en existe déjà un pour la
-	 * suite de la journée, il est gardé, sauf demande claire de tout refaire.
-	 */
-	private isPlanningFresh(): boolean {
-		const asked = this.messages.map(m => m.role === 'user' && isPlanningCommand(m.content)).lastIndexOf(true);
-		if (asked === -1 || this.messages.slice(asked + 1).some(m => m.dayPlan)) return false;
-		return !DayPlannerService.hasPlanAhead(this.plugin) || this.messages.slice(asked).some(m => m.role === 'user' && wantsRestart(m.content));
-	}
-
 	private renderSuggestedPrompts(container: HTMLElement): void {
 		const suggestionsBox = container.createDiv({ cls: 'sbm-suggested-prompts-box' });
 		suggestionsBox.createDiv({ cls: 'sbm-suggested-title', text: t('chat.suggested') });
@@ -726,8 +715,8 @@ export class ChatView extends ItemView {
 			});
 		}
 
-		// 3. Bouton Réessayer / Régénérer (pour TOUS les messages assistant)
-		if (msg.role === 'assistant') {
+		// 3. Bouton Réessayer / Régénérer, sauf si la réponse a changé le planning : le changement serait refait
+		if (msg.role === 'assistant' && !msg.dayPlan) {
 			const retryBtn = actionsGroup.createEl('button', { cls: 'sbm-msg-action-icon-btn sbm-msg-retry-btn' });
 			setIcon(retryBtn, 'rotate-cw');
 			retryBtn.title = t('chat.retry');
@@ -1239,7 +1228,7 @@ export class ChatView extends ItemView {
 
 			// Planning de la journée modifiable dans toute conversation ; son échec ne bloque pas le chat
 			const planning = this.plugin.isFeatureEnabled('dayPlanner')
-				? await DayPlannerService.chatMode(this.plugin, this.isPlanningFresh()).catch((err: unknown) => {
+				? await DayPlannerService.chatMode(this.plugin, DayPlannerService.isPlanningFresh(this.plugin, this.messages)).catch((err: unknown) => {
 					console.warn('[Second Brain Manager] Planning indisponible dans le chat :', err);
 					return undefined;
 				})
@@ -1352,6 +1341,8 @@ export class ChatView extends ItemView {
 				this.renderFullMessages();
 				await this.triggerAssistantGeneration();
 			}));
+			// Le changement du planning est déjà fait : réessayer le referait
+			if (assistantMsg.dayPlan) retryBtn.remove();
 
 			const delBtn = actionsGroup.createEl('button', { cls: 'sbm-msg-action-icon-btn' });
 			setIcon(delBtn, 'trash');

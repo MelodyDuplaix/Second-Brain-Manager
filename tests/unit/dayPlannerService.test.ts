@@ -531,6 +531,99 @@ describe('DayPlannerService.run', () => {
 		expect(await DayPlannerService.moveBlock(plugin, 'projet', at('17:00') + 1440, at('18:00') + 1440)).toBe(false);
 	});
 
+	describe('annuler', () => {
+		const state = () => DayPlannerService.current(plugin)!.blocks.map(b => `${b.id} ${b.start}-${b.end}`);
+
+		it('juste après avoir glissé un bloc transparent, le remet à son heure', async () => {
+			await DayPlannerService.run(plugin);
+			await DayPlannerService.moveBlock(plugin, 'projet', at('17:10'), at('18:00'));
+			await DayPlannerService.undo(plugin);
+			expect(start('Projet')).toBe(at('14:00'));
+		});
+
+		it('« fait » retire la ligne ajoutée et garde le changement d’avant', async () => {
+			await DayPlannerService.run(plugin);
+			await talk([call({ op: 'move', id: 'b2', start: '19:30' })]).say('projet à 19h30');
+			const before = state();
+			await DayPlannerService.markDone(plugin, 'dejeuner');
+			expect(content).toContain('Déjeuner');
+			await DayPlannerService.undo(plugin);
+			expect(content).toBe(NOTE);
+			expect(state()).toEqual(before);
+		});
+
+		it('« les remettre » s’annule aussi', async () => {
+			await DayPlannerService.run(plugin);
+			await DayPlannerService.remove(plugin, 'projet');
+			await DayPlannerService.bringBack(plugin);
+			expect(labels()).toContain('Projet');
+			await DayPlannerService.undo(plugin);
+			expect(labels()).not.toContain('Projet');
+		});
+
+		it('si la note est inaccessible, l’étape à annuler n’est ni perdue ni ajoutée', async () => {
+			plugin.settings.dayPlanner.output = 'note';
+			await DayPlannerService.run(plugin);
+			await DayPlannerService.run(plugin, { undoable: true });
+			const { history } = DayPlannerService as any;
+			vi.spyOn(VaultContextService.prototype, 'getOrCreateDailyNote').mockRejectedValue(new Error('note verrouillée'));
+			await expect(DayPlannerService.undo(plugin)).rejects.toThrow('verrouillée');
+			await expect(DayPlannerService.run(plugin, { undoable: true })).rejects.toThrow('verrouillée');
+			expect((DayPlannerService as any).history).toEqual(history);
+			expect(history).toHaveLength(1);
+		});
+	});
+
+	it('un remplissage déplacé reste où il a été mis, sans second bloc', async () => {
+		await DayPlannerService.run(plugin);
+		await DayPlannerService.moveBlock(plugin, 'jeux', at('19:30'), at('20:30'));
+		const games = () => DayPlannerService.current(plugin)!.blocks.filter(b => b.label === 'Jeux').map(b => [b.start, b.end]);
+		for (const label of ['un', 'deux']) {
+			await talk([call({ op: 'add', label, duration: 15 })]).say(label);
+			expect(games()).toEqual([[at('19:30'), at('20:30')]]);
+		}
+		await DayPlannerService.undo(plugin);
+		expect(games()).toEqual([[at('19:30'), at('20:30')]]);
+	});
+
+	it('une réunion glissée puis redite à une autre heure suit la parole', async () => {
+		await DayPlannerService.run(plugin);
+		const { say } = talk([call({ op: 'busy', label: 'réunion B', start: '14:00', end: '15:00' }), call({ op: 'busy', label: 'réunion B', start: '18:00', end: '19:00' })]);
+		await say('réunion B à 14h');
+		await DayPlannerService.moveBlock(plugin, `busy:${at('14:00')}:reunion b`, at('16:00'), at('17:00'));
+		expect(start('réunion B')).toBe(at('16:00'));
+		await say('18h finalement');
+		expect(start('réunion B')).toBe(at('18:00'));
+		expect(labels().filter(l => l === 'réunion B')).toHaveLength(1);
+	});
+
+	it('tout refaire garde ce qui est dit fait, même si le premier appel est à corriger', async () => {
+		await DayPlannerService.run(plugin);
+		const { say } = talk([call({ op: 'done', id: 'b1' }), call({ op: 'move', id: 'b99', start: '15:00' }), call({ op: 'add', label: 'rangement', duration: 30 })]);
+		await say('déjà mangé');
+		await DayPlannerService.remove(plugin, 'projet');
+		await say('/planning refais tout', true);
+		expect(labels()).toContain('Projet');
+		expect(labels()).toContain('rangement');
+		expect(labels()).not.toContain('Déjeuner');
+	});
+
+	it('« refais tout » ne sert qu’une fois, même dans une conversation rouverte', async () => {
+		const user = (text: string, hour: number, day = 28) => ({ role: 'user' as const, content: text, timestamp: new Date(2026, 11, day, hour).toISOString() });
+		const fresh = (...messages: any[]) => DayPlannerService.isPlanningFresh(plugin, messages);
+		expect(fresh(user('/planning', 9))).toBe(true);
+		expect(fresh(user('bonjour', 9))).toBe(false);
+		await DayPlannerService.run(plugin);
+		vi.setSystemTime(new Date(2026, 11, 28, 11, 0));
+		expect(fresh(user('/planning ajoute la lessive', 11))).toBe(false);
+		expect(fresh(user('/planning refais tout', 11))).toBe(true);
+		expect(fresh(user('/planning refais tout', 11, 27))).toBe(false);
+		await talk([call()]).say('/planning refais tout', true);
+		expect(fresh(user('/planning refais tout', 11), user('douche à 21h', 11))).toBe(false);
+		vi.setSystemTime(new Date(2026, 11, 28, 12, 0));
+		expect(fresh(user('/planning refais tout', 12))).toBe(true);
+	});
+
 	it('après minuit : la ligne suit celles du soir, se déplace, et n’est jamais doublée', async () => {
 		plugin.settings.dayPlanner.output = 'note';
 		await DayPlannerService.run(plugin);

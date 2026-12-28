@@ -2,12 +2,13 @@ import { TFile, normalizePath } from 'obsidian';
 import { t, weekdayName } from '../i18n';
 import type SecondBrainPlugin from '../main';
 import { GoogleCalendarEvent } from '../models/googleCalendar';
-import { DAY_START, DayConstraints, DayPlanRecord, PlacedBlock, PlanBlock, WeekDay, baseId, dayClock, fold, parseWeekNote } from '../models/dayPlanner';
+import { DAY_START, DayConstraints, DayPlanRecord, PlacedBlock, PlanBlock, WeekDay, baseId, dayClock, emptyConstraints, fold, parseWeekNote } from '../models/dayPlanner';
 import { plainLinks, splitTitleTags } from '../utils/text';
 import { localDateStr } from './briefingContext';
 import { DailyEntryParser } from './dailyEntriesService';
 import { ADD, BusyItem, hasId, mealsToAsk, planDay, sameActivity, sameThing } from './dayPlannerEngine';
-import { CLAIM_FEEDBACK, PLAN_TOOL, applyOps, claimsPlanChange, PRIVATE_LABEL, maskLabels, maskPrivate, planLines, planRefs, planningInstructions } from './dayPlannerPrompt';
+import { CLAIM_FEEDBACK, PLAN_TOOL, applyOps, claimsPlanChange, isPlanningCommand, PRIVATE_LABEL, maskLabels, maskPrivate, planLines, planRefs, planningInstructions, wantsRestart } from './dayPlannerPrompt';
+import type { ChatMessage } from '../models/llm';
 import type { AgentMode, AgentToolResult } from './agentOrchestrator';
 import { atTime, closeLine, foldMoves, insertPlanLine, isWritable, lateBusy, planLine, readNote, writePlan } from './dayPlannerNote';
 import { GoogleCalendarService } from './googleCalendarService';
@@ -19,6 +20,9 @@ const DAY = 24 * 60;
 const PRIVATE_LINE = /\b(?:privee?|private)\b/;
 /** Dans une conversation, l'agenda n'est pas relu à chaque message */
 const CHAT_EVENTS_AGE = 3 * 60 * 1000;
+
+/** État précédent, et la ligne ajoutée à la note par « c'est fait », à retirer si on annule. */
+type PastPlan = Pick<DayPlanRecord, 'date' | 'constraints' | 'removed' | 'done' | 'blocks'> & { logged?: string };
 
 export interface DayPlanRequest {
 	/** Contraintes du jour ; sans elles, celles du planning en cours */
@@ -39,7 +43,9 @@ export interface DayPlanRequest {
 	/** Oublier aussi les lignes déplacées à la main */
 	forget?: boolean;
 	/** Retour à un état précédent */
-	back?: Pick<DayPlanRecord, 'constraints' | 'removed' | 'done' | 'blocks'>;
+	back?: PastPlan;
+	/** Le changement pourra être annulé */
+	undoable?: boolean;
 	/** Âge accepté des rendez-vous déjà lus, en ms */
 	eventsAge?: number;
 	signal?: AbortSignal;
@@ -80,9 +86,9 @@ export class DayPlannerService {
 	}
 
 	/** États précédents d'aujourd'hui, pour « annule ». */
-	private static history: DayPlanRecord[] = [];
+	private static history: PastPlan[] = [];
 
-	private static remember(record: DayPlanRecord | undefined): void {
+	private static remember(record: PastPlan | undefined): void {
 		this.history = [...this.history.filter(r => r.date === record?.date), ...(record ? [record] : [])].slice(-20);
 	}
 
@@ -91,11 +97,47 @@ export class DayPlannerService {
 	}
 
 	/** Annule le dernier changement ; faux s'il n'y en a pas. */
-	public static async undo(plugin: SecondBrainPlugin): Promise<boolean> {
-		const back = this.canUndo() ? this.history.pop() : undefined;
-		if (!back) return false;
-		await this.run(plugin, { back, eventsAge: CHAT_EVENTS_AGE });
-		return true;
+	public static undo(plugin: SecondBrainPlugin): Promise<boolean> {
+		return this.exclusive(async () => {
+			const back = this.canUndo() ? this.history[this.history.length - 1] : undefined;
+			if (!back) return false;
+			await this.keepingHistory(async () => {
+				this.history = this.history.slice(0, -1);
+				await this.compute(plugin, { back, eventsAge: CHAT_EVENTS_AGE });
+			});
+			return true;
+		});
+	}
+
+	/** Un changement qui échoue ne laisse pas d'étape à annuler, et n'en perd pas. */
+	private static async keepingHistory<T>(action: () => Promise<T>): Promise<T> {
+		const { history } = this;
+		try {
+			return await action();
+		} catch (err) {
+			this.history = history;
+			throw err;
+		}
+	}
+
+	/** Remet les blocs retirés aujourd'hui. */
+	public static async bringBack(plugin: SecondBrainPlugin): Promise<void> {
+		await this.run(plugin, { restart: true, undoable: true });
+	}
+
+	/**
+	 * « /planning » attend-il encore son planning ? S'il en existe déjà un pour la suite de la
+	 * journée, il est gardé, sauf demande claire de tout refaire, faite aujourd'hui et pas encore servie.
+	 */
+	public static isPlanningFresh(plugin: SecondBrainPlugin, messages: ChatMessage[]): boolean {
+		const asked = messages.map(m => m.role === 'user' && isPlanningCommand(m.content)).lastIndexOf(true);
+		if (asked === -1 || messages.slice(asked + 1).some(m => m.dayPlan)) return false;
+		if (!this.hasPlanAhead(plugin)) return true;
+		// Conversation rouverte, ou réponse supprimée : le planning lui-même dit quand il a été refait
+		const at = messages[asked].timestamp;
+		const served = this.current(plugin)?.restartedAt;
+		if (at && ((served && served >= at) || this.currentDate(new Date(at)) !== this.currentDate())) return false;
+		return messages.slice(asked).some(m => m.role === 'user' && wantsRestart(m.content));
 	}
 
 	private static exclusive<T>(action: () => Promise<T>): Promise<T> {
@@ -159,7 +201,7 @@ export class DayPlannerService {
 		await this.syncNote(plugin);
 		const saved = this.current(plugin, date);
 		const record: DayPlanRecord | undefined = saved && fresh
-			? { ...saved, constraints: undefined, removed: saved.done, blocks: saved.blocks.filter(b => b.raw || b.end <= now) }
+			? { ...saved, constraints: saved.constraints?.done.length ? { ...emptyConstraints(), done: saved.constraints.done } : undefined, removed: saved.done, blocks: saved.blocks.filter(b => b.raw || b.end <= now) }
 			: saved;
 		const taskTitles = this.taskTitles(saved);
 		const week = await this.readWeek(plugin, date);
@@ -194,7 +236,7 @@ export class DayPlannerService {
 				noWeek: week === null,
 				instructions: plugin.settings.dayPlanner.instructions
 			}),
-			tools: { [PLAN_TOOL]: { label: t('planner.building'), run: args => { const first = fresh; fresh = false; return this.planFromChat(plugin, args, blocks, first); } } },
+			tools: { [PLAN_TOOL]: { label: t('planner.building'), run: args => this.planFromChat(plugin, args, blocks, fresh, () => { fresh = false; }) } },
 			check: text => (claimsPlanChange(text) ? CLAIM_FEEDBACK : undefined),
 			// Le modèle a pu oublier l'enveloppe { tool, arguments }
 			inferTool: args => (Array.isArray(args.ops) ? PLAN_TOOL : undefined)
@@ -202,7 +244,7 @@ export class DayPlannerService {
 	}
 
 	/** Changements demandés par l'IA : planning recalculé, et ce qui a bougé en clair. */
-	private static async planFromChat(plugin: SecondBrainPlugin, args: Record<string, unknown>, blocks: PlanBlock[], fresh: boolean): Promise<AgentToolResult> {
+	private static async planFromChat(plugin: SecondBrainPlugin, args: Record<string, unknown>, blocks: PlanBlock[], fresh: boolean, onApplied: () => void): Promise<AgentToolResult> {
 		await this.syncNote(plugin);
 		let before = this.current(plugin);
 		const { ops } = args;
@@ -218,12 +260,13 @@ export class DayPlannerService {
 		}
 		let warnings: string[] = [];
 		if (more) {
-			if (!undoing) this.remember(base);
 			({ warnings } = await this.run(plugin, {
+				undoable: !undoing,
 				constraints: applied.constraints, changed: applied.changed, restore: applied.restore, again: applied.again,
 				finished: applied.finished, redone: applied.redone, claimed: applied.claimed, restart: applied.reset, forget: applied.reset, eventsAge: CHAT_EVENTS_AGE
 			}));
 		}
+		onApplied();
 		const record = this.current(plugin) as DayPlanRecord;
 		if (applied.reset) before = undefined;
 
@@ -268,7 +311,10 @@ export class DayPlannerService {
 
 	/** Calcule le planning du jour et l'enregistre (dans la note aussi, selon le réglage). */
 	public static run(plugin: SecondBrainPlugin, options: DayPlanRequest = {}): Promise<DayPlanOutcome> {
-		return this.exclusive(() => this.compute(plugin, options));
+		return this.exclusive(() => this.keepingHistory(() => {
+			if (options.undoable) this.remember(this.current(plugin));
+			return this.compute(plugin, options);
+		}));
 	}
 
 	private static async compute(plugin: SecondBrainPlugin, options: DayPlanRequest): Promise<DayPlanOutcome> {
@@ -293,7 +339,7 @@ export class DayPlannerService {
 		const duration = settings.dailyEntriesDefaultDuration;
 		const writing = settings.dayPlanner.output === 'note';
 		const hasLines = Boolean(previous?.blocks.some(b => b.raw));
-		const daily = writing || hasLines
+		const daily = writing || hasLines || options.back?.logged
 			? await vault.getOrCreateDailyNote(date, settings.dailyNoteTemplatePath)
 			: { ...(await vault.getDailyNote(date)), file: null };
 		if (options.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
@@ -304,6 +350,8 @@ export class DayPlannerService {
 		const build = (original: string): string => {
 			const time = now();
 			let content = original;
+			const logged = options.back?.logged ? parser.parse(content, '', '').find(e => e.raw === options.back?.logged) : undefined;
+			if (logged) content = content.split('\n').filter((_line, i) => i !== logged.line).join('\n');
 			const before = previous?.blocks ?? [];
 			let note = readNote(content, parser, before, duration, previous?.own);
 			// Tout a été retiré, effacé ou fait : il ne reste rien à adapter, on repart de zéro
@@ -325,7 +373,7 @@ export class DayPlannerService {
 				const all = [...note.intact, ...reopened.map(r => ({ ...r.block, raw: r.raw }))];
 				note = { ...note, busy: readNote(content, parser, all, duration, previous?.own).busy };
 			}
-			const constraints = foldMoves(asked, options.forget ? [] : note.intact.filter(b => !changed.has(baseId(b.id))));
+			const constraints = foldMoves(asked, options.forget ? [] : note.intact.filter(b => !changed.has(baseId(b.id)) && (!options.back || b.raw)));
 			const done = (options.back ?? previous)?.done.filter(id => !restored(id)) ?? [];
 			const already = constraints?.done ?? [];
 			const removed = restart ? done : [...new Set([...((options.back ?? previous)?.removed ?? []), ...note.touched])]
@@ -335,7 +383,8 @@ export class DayPlannerService {
 				...note.intact.filter(b => !changed.has(baseId(b.id)) && (!(restart || options.back) || b.raw || (b.moved && !options.back) || b.end <= time)
 					&& !(b.moved && b.start >= time && (options.claimed ?? []).some(c => c.start < b.end && c.end > b.start)))
 					.map(b => (options.forget ? { ...b, moved: undefined } : b)),
-				...reopened.map(r => r.block)
+				...reopened.map(r => r.block),
+				...(options.back?.blocks ?? []).filter(b => !b.raw && b.moved && b.kind === 'filler' && b.end > time)
 			];
 			const result = planDay({ blocks: template, busy: [...events, ...note.busy], now: time, constraints, removed: [...removed, ...already], done: [...done, ...already], previous: kept });
 			const written = writePlan(content, parser, [...note.intact, ...reopened.map(r => ({ ...r.block, raw: r.raw }))], result.blocks, writing);
@@ -350,7 +399,7 @@ export class DayPlannerService {
 					...result.assumed.map(label => t('planner.assumedDone', { label: name(label) }))
 				];
 			};
-			record = { date, constraints, blocks: written.blocks, removed, done, left: result.left, taskTitles, understood: understood(template), forAi: understood(maskPrivate(template)), own, updatedAt: new Date().toISOString() };
+			record = { date, constraints, blocks: written.blocks, removed, done, left: result.left, taskTitles, understood: understood(template), forAi: understood(maskPrivate(template)), own, restartedAt: options.forget ? new Date().toISOString() : previous?.restartedAt, updatedAt: new Date().toISOString() };
 			return written.content;
 		};
 		if (daily.file instanceof TFile) await plugin.app.vault.process(daily.file, build);
@@ -397,13 +446,14 @@ export class DayPlannerService {
 
 	/** Bloc transparent fait : il rejoint la note du jour. Un bloc privé disparaît sans être noté. */
 	public static markDone(plugin: SecondBrainPlugin, id: string): Promise<void> {
-		return this.exclusive(() => this.logDone(plugin, id));
+		return this.exclusive(() => this.keepingHistory(() => this.logDone(plugin, id)));
 	}
 
 	private static async logDone(plugin: SecondBrainPlugin, id: string): Promise<void> {
 		const record = this.current(plugin);
 		const block = record?.blocks.find(b => b.id === id);
 		if (!record || !block || block.raw) return;
+		let logged: string | undefined;
 		if (!block.private) {
 			const settings = plugin.settings;
 			const parser = new DailyEntryParser(settings);
@@ -421,10 +471,12 @@ export class DayPlannerService {
 				return done;
 			};
 			// Après minuit sans rien d'écrit le soir : la ligne va au début de la note du lendemain
-			if (!(await write(record.date, content => parser.insertInDay(content, line, block.start)))) {
+			if (await write(record.date, content => parser.insertInDay(content, line, block.start))) logged = line;
+			else {
 				await write(CalendarDate.addDays(record.date, 1), content => parser.insert(content, line, block.start - DAY));
 			}
 		}
+		this.remember({ ...record, logged });
 		await this.drop(plugin, id, block.kind !== 'filler', true);
 	}
 

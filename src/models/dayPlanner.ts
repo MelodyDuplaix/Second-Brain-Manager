@@ -113,6 +113,8 @@ export interface DayPlanRecord {
 	forAi?: string[];
 	/** Lignes de l'utilisateur qui portent le même intitulé qu'un bloc : jamais prises pour lui */
 	own?: string[];
+	/** Dernière fois que tout a été refait à la demande de l'utilisateur */
+	restartedAt?: string;
 	updatedAt: string;
 }
 
@@ -144,6 +146,7 @@ export function normalizeDayPlanRecord(raw: unknown): DayPlanRecord | undefined 
 		understood: strings(src.understood),
 		forAi: strings(src.forAi),
 		own: strings(src.own),
+		restartedAt: typeof src.restartedAt === 'string' ? src.restartedAt : undefined,
 		updatedAt: typeof src.updatedAt === 'string' ? src.updatedAt : ''
 	};
 }

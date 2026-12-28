@@ -204,7 +204,8 @@ export function applyOps(current: DayConstraints | undefined, rawOps: unknown, b
 	const ops = (Array.isArray(rawOps) ? rawOps : rawOps ? [rawOps] : []).filter((o): o is Record<string, unknown> => Boolean(o) && typeof o === 'object');
 	const named = (name: string) => ops.some(o => toText(o.op).trim().toLowerCase() === name);
 	const reset = fresh || named('reset');
-	const base = reset || !current ? emptyConstraints() : current;
+	// Tout refaire oublie les changements du jour, pas ce qui est fait
+	const base = reset || !current ? { ...emptyConstraints(), done: current?.done ?? [] } : current;
 	const c: DayConstraints = {
 		busy: base.busy.map(b => ({ ...b })), skip: [...base.skip], done: [...base.done],
 		changes: base.changes.map(x => ({ ...x })), add: base.add.map(a => ({ ...a })), unclear: []
@@ -249,7 +250,11 @@ export function applyOps(current: DayConstraints | undefined, rawOps: unknown, b
 			}
 			const same = c.busy.find(b => fold(b.label) === fold(label) && label !== '…');
 			out.claimed.push({ start, end });
-			if (same) Object.assign(same, { start, end });
+			if (same) {
+				// Son bloc a pu être déplacé à la main : la nouvelle heure compte
+				out.changed.push(busyId(same));
+				Object.assign(same, { start, end });
+			}
 			else c.busy.push({ start, end, label });
 			continue;
 		}
