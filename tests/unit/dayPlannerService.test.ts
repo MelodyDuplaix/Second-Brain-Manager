@@ -241,7 +241,7 @@ describe('DayPlannerService.run', () => {
 		});
 		const agent = Object.create(AgentOrchestrator.prototype);
 		agent.buildSystemPrompt = () => 'système';
-		agent.toolRegistry = { executeTool: vi.fn() };
+		agent.toolRegistry = { executeTool: vi.fn(async () => ({ output: 'texte' })) };
 		const history: any[] = [];
 		const say = async (text: string, fresh = false) => {
 			history.push({ role: 'user', content: text });
@@ -338,6 +338,20 @@ describe('DayPlannerService.run', () => {
 		expect((await say('décale le truc')).text).toBe('Quel bloc veux-tu déplacer ?');
 		expect(seen[1]).toContain('identifiant inconnu');
 		expect(DayPlannerService.current(plugin)).toBe(before);
+	});
+
+	it('fait le changement demandé même au dernier tour permis', async () => {
+		await DayPlannerService.run(plugin);
+		const read = '```json\n[{"tool":"read_note","arguments":{"path":"a.md"}}]\n```';
+		const { say } = talk([read, read, read, `Je décale le projet.\n${call({ op: 'move', id: 'b2', start: '17:00' })}`]);
+		const res = await say('lis mes notes puis décale le projet');
+		expect(start('Projet')).toBe(at('17:00'));
+		expect(res.ownTools).toEqual([PLAN_TOOL]);
+	});
+
+	it('dit que la note de la semaine type est introuvable', async () => {
+		plugin.settings.dayPlanner.weekNotePath = 'Renommée.md';
+		expect((await DayPlannerService.run(plugin)).warnings.join()).toContain('Renommée.md');
 	});
 
 	it('dit quand l’heure demandée n’est pas libre', async () => {

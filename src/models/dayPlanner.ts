@@ -265,6 +265,7 @@ export function parseWeekNote(content: string, weekday: number): WeekDay {
 	const unreadable: string[] = [];
 	const used = new Map<string, number>();
 	let active = false;
+	let level = 0;
 	let fence = false;
 	const lines = content.split(/\r?\n/);
 	const activities = lines.map(l => ITEM.exec(l)?.[3]).filter((l): l is string => !!l).map(l => fold(l.replace(/\s*\([^()]*\)$/, '')));
@@ -283,8 +284,16 @@ export function parseWeekNote(content: string, weekday: number): WeekDay {
 		const line = lines[i];
 		if (/^\s*(```|~~~)/.test(line)) { fence = !fence; continue; }
 		if (fence) continue;
-		const heading = /^#{1,6}\s+(.*)$/.exec(line);
-		if (heading) { active = headingDays(heading[1])?.has(weekday) ?? false; continue; }
+		const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+		if (heading) {
+			// « ### Matin » sous « ## Lundi » : toujours lundi
+			const days = headingDays(heading[2]);
+			if (days || heading[1].length <= level) {
+				active = days?.has(weekday) ?? false;
+				level = heading[1].length;
+			}
+			continue;
+		}
 		if (!active || !/^\s*[-*+]\s+\S/.test(line)) continue;
 
 		const m = ITEM.exec(line);

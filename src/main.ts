@@ -1497,8 +1497,9 @@ export default class SecondBrainPlugin extends Plugin {
 	public async startDayPlanning(): Promise<void> {
 		if (!this.isFeatureEnabled('ai')) {
 			try {
-				await DayPlannerService.run(this);
-				new Notice(t('planner.updated'));
+				const { warnings } = await DayPlannerService.run(this, { undoable: true });
+				if (!this.settings.dayPlanner.weekNotePath.trim()) warnings.push(t('planner.weekUnset'));
+				new Notice([t('planner.updated'), ...warnings].join('\n'), warnings.length ? 10000 : undefined);
 			} catch (err) {
 				new Notice(t('planner.failed', { message: err instanceof Error ? err.message : String(err) }));
 			}
@@ -1660,7 +1661,10 @@ export default class SecondBrainPlugin extends Plugin {
 	 * les vues gardent ainsi leur référence à l'objet.
 	 */
 	private applyStoredData(data: StoredData): void {
-		this.settings = data.settings;
+		// Un appareil resté sur une version plus ancienne n'a pas les réglages récents : ceux d'ici restent
+		this.settings = Object.assign({}, this.settings, data.settings);
+		this.settings.dayPlanner = normalizeDayPlannerSettings(this.settings.dayPlanner);
+		const planChanged = data.dayPlan?.updatedAt !== this.pluginData.dayPlan?.updatedAt;
 		this.settingsUpdatedAt = data.settingsUpdatedAt;
 		this.pluginData.wallet = data.wallet;
 		this.pluginData.rewards = data.rewards;
@@ -1675,8 +1679,9 @@ export default class SecondBrainPlugin extends Plugin {
 		this.pluginData.gamificationResetAt = data.gamificationResetAt;
 		this.pluginData.walletBaseline = data.walletBaseline;
 		this.pluginData.briefingMemory = data.briefingMemory;
-		this.pluginData.dayPlan = data.dayPlan;
+		this.pluginData.dayPlan = normalizeDayPlanRecord(data.dayPlan);
 		GamificationService.ensureDataStructures(this.pluginData);
+		if (planChanged) this.refreshDayPlanViews();
 	}
 
 	/**

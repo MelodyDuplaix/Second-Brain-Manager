@@ -51,6 +51,12 @@ describe('semaine type', () => {
 		expect(parseWeekNote(NOTE, 3).blocks.some(b => b.id === 'cours-de-danse')).toBe(false);
 	});
 
+	it('lit les activités sous un sous-titre du jour', () => {
+		const note = '## Lundi\n### Matin\n- 08:00 Lever\n### Soir\n- 23:00 Coucher\n## Notes\n- 10:00 rien\n### Mardi\n- 09:00 Marché';
+		expect(parseWeekNote(note, 1).blocks.map(b => b.id)).toEqual(['lever', 'coucher']);
+		expect(parseWeekNote(note, 2).blocks.map(b => b.id)).toEqual(['marche']);
+	});
+
 	it('signale une ligne ou une option illisible au lieu de l’ignorer', () => {
 		const { blocks, unreadable } = parseWeekNote('## Lundi\n- midi : manger\n- 10:00 Sport (45 min, peut-être)', 1);
 		expect(unreadable).toHaveLength(2);
@@ -268,6 +274,16 @@ describe('placement', () => {
 		expect(r.left).not.toContain('Lecture du courrier');
 		// Un repas pas encore pris garde la priorité sur ce créneau
 		expect(show(plan({ ...late, constraints: constraints({ changes }) }))).toContain('15:15-15:55 Déjeuner');
+	});
+
+	it('dit quelle ligne a fait écarter une activité, et la place si elle est redemandée', () => {
+		const { blocks } = parseWeekNote('## Lundi\n- 18:00 Appel maman (15 min)\n- 19:00 Douche rapide (15 min)', 1);
+		const input = { blocks, busy: [busy('18:30', '18:45', 'Appel banque'), busy('17:00', '17:20', 'douche')], now: at('16:00') };
+		expect(planDay(input).doubtful).toEqual([{ label: 'Appel maman', by: 'Appel banque' }]);
+		expect(planDay({ ...input, busy: [busy('18:30', '18:45', 'appel à maman')] }).doubtful).toEqual([]);
+		const again = planDay({ ...input, constraints: constraints({ changes: [{ id: 'appel-maman', anytime: true }] }) });
+		expect(again.blocks.map(b => b.label)).toContain('Appel maman');
+		expect(again.doubtful).toEqual([]);
 	});
 
 	it('avant de dire « pas de place », essaie les trous restants', () => {

@@ -87,7 +87,7 @@ Good to know:
 
 An option, off by default: *Settings → Features → Day planner*. Type `/planning` in the AI chat (or run **Plan my day**): the AI asks you a few questions, then gives you an hour-by-hour plan for the rest of the day.
 
-1. **Describe your typical week** in a note (*Settings → Day planner → Create or open* writes an example to adapt). One heading per day or group of days (`Monday, Tuesday`, `Monday to Friday`, `Every day except Sunday`), one line per activity:
+1. **Describe your typical week** in a note (*Settings → Day planner → Create or open* writes an example to adapt). One heading per day or group of days (`Monday, Tuesday`, `Monday to Friday`, `Every day except Sunday`), sub-headings if you like (`Morning`), one line per activity:
 
    ```markdown
    ## Every day
@@ -119,7 +119,7 @@ Once the day has a plan, `/planning add the laundry` only changes what you ask, 
 
 The planner uses the time of day: essential routines (brushing your teeth, shower) more than an hour past their time are assumed done, but meals are always asked about. If a routine isn't done, say so.
 
-The plan works around your own Google Calendar appointments and the timed lines of your daily note. An activity you have already logged is not planned again (a restaurant counts as dinner). An activity whose usual time is taken goes into a later gap if there is one, and one you ask for in the chat can go anywhere in the rest of the day. What doesn't fit is listed once, with nothing to catch up on.
+The plan works around your own Google Calendar appointments and the timed lines of your daily note. An activity you have already logged is not planned again (a restaurant counts as dinner). When the match is only a guess ("Call mum" and "Call the bank"), the plan card says so, and asking for the activity places it. An activity whose usual time is taken goes into a later gap if there is one, and one you ask for in the chat can go anywhere in the rest of the day. What doesn't fit is listed once, with nothing to catch up on.
 
 **Where the plan goes** (*Settings → Day planner*):
 

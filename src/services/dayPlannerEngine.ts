@@ -33,6 +33,8 @@ export interface PlanResult {
 	covered: Array<{ label: string; by: string }>;
 	/** Gestes de routine dont l'heure est largement passée : supposés faits */
 	assumed: string[];
+	/** Activités écartées pour une ligne qui ne partage qu'un mot avec elles : à dire, c'est peut-être une erreur */
+	doubtful: Array<{ label: string; by: string }>;
 	/** Ajouts sans heure déjà faits ou notés aujourd'hui : pas replacés */
 	already: string[];
 }
@@ -73,6 +75,13 @@ export function sameActivity(blockLabel: string, noted: string | undefined): boo
 	if (!first) return false;
 	const other = words(noted);
 	return other.includes(first) || (MEALS.test(first) && other.some(w => MEALS.test(w)));
+}
+
+/** Même premier mot, mais chacune a le sien ensuite : « appel maman » et « appel banque ». */
+function differs(blockLabel: string, noted: string): boolean {
+	const [a, b] = [words(blockLabel).slice(1), words(noted).filter(w => w !== words(blockLabel)[0])];
+	const extra = (x: string[], y: string[]) => x.some(w => !y.some(o => sameWord(w, o)));
+	return !MEALS.test(words(blockLabel)[0] ?? '') && extra(a, b) && extra(b, a);
 }
 
 /** Même ajout du jour, reformulé par l'IA d'une lecture à l'autre ? */
@@ -143,10 +152,12 @@ const bounds = (b: PlanBlock) => ({
 	to: b.latest ?? b.start + b.duration + LATER
 });
 
-function isNoted(b: PlanBlock, noted: BusyItem[]): boolean {
+function notedBy(b: PlanBlock, noted: BusyItem[]): BusyItem[] {
 	const window = b.kind === 'fixed' ? { start: b.start, end: b.start + b.duration } : { start: bounds(b).from, end: bounds(b).to };
-	return noted.some(o => overlaps(o, window) && sameActivity(b.label, o.label));
+	return noted.filter(o => overlaps(o, window) && sameActivity(b.label, o.label));
 }
+
+const isNoted = (b: PlanBlock, noted: BusyItem[]): boolean => notedBy(b, noted).length > 0;
 
 /** Blocs de la semaine type qui valent aujourd'hui (« avec sport », « sans sport »). */
 function activeWeek(input: PlanInput): PlanBlock[] {
@@ -239,7 +250,15 @@ export function planDay(input: PlanInput): PlanResult {
 		if (prev.kind !== 'filler' || (prev.moved && !(input.previous ?? []).some(p => p !== prev && baseId(p.id) === id))) consumed.add(id);
 	}
 
-	const alreadyNoted = (b: PlanBlock): boolean => isNoted(b, noted);
+	const doubtful: PlanResult['doubtful'] = [];
+	const alreadyNoted = (b: PlanBlock): boolean => {
+		const lines = notedBy(b, noted);
+		if (!lines.length || lines.some(o => !differs(b.label, o.label ?? ''))) return lines.length > 0;
+		// Ressemblance vague : une activité redemandée est placée, une autre est écartée en le disant
+		if (b.anytime || b.pinned) return false;
+		if (!doubtful.some(x => x.label === b.label)) doubtful.push({ label: b.label, by: lines[0].label ?? '' });
+		return true;
+	};
 	// Dents, douche… à 13 h, ceux du matin sont faits ; sauf s'ils avaient été repoussés
 	const assumed: string[] = [];
 	const routineDone = (b: PlanBlock): boolean => {
@@ -388,5 +407,5 @@ export function planDay(input: PlanInput): PlanResult {
 		if (start >= now) place(b, start, start);
 	}
 
-	return { blocks: placed.sort((a, b) => a.start - b.start || a.end - b.end), left: [...new Set(left)], covered, assumed, already };
+	return { blocks: placed.sort((a, b) => a.start - b.start || a.end - b.end), left: [...new Set(left)], covered, assumed, doubtful, already };
 }

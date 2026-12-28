@@ -331,6 +331,7 @@ export class DayPlannerService {
 
 		const week = await this.readWeek(plugin, date);
 		if (week?.unreadable.length) warnings.push(t('planner.unreadable', { lines: week.unreadable.map(line => (PRIVATE_LINE.test(fold(line)) ? PRIVATE_LABEL : line)).join(' ; ') }));
+		if (!week && settings.dayPlanner.weekNotePath.trim()) warnings.push(t('planner.weekMissing', { path: settings.dayPlanner.weekNotePath.trim() }));
 		const template = withTasks(week?.blocks ?? [], taskTitles);
 
 		const events = [...await this.readEvents(plugin, date, warnings, options.eventsAge), ...await this.readLate(plugin, date)];
@@ -392,6 +393,8 @@ export class DayPlannerService {
 			const lines = new Set(written.blocks.map(b => b.raw));
 			const names = new Set(written.blocks.map(b => fold(b.label)));
 			const own = parser.parse(written.content, '', '').filter(e => !lines.has(e.raw) && names.has(fold(e.text))).map(e => e.raw);
+			// Affiché seulement : la ligne citée peut venir d'une note ou d'un agenda que l'IA ne doit pas lire
+			const doubtful = result.doubtful.map(x => t('planner.doubtful', { label: x.label, by: x.by }));
 			const understood = (known: PlanBlock[]): string[] => {
 				const name = (label: string) => (known === template ? label : maskLabels([label], template)[0]);
 				return [
@@ -399,7 +402,7 @@ export class DayPlannerService {
 					...result.assumed.map(label => t('planner.assumedDone', { label: name(label) }))
 				];
 			};
-			record = { date, constraints, blocks: written.blocks, removed, done, left: result.left, taskTitles, understood: understood(template), forAi: understood(maskPrivate(template)), own, restartedAt: options.forget ? new Date().toISOString() : previous?.restartedAt, updatedAt: new Date().toISOString() };
+			record = { date, constraints, blocks: written.blocks, removed, done, left: result.left, taskTitles, understood: [...understood(template), ...doubtful], forAi: understood(maskPrivate(template)), own, restartedAt: options.forget ? new Date().toISOString() : previous?.restartedAt, updatedAt: new Date().toISOString() };
 			return written.content;
 		};
 		if (daily.file instanceof TFile) await plugin.app.vault.process(daily.file, build);
