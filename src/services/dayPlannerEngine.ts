@@ -235,7 +235,8 @@ export function planDay(input: PlanInput): PlanResult {
 		const enough = prev.kind === 'filler' ? STEP : wanted?.min ?? STEP;
 		if (prev.end > prev.start && end - prev.start < enough) continue;
 		placed.push({ ...prev, end });
-		if (prev.kind !== 'filler') consumed.add(id);
+		// Déplacé d'un seul morceau, un remplissage ne revient pas en plus à son heure habituelle
+		if (prev.kind !== 'filler' || (prev.moved && !(input.previous ?? []).some(p => p !== prev && baseId(p.id) === id))) consumed.add(id);
 	}
 
 	const alreadyNoted = (b: PlanBlock): boolean => isNoted(b, noted);

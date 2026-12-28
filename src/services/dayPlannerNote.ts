@@ -156,7 +156,9 @@ export function writePlan(
 		// Ligne déplacée à la main : gardée au caractère près
 		if (write && b.moved && b.raw) return b;
 		const { raw: _old, moved: _moved, ...bare } = b;
-		return write && isWritable(b) ? { ...bare, raw: planLine(b, parser) } : bare;
+		if (write && isWritable(b)) return { ...bare, raw: planLine(b, parser) };
+		// Le remplissage n'a pas d'heure dans les contraintes du jour : le bloc la garde lui-même
+		return b.moved && b.kind === 'filler' ? { ...bare, moved: true } : bare;
 	});
 
 	const missing = [...next];
