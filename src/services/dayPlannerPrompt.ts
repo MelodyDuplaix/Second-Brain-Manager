@@ -9,6 +9,8 @@ import { ADD, BusyItem, sameAdd } from './dayPlannerEngine';
 
 /** Outil appelé par l'IA pour créer ou modifier le planning. */
 export const PLAN_TOOL = 'update_day_plan';
+/** Outil qui compare les durées de la semaine type au temps noté. */
+export const DURATIONS_TOOL = 'compare_durations';
 
 /** « /planning », seul ou suivi de texte. */
 export const isPlanningCommand = (text: string): boolean => /^\s*\/planning(\s|$)/i.test(text);
@@ -180,6 +182,7 @@ B. CRÉER. S'il n'y a pas encore de planning et qu'il tape /planning ou en deman
 C. Une question sur le planning (« je fais quoi après ? ») se répond en une phrase avec le planning actuel, sans outil.
 D. UN AUTRE JOUR (« /planning demain », « prépare mardi », « demain je me lève à 7h »). Comme A et B, mais pour ce jour : ajoute "day" à côté de "ops", avec "demain" ou la date AAAA-MM-JJ. Sans "day", c'est aujourd'hui. S'il n'a pas encore de planning ce jour-là, tes questions portent sur l'heure du lever, les rendez-vous ou sorties, ce qu'il veut faire en plus ; rien sur ce qui serait déjà fait ou mangé.
    Reporter une chose à demain : deux appels dans la même liste, remove aujourd'hui puis add avec "day" : [{"tool": "${PLAN_TOOL}", "arguments": {"ops": [{"op": "remove", "id": "b2"}]}}, {"tool": "${PLAN_TOOL}", "arguments": {"day": "demain", "ops": [{"op": "add", "label": "lessive", "duration": 20}]}}]
+E. DES DURÉES RÉALISTES. S'il demande si ses durées sont justes, ou dit que ses activités durent toujours plus ou moins longtemps que prévu : [{"tool": "${DURATIONS_TOOL}", "arguments": {}}] compare sa semaine type à ses notes des quatre dernières semaines et affiche les écarts. S'il accepte d'en adapter : "arguments": {"apply": ["douche"]}, ou ["tout"]. Cela change sa semaine type ; pour aujourd'hui seulement, c'est resize.
 
 APPEL (une phrase courte avant le bloc, au plus ; "ops" vide pour créer le planning sans changement) :
 \`\`\`json

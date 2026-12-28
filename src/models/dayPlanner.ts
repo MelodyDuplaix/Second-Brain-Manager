@@ -17,16 +17,19 @@ export interface DayPlannerSettings {
 	weekNotePath: string;
 	/** Consignes de l'utilisateur pour l'IA, ajoutées à « /planning » */
 	instructions: string;
+	/** Durées gardées malgré l'écart : « activité|prévu » → temps noté à ce moment-là */
+	keptDurations: Record<string, number>;
 }
 
-export const DEFAULT_DAY_PLANNER_SETTINGS: DayPlannerSettings = { output: 'ghost', weekNotePath: '', instructions: '' };
+export const DEFAULT_DAY_PLANNER_SETTINGS: DayPlannerSettings = { output: 'ghost', weekNotePath: '', instructions: '', keptDurations: {} };
 
 export function normalizeDayPlannerSettings(raw: unknown): DayPlannerSettings {
 	const src = (raw && typeof raw === 'object' ? raw : {}) as Partial<DayPlannerSettings>;
 	return {
 		output: src.output === 'note' ? 'note' : 'ghost',
 		weekNotePath: typeof src.weekNotePath === 'string' ? src.weekNotePath : '',
-		instructions: typeof src.instructions === 'string' ? src.instructions : ''
+		instructions: typeof src.instructions === 'string' ? src.instructions : '',
+		keptDurations: Object.fromEntries(Object.entries(src.keptDurations && typeof src.keptDurations === 'object' ? src.keptDurations : {}).filter(([, v]) => typeof v === 'number'))
 	};
 }
 
@@ -335,7 +338,8 @@ function readOption(raw: string): Options | null {
 }
 
 export interface WeekDay {
-	blocks: PlanBlock[];
+	/** `line` : ligne de la note (0 pour la première) */
+	blocks: Array<PlanBlock & { line: number }>;
 	/** Lignes des sections de jours qui n'ont pas pu être lues en entier */
 	unreadable: string[];
 }
@@ -345,7 +349,7 @@ export interface WeekDay {
  * et dessous des lignes « - 13:00 Déjeuner (60 min, min 30, essentiel) ». Le reste de la note est libre.
  */
 export function parseWeekNote(content: string, weekday: number): WeekDay {
-	const blocks: PlanBlock[] = [];
+	const blocks: WeekDay['blocks'] = [];
 	const unreadable: string[] = [];
 	const used = new Map<string, number>();
 	let active = false;
@@ -405,6 +409,7 @@ export function parseWeekNote(content: string, weekday: number): WeekDay {
 		used.set(slug, count);
 		blocks.push({
 			id: count > 1 ? `${slug}.${count}` : slug,
+			line: i,
 			label,
 			kind,
 			start,
@@ -419,4 +424,23 @@ export function parseWeekNote(content: string, weekday: number): WeekDay {
 		});
 	}
 	return { blocks: blocks.sort((a, b) => a.start - b.start || a.duration - b.duration), unreadable };
+}
+
+/** La même ligne de semaine type avec une autre durée ; null si elle n'en a pas d'écrite. */
+export function setLineDuration(line: string, minutes: number): string | null {
+	const range = /^(\s*[-*+]\s+(?:\[.\]\s+)?)(\d{1,2}\s*[:h]\s*(?:[0-5]\d)?)(\s*[-–—]\s*)(\d{1,2}(?:\s*[:h]\s*[0-5]\d|\s*h))/i.exec(line);
+	if (range) {
+		const start = dayMinutes(range[2]);
+		if (start === undefined) return null;
+		const end = dayClock(start + minutes);
+		const written = /h/i.test(range[4]) ? end.replace(':', 'h') : end;
+		return range[1] + range[2] + range[3] + written + line.slice(range[0].length);
+	}
+	const paren = /^(.*\()([^()]*)(\)\s*)$/.exec(line);
+	if (!paren) return null;
+	const options = paren[2].split(',');
+	const at = options.findIndex(o => readDuration(fold(o)) !== undefined);
+	if (at === -1) return null;
+	options[at] = options[at].replace(/\S.*\S|\S/, `${minutes} min`);
+	return paren[1] + options.join(',') + paren[3];
 }

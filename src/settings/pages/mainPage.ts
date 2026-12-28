@@ -22,6 +22,7 @@ import { renderRewardsGroups } from './rewardsPage';
 import { FEATURE_DEFINITIONS, isFeatureEnabled } from '../../models/features';
 import { DayPlanOutput } from '../../models/dayPlanner';
 import { DayPlannerService } from '../../services/dayPlannerService';
+import { DurationsModal } from '../../modals/durationsModal';
 import { DelegationFeature, DelegationMode, DELEGATION_LABELS, DELEGATION_MODES } from '../../models/delegation';
 import { ColorRule, PriorityRule, PRIORITY_LEVELS, describeConditions, newRuleId } from '../../services/displayRules';
 import { DisplayRuleModal } from '../displayRuleModal';
@@ -2151,6 +2152,12 @@ export class MainPage extends BaseSettingsPage {
 						new Notice(err instanceof Error ? err.message : String(err));
 					}
 				}));
+		});
+		group.addSetting((setting: Setting) => {
+			setting
+				.setName(t('durations.title'))
+				.setDesc(t('durations.settingDesc'))
+				.addButton((button) => button.setButtonText(t('durations.see')).onClick(() => new DurationsModal(this.plugin.app, this.plugin).open()));
 		});
 		group.addSetting((setting: Setting) => {
 			setting

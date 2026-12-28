@@ -2,6 +2,8 @@ import { Menu, Notice, setIcon } from 'obsidian';
 import { t } from '../i18n';
 import type SecondBrainPlugin from '../main';
 import { PlacedBlock } from '../models/dayPlanner';
+import { DurationsModal } from '../modals/durationsModal';
+import { DayPlannerDurations } from '../services/dayPlannerDurations';
 import { DayPlannerService, blockTime } from '../services/dayPlannerService';
 
 /** Menu d'un bloc transparent : fait, retiré, ou journée à recalculer. */
@@ -26,6 +28,7 @@ export class DayPlanCard {
 	private readonly el: HTMLElement;
 	private readonly body: HTMLElement;
 	private readonly undo: HTMLButtonElement;
+	private hint: HTMLElement | null = null;
 
 	constructor(parent: HTMLElement, private plugin: SecondBrainPlugin, inChat = false, private readonly date?: string) {
 		const el = this.el = parent.createDiv({ cls: 'sbm-plan-section sbm-day-plan' });
@@ -40,6 +43,20 @@ export class DayPlanCard {
 				.addEventListener('click', () => void plugin.startDayPlanning());
 		}
 		this.body = el.createDiv({ cls: 'sbm-plan-section-body' });
+		if (!inChat) {
+			this.hint = el.createDiv({ cls: 'sbm-day-plan-hint' });
+			void this.renderHint();
+		}
+	}
+
+	/** Une ligne discrète quand des durées de la semaine type ne correspondent pas aux notes. */
+	private async renderHint(): Promise<void> {
+		const review = await DayPlannerDurations.review(this.plugin, DayPlannerService.currentDate()).catch(() => null);
+		this.hint?.empty();
+		if (!review?.gaps.length) return;
+		this.hint?.createSpan({ text: t('durations.hint', { count: review.gaps.length }) });
+		this.hint?.createEl('button', { cls: 'sbm-decision-btn is-quiet', text: t('durations.see') })
+			.addEventListener('click', () => new DurationsModal(this.plugin.app, this.plugin, () => void this.renderHint()).open());
 	}
 
 	private async act(action: () => Promise<void>): Promise<void> {

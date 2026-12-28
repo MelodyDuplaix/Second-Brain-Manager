@@ -117,6 +117,8 @@ Once the day has a plan, `/planning add the laundry` only changes what you ask, 
 
 **Prepare another day**: `/planning tomorrow` (or the command **Plan tomorrow**), "plan Tuesday", "tomorrow I get up at 7". It works like today's plan, up to 60 days ahead, and doesn't touch today's. When that day comes, its plan is the plan of the day. "Leave the laundry for tomorrow" takes it out of today and keeps it for tomorrow, without planning the whole day until you ask. "Undo that" puts both days back.
 
+**Realistic durations**: "are my durations right?" in the chat, the command **Compare planned and noted durations**, or the button in the settings puts your typical week next to the times in your last four weeks of daily notes. An activity is compared once it has a start and an end time on at least 4 days, and shown when the usual time (the median) is at least 10 minutes and 20% away from the planned one. Lines the plan wrote in your note and you left untouched don't count: only the ones you wrote, corrected, or ended by telling the chat "I'm done". *Change to… min* rewrites the duration in your typical week note, *Keep as is* stops suggesting it. Nothing changes without your click or your yes in the chat, where private activities are left out.
+
 *Settings → Day planner → Instructions for the AI* adds your own rules to every `/planning`: what it should always ask, or what it should know about your days.
 
 The planner uses the time of day: essential routines (brushing your teeth, shower) more than an hour past their time are assumed done, but meals are always asked about. If a routine isn't done, say so.

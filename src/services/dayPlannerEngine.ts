@@ -84,6 +84,10 @@ function differs(blockLabel: string, noted: string): boolean {
 	return !MEALS.test(words(blockLabel)[0] ?? '') && extra(a, b) && extra(b, a);
 }
 
+/** Bien la même activité, pas seulement un mot en commun ni un repas pour un autre. */
+export const isSameActivity = (blockLabel: string, noted: string): boolean =>
+	sameActivity(blockLabel, noted) && !differs(blockLabel, noted) && (fold(blockLabel) === fold(noted) || words(noted).includes(words(blockLabel)[0]));
+
 /** Même ajout du jour, reformulé par l'IA d'une lecture à l'autre ? */
 export function sameAdd(a: string, b: string): boolean {
 	if (a === b) return true;

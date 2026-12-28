@@ -10,6 +10,7 @@ import { BriefingPreferences, DEFAULT_BRIEFING_PREFERENCES, normalizeBriefingPre
 import { BriefingMemory, normalizeBriefingMemory } from './models/briefingMemory';
 import { DEFAULT_DAY_PLANNER_SETTINGS, DayPlanRecord, DayPlannerSettings, normalizeDayPlanStore, normalizeDayPlannerSettings } from './models/dayPlanner';
 import { DayPlannerService } from './services/dayPlannerService';
+import { DurationsModal } from './modals/durationsModal';
 import { DashboardView, VIEW_TYPE_DASHBOARD } from './views/dashboardView';
 import { GamificationHistoryView, VIEW_TYPE_GAMIFICATION_HISTORY } from './views/gamificationHistoryView';
 import { ChatView, VIEW_TYPE_CHAT } from './views/chatView';
@@ -894,6 +895,7 @@ export default class SecondBrainPlugin extends Plugin {
 			{ feature: 'briefings', command: { id: 'ouvrir-revue-soir', name: t('command.openEveningReview'), callback: () => void this.activateEveningReviewView() } },
 			{ feature: 'briefings', command: { id: 'ouvrir-reprise-pause', name: t('command.resumeAfterBreak'), callback: () => void this.activateRecoveryView() } },
 			{ feature: 'dayPlanner', command: { id: 'planifier-ma-journee', name: t('command.planDay'), icon: 'calendar-range', callback: () => void this.startDayPlanning() } },
+			{ feature: 'dayPlanner', command: { id: 'comparer-durees', name: t('durations.title'), icon: 'timer', callback: () => new DurationsModal(this.app, this).open() } },
 			{ feature: 'dayPlanner', command: { id: 'planifier-demain', name: t('command.planTomorrow'), icon: 'calendar-plus', callback: () => void this.startDayPlanning(true) } },
 			{ feature: 'ai', command: { id: 'ouvrir-chat-ia', name: t('command.openChat'), callback: () => void this.activateChatView() } },
 			{

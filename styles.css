@@ -12150,3 +12150,38 @@ textarea.sbm-briefing-pref-textarea {
 .sbm-day-plan-notes .is-warning {
 	color: var(--text-warning, var(--text-error));
 }
+
+.sbm-day-plan-hint:empty {
+	display: none;
+}
+
+.sbm-day-plan-hint {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin-top: 6px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.sbm-durations-intro,
+.sbm-durations-detail {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.sbm-durations-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 0;
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.sbm-durations-text {
+	flex: 1 1 200px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}

@@ -7,10 +7,11 @@ import { plainLinks, splitTitleTags, toText } from '../utils/text';
 import { localDateStr } from './briefingContext';
 import { DailyEntryParser } from './dailyEntriesService';
 import { ADD, BusyItem, hasId, mealsToAsk, planDay, sameActivity, sameThing } from './dayPlannerEngine';
-import { CLAIM_FEEDBACK, OtherDayContext, PLAN_TOOL, PlanningContext, applyOps, asksPlan, claimsPlanChange, isPlanningCommand, PRIVATE_LABEL, maskLabels, maskPrivate, otherDaySection, planLines, planRefs, planningInstructions, wantsRestart } from './dayPlannerPrompt';
+import { CLAIM_FEEDBACK, DURATIONS_TOOL, OtherDayContext, PLAN_TOOL, PlanningContext, applyOps, asksPlan, claimsPlanChange, isPlanningCommand, PRIVATE_LABEL, maskLabels, maskPrivate, otherDaySection, planLines, planRefs, planningInstructions, wantsRestart } from './dayPlannerPrompt';
 import type { ChatMessage } from '../models/llm';
 import type { AgentMode, AgentToolResult } from './agentOrchestrator';
 import { atTime, closeLine, foldMoves, insertPlanLine, isWritable, lateBusy, planLine, readNote, writePlan } from './dayPlannerNote';
+import { DayPlannerDurations } from './dayPlannerDurations';
 import { GoogleCalendarService } from './googleCalendarService';
 import { CalendarDate } from './taskCalendarService';
 import { VaultContextService } from './vaultContextService';
@@ -88,6 +89,13 @@ export function eventsBusy(events: GoogleCalendarEvent[], date: string, own: (ev
 		.filter(ev => ev.status !== 'cancelled' && ev.start?.dateTime && ev.end?.dateTime && own(ev))
 		.map(ev => ({ start: Math.max(0, minutes(ev.start.dateTime as string)), end: Math.min(DAY + DAY_START, minutes(ev.end.dateTime as string)), label: ev.summary || '' }))
 		.filter(b => b.end > b.start);
+}
+
+/** Note de la semaine type réglée, si elle existe. */
+export function weekNoteFile(plugin: SecondBrainPlugin): TFile | null {
+	const path = plugin.settings.dayPlanner.weekNotePath.trim();
+	const file = path ? plugin.app.vault.getAbstractFileByPath(normalizePath(path.replace(/(\.md)?$/i, '.md'))) : null;
+	return file instanceof TFile ? file : null;
 }
 
 export class DayPlannerService {
@@ -354,11 +362,35 @@ export class DayPlannerService {
 		return {
 			dates,
 			instructions: planningInstructions(context, second?.other),
-			tools: { [PLAN_TOOL]: { label: t('planner.building'), run: args => this.runCall(plugin, args, days, batch, dates) } },
+			tools: {
+				[PLAN_TOOL]: { label: t('planner.building'), run: args => this.runCall(plugin, args, days, batch, dates) },
+				[DURATIONS_TOOL]: { label: t('durations.reading'), run: args => this.durations(plugin, args) }
+			},
 			check: text => (claimsPlanChange(text) ? CLAIM_FEEDBACK : undefined),
 			// Le modèle a pu oublier l'enveloppe { tool, arguments }
-			inferTool: args => (Array.isArray(args.ops) ? PLAN_TOOL : undefined)
+			inferTool: args => (Array.isArray(args.ops) ? PLAN_TOOL : Array.isArray(args.apply) ? DURATIONS_TOOL : undefined)
 		};
+	}
+
+	/** Compare les durées de la semaine type au temps noté, ou écrit celles que l'utilisateur accepte. */
+	private static async durations(plugin: SecondBrainPlugin, args: Record<string, unknown>): Promise<AgentToolResult> {
+		const review = await DayPlannerDurations.review(plugin, this.currentDate());
+		if (!review) return { output: t('planner.weekUnset'), answer: t('planner.weekUnset') };
+		const gaps = review.gaps.filter(g => !g.private);
+		const names = (Array.isArray(args.apply) ? args.apply : args.apply ? [args.apply] : []).map(x => fold(toText(x))).filter(Boolean);
+		if (!names.length) {
+			const answer = gaps.length
+				? [...gaps.map(g => `- ${g.label} : ${t('durations.detail', { planned: g.planned, actual: g.actual, days: g.days })}`), '', t('durations.ask')].join('\n')
+				: review.compared ? t('durations.allGood', { count: review.compared }) : t('durations.tooFew');
+			return { output: answer, answer };
+		}
+		const wanted = gaps.filter(g => names.some(n => /^(tout|toutes|tous|all)$/.test(n) || fold(g.label).includes(n) || n.includes(fold(g.label))));
+		if (!wanted.length) return { output: `Rien n'a été changé. Écarts trouvés : ${gaps.map(g => g.label).join(', ') || 'aucun'}. Pour changer seulement un planning, utilise ${PLAN_TOOL}.` };
+		const applied = await DayPlannerDurations.apply(plugin, wanted);
+		const answer = wanted.map(g => (applied.includes(g)
+			? `- ${t('durations.applied', { label: g.label, planned: g.planned, actual: g.actual })}`
+			: `- ${t('durations.notApplied', { label: g.label })}`)).join('\n');
+		return { output: answer, answer };
 	}
 
 	/** Un appel de l'IA : chaque changement va au jour qu'il désigne, par "day" ou par son identifiant. */
@@ -752,9 +784,8 @@ export class DayPlannerService {
 	}
 
 	private static async readWeek(plugin: SecondBrainPlugin, date: string): Promise<WeekDay | null> {
-		const path = plugin.settings.dayPlanner.weekNotePath.trim();
-		const file = path ? plugin.app.vault.getAbstractFileByPath(normalizePath(path.replace(/(\.md)?$/i, '.md'))) : null;
-		if (!(file instanceof TFile)) return null;
+		const file = weekNoteFile(plugin);
+		if (!file) return null;
 		return parseWeekNote(await plugin.app.vault.cachedRead(file), CalendarDate.fromISO(date).getDay());
 	}
 
