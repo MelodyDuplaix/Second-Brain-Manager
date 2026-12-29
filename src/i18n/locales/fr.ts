@@ -178,7 +178,7 @@ const fr: Record<TranslationKey, string> = {
 	"settings.grid.defaultDurationDesc": "Hauteur donnée dans la grille horaire aux entrées « - HH:mm texte » (minutes).",
 	"settings.grid.nextDayHour": "{hour}:00 (lendemain)",
 	"settings.grid.hours": "Heures affichées dans la grille",
-	"settings.grid.hoursDesc": "Première et dernière heure des vues Jour et Semaine. Une fin « lendemain » prolonge chaque journée après minuit (soirées, nuits) : les éléments du lendemain avant cette heure s’affichent en bas de la veille. La fin ne peut pas dépasser l’heure de début du lendemain.",
+	"settings.grid.hoursDesc": "Première et dernière heure des vues Jour et Semaine. Une fin « lendemain » prolonge chaque journée après minuit (soirées, nuits) : les événements du lendemain avant cette heure s’affichent en bas de la veille, et dans une note quotidienne, une ligne d’avant cette heure est toujours la fin de la journée de cette note. La fin ne peut pas dépasser l’heure de début du lendemain.",
 	"settings.grid.start": "Heure de début",
 	"settings.grid.end": "Heure de fin",
 	"settings.grid.snap": "Pas d’aimantation dans la grille",

@@ -28,10 +28,10 @@ describe('journée prolongée après minuit', () => {
 });
 
 describe('créneau choisi sous minuit', () => {
-	it('reste dans la note de sa colonne jusqu’à 5 h, puis passe au lendemain', () => {
+	it('reste toujours dans la note de sa colonne', () => {
 		expect(daySlot('2026-12-28', h(24, 30), h(25))).toEqual({ day: '2026-12-28', start: h(24, 30), end: h(25) });
 		expect(daySlot('2026-12-28', h(24), null)).toEqual({ day: '2026-12-28', start: h(24), end: null });
-		expect(daySlot('2026-12-28', h(29, 30), null)).toEqual({ day: '2026-12-29', start: h(5, 30), end: null });
+		expect(daySlot('2026-12-28', h(29, 30), null)).toEqual({ day: '2026-12-28', start: h(29, 30), end: null });
 		expect(daySlot('2026-12-28', h(0, 30), h(1))).toEqual({ day: '2026-12-28', start: h(0, 30), end: h(1) });
 	});
 

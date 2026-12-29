@@ -9,6 +9,7 @@ import {
 	TimeFormat,
 	entryBounds,
 	locateEntryLine,
+	nightMinutes,
 	untimedEntryLine
 } from '../../src/services/dailyEntriesService';
 
@@ -212,6 +213,57 @@ describe('Entrée déplacée : sa liste est remise dans l’ordre des heures', (
 	});
 });
 
+describe('journée qui finit après minuit dans les réglages', () => {
+	const until3 = { calendarGridStartHour: 3, calendarGridEndHour: 27 };
+	const parser = new DailyEntryParser(settings(until3));
+	const read = (content: string, p = parser) => p.parse(content, '', '').map(e => `${e.start}-${e.end} ${e.text}`);
+
+	it('une heure d’avant la fin de journée est toujours la fin de cette journée, où que soit la ligne', () => {
+		expect(read('- 00:30 dents')).toEqual(['1470-null dents']);
+		expect(read('- 00:00 - 01:15 lecture\n- 09:00 réveil')).toEqual(['540-null réveil', '1440-1515 lecture']);
+		expect(read('- 02:30 - 04:00 film\n- 22:00 jeu')).toEqual(['1320-null jeu', '1590-1680 film']);
+	});
+
+	it('à partir de la fin de journée, la place de la ligne décide comme avant', () => {
+		expect(read('- 03:00 train')).toEqual(['180-null train']);
+		expect(read('- 22:00 film\n- 03:00 coucher')).toEqual(['1320-null film', '1620-null coucher']);
+	});
+
+	it('écrit 00:30, même dans une note vide ou au format 12 heures', () => {
+		expect(parser.insertInDay('', '- 00:30 dents', 1470)).toBe('- 00:30 dents\n');
+		expect(parser.insertInDay('- 09:00 réveil\n', '- [ ] 00:30 - 01:15 dents', 1470)).toBe('- 09:00 réveil\n- [ ] 00:30 - 01:15 dents\n');
+		const twelve = new DailyEntryParser(settings({ ...until3, dailyEntriesTimeFormat: 'h:mm A' }));
+		expect(twelve.insertInDay('- 9:00 AM réveil\n', '- 12:35 AM dents', 1475)).toBe('- 9:00 AM réveil\n- 12:35 AM dents\n');
+	});
+
+	it('refuse une heure qui serait lue à un autre moment', () => {
+		expect(parser.insertInDay('', '- 03:30 dents', 1650)).toBeNull();
+		expect(parser.insertInDay('', '- 01:00 lever', 60)).toBeNull();
+		expect(parser.isNightHour(60)).toBe(true);
+		expect(parser.isNightHour(180)).toBe(false);
+	});
+
+	it('une ligne de nuit le reste quand la ligne du soir au-dessus part le matin', () => {
+		const { content } = parser.rewriteInOrder('- 22:00 film\n- 00:35 dents\n', [{ line: 0, raw: '- 09:00 film', start: 540 }]);
+		expect(content).toBe('- 09:00 film\n- 00:35 dents\n');
+		expect(read(content)).toEqual(['540-null film', '1475-null dents']);
+	});
+
+	it('n’a besoin d’une ligne du soir qu’après la fin de journée', () => {
+		expect(parser.needsEvening(1470, 600)).toBe(false);
+		expect(parser.needsEvening(1650, 600)).toBe(true);
+		expect(parser.needsEvening(1650, 1470)).toBe(true);
+		expect(parser.needsEvening(1650, 1630)).toBe(false);
+	});
+
+	it('changer la fin de journée fait relire les notes, et la grille reste bornée', () => {
+		expect(DailyEntryParser.settingsKey(settings(until3))).not.toBe(DailyEntryParser.settingsKey(settings()));
+		// Fin à 3 h mais début à minuit : la fin ne dépasse pas le début du lendemain
+		expect(nightMinutes(settings({ calendarGridStartHour: 0, calendarGridEndHour: 27 }))).toBe(0);
+		expect(nightMinutes(settings({ calendarGridStartHour: 8, calendarGridEndHour: 30 }))).toBe(360);
+	});
+});
+
 describe('heures d’après minuit dans la note du jour', () => {
 	const parser = new DailyEntryParser(settings());
 	const read = (content: string) => parser.parse(content, '', '').map(e => `${e.start}-${e.end} ${e.text}`);
@@ -228,27 +280,11 @@ describe('heures d’après minuit dans la note du jour', () => {
 		expect(parser.insertInDay('- 09:00 réveil\n', '- 00:35 dents', 1475)).toBeNull();
 	});
 
-	it('sans ligne du soir, écrit « 24:30 » pour rester dans la bonne note', () => {
-		expect(parser.insertLate('- 22:00 film\n', '- 00:35 dents', 1475)).toBe('- 22:00 film\n- 00:35 dents\n');
-		expect(parser.insertLate('- 09:00 réveil\n', '- 00:35 dents', 1475)).toBe('- 09:00 réveil\n- 24:35 dents\n');
-		expect(parser.insertLate('', '- [ ] 00:35 - 01:15 dents', 1475)).toBe('- [ ] 24:35 - 01:15 dents\n');
+	it('lit encore « 24:30 », écrit par la version 1.4.2, et le réécrit 00:30', () => {
 		expect(read('- 24:35 - 01:15 dents\n- 02:00 coucher')).toEqual(['1475-1515 dents', '1560-null coucher']);
 		expect(read('- 24:00 minuit\n- 29:30 non\n- 25:75 non')).toEqual(['1440-null minuit']);
-	});
-
-	it('sur 12 heures, « 24:30 » n’existe pas : la ligne n’est pas placée', () => {
-		const twelve = new DailyEntryParser(settings({ dailyEntriesTimeFormat: 'h:mm A' }));
-		expect(twelve.insertLate('- 9:00 AM réveil\n', '- 12:35 AM dents', 1475)).toBeNull();
-		expect(twelve.insertLate('- 9:00 PM film\n', '- 12:35 AM dents', 1475)).toBe('- 9:00 PM film\n- 12:35 AM dents\n');
-	});
-
-	it('une fin de soirée le reste quand la ligne du soir au-dessus part le matin', () => {
-		const note = '- 22:00 film\n- 00:35 dents\n';
-		const next = parser.rewriteInOrder(note, [{ line: 0, raw: '- 09:00 film', start: 540 }]).content;
-		expect(next).toBe('- 09:00 film\n- 24:35 dents\n');
-		expect(read(next)).toEqual(['540-null film', '1475-null dents']);
-		// Déplacée ensuite, elle garde une heure lisible
-		expect(parser.rewriteInOrder(next, [{ line: 1, raw: '- 01:00 dents', start: 1500 }]).content).toBe('- 09:00 film\n- 25:00 dents\n');
+		const [entry] = parser.parse('- 24:35 dents', '', '');
+		expect(parser.rewriteTimes(entry, 1500, null)).toBe('- 01:00 dents');
 	});
 
 	it('laisse les sous-lignes sous leur ligne', () => {

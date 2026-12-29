@@ -176,7 +176,7 @@ const en = {
 	"settings.grid.defaultDurationDesc": "Height given in the time grid to “- HH:mm text” entries (minutes).",
 	"settings.grid.nextDayHour": "{hour}:00 (next day)",
 	"settings.grid.hours": "Hours shown in the grid",
-	"settings.grid.hoursDesc": "First and last hour of the Day and Week views. A “next day” end extends each day past midnight (evenings, nights): items from the next day before that hour appear at the bottom of the previous day. The end can’t go past the next day’s start hour.",
+	"settings.grid.hoursDesc": "First and last hour of the Day and Week views. A “next day” end extends each day past midnight (evenings, nights): events from the next day before that hour appear at the bottom of the previous day, and in a daily note, a line before that hour always belongs to the end of that note’s day. The end can’t go past the next day’s start hour.",
 	"settings.grid.start": "Start hour",
 	"settings.grid.end": "End hour",
 	"settings.grid.snap": "Grid snap interval",

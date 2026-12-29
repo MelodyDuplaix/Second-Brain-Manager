@@ -179,7 +179,7 @@ export function writePlan(
 		// Après minuit sans ligne du soir au-dessus, ou format que le plugin ne relit pas : le bloc
 		// reste transparent, sinon il serait réécrit à chaque changement
 		if (added === null) {
-			if (b.start < DAY) unreadable = true;
+			if (b.start < DAY && !parser.isNightHour(b.start)) unreadable = true;
 			delete b.raw;
 		}
 		else out = added;

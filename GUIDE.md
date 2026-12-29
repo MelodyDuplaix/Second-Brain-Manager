@@ -199,7 +199,7 @@ The section read, line formats (`{start}`, `{end}`, `{text}`), time format, the 
 
 When you move an entry, or when the day plan changes, the lines of that list are put back in time order in the note. Sub-items follow their line, lines without a time stay where they are, and nothing crosses a heading or a paragraph. To keep your own order, choose something other than *Sorted by time* in *Settings → Calendar → Where new entries go*.
 
-If your day ends after midnight (*Settings → Calendar*, last hour of the grid), what you create under midnight belongs to that day and is written in its note, up to 5 am. A line such as `00:30` below an afternoon or evening line is read as the end of that day. When there is no such line yet, the plugin writes `24:30`, which always means the end of that day.
+If your day ends after midnight (*Settings → Calendar*, last hour of the grid), everything before that hour belongs to the day that is ending: with a day ending at 3 am, `00:30` in Monday's note is always the night from Monday to Tuesday, wherever the line is, and what you create or drop under midnight in Monday's column is written in Monday's note. After that hour, and up to 5 am, a line below an afternoon or evening line is still read as the end of that day.
 
 ### Filters and presets
 

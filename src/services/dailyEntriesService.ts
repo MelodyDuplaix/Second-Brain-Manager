@@ -206,7 +206,7 @@ export class TimeFormat {
 		return total > 1440 ? null : total;
 	}
 
-	/** Début d'une ligne : accepte aussi « 24:30 », la fin de soirée écrite sans ambiguïté. */
+	/** Début d'une ligne : accepte aussi « 24:30 », que la version 1.4.2 écrivait pour une fin de soirée. */
 	public parseStart(text: string): number | null {
 		const plain = this.parse(text);
 		if (plain !== null) return plain;
@@ -214,14 +214,6 @@ export class TimeFormat {
 		if (!late || !this.has24Hours() || Number(late[2]) < 24) return null;
 		const minutes = this.parse(text.trim().replace(late[0], `${late[1]}${String(Number(late[2]) - 24).padStart(2, '0')}`));
 		return minutes !== null && minutes < DAY_START ? minutes + 1440 : null;
-	}
-
-	/** « 24:30 » pour 00:30 en fin de soirée ; null avec un format sur 12 heures. */
-	public formatLate(totalMinutes: number): string | null {
-		if (!this.has24Hours() || totalMinutes < 1440) return null;
-		const total = Math.round(totalMinutes) - 1440;
-		return this.tokens.map(t => (t.kind === 'HH' || t.kind === 'H' ? String(24 + Math.floor(total / 60))
-			: t.kind === 'mm' ? String(total % 60).padStart(2, '0') : t.kind === 'm' ? String(total % 60) : t.value)).join('');
 	}
 
 	private has24Hours(): boolean {
@@ -258,6 +250,21 @@ export function formatClock(totalMinutes: number): string {
 	const total = clockMinutes(totalMinutes);
 	return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
+
+/**
+ * Heures de la grille. La fin peut dépasser 24 (journée qui finit après minuit) sans
+ * empiéter sur le début du lendemain : au plus 24 + heure de début.
+ */
+export function gridHours(s: Pick<DailyEntriesSettings, 'calendarGridStartHour' | 'calendarGridEndHour'>): { startH: number; endH: number } {
+	const startH = Math.max(0, Math.min(23, Math.floor(Number(s.calendarGridStartHour) || 0)));
+	const rawEnd = Number(s.calendarGridEndHour);
+	const maxEnd = Math.min(GRID_MAX_END_HOUR, 24 + startH);
+	const endH = Math.max(startH + 1, Math.min(maxEnd, Math.floor(Number.isFinite(rawEnd) && rawEnd > 0 ? rawEnd : 24)));
+	return { startH, endH };
+}
+
+/** Minutes après minuit qui appartiennent encore à la journée (0 si elle finit à minuit). */
+export const nightMinutes = (s: Parameters<typeof gridHours>[0]): number => Math.max(0, gridHours(s).endH - 24) * 60;
 
 /** Heure de début, ou valeur d'un champ `time` : minuit s'y écrit 00:00, jamais 24:00. */
 export const formatStart = (minutes: number): string => formatClock(minutes === 1440 ? 0 : minutes);
@@ -368,8 +375,11 @@ export class DailyEntryParser {
 	public readonly time: TimeFormat;
 	private formats: CompiledLineFormat[];
 	private headings: string[];
+	/** Avant cette heure (minutes), une ligne est toujours la fin de la journée de sa note */
+	private readonly night: number;
 
 	constructor(private settings: DailyEntriesSettings) {
+		this.night = nightMinutes(settings);
 		this.time = new TimeFormat(settings.dailyEntriesTimeFormat);
 		const lines = (settings.dailyEntriesLineFormats || DEFAULT_DAILY_ENTRIES_SETTINGS.dailyEntriesLineFormats).split(/\r?\n/);
 		this.formats = lines.map(l => compileLineFormat(l, this.time)).filter((f): f is CompiledLineFormat => f !== null);
@@ -387,7 +397,7 @@ export class DailyEntryParser {
 	}
 
 	public static settingsKey(s: DailyEntriesSettings): string {
-		return JSON.stringify([s.dailyEntriesHeadings, s.dailyEntriesLineFormats, s.dailyEntriesTimeFormat, s.dailyEntriesListOnly, s.dailyEntriesIncludeTasks]);
+		return JSON.stringify([s.dailyEntriesHeadings, s.dailyEntriesLineFormats, s.dailyEntriesTimeFormat, s.dailyEntriesListOnly, s.dailyEntriesIncludeTasks, nightMinutes(s)]);
 	}
 
 	/** Analyse le corps d'une ligne (après la puce). */
@@ -466,8 +476,9 @@ export class DailyEntryParser {
 	}
 
 	/**
-	 * Lignes horodatées d'une section. « 00:30 » écrit sous une ligne de l'après-midi ou du soir est
-	 * la suite de cette soirée ; en haut de la note, c'est la nuit d'avant.
+	 * Lignes horodatées d'une section. Une heure d'avant la fin de journée des réglages est toujours
+	 * la fin de la journée de la note, où que soit la ligne. Au-delà, « 03:30 » écrit sous une ligne
+	 * de l'après-midi ou du soir est la suite de cette soirée ; en haut de la note, c'est la nuit d'avant.
 	 */
 	private timedLines(lines: string[], [from, to]: [number, number], fence: boolean[]): Array<{ line: number; entry: NonNullable<ReturnType<DailyEntryParser['parseLine']>> }> {
 		const out: ReturnType<DailyEntryParser['timedLines']> = [];
@@ -476,9 +487,9 @@ export class DailyEntryParser {
 			const entry = fence[line] ? null : this.parseLine(lines[line]);
 			if (!entry) continue;
 			// « 24:30 - 01:15 » : la fin aussi est après minuit
-			if (entry.start >= 1440 && entry.end !== null && entry.end < DAY_START) entry.end += 1440;
+			if (entry.start >= 1440 && entry.end !== null && entry.end < 720) entry.end += 1440;
 			if (entry.start >= 720) evening = true;
-			else if (evening && entry.start < DAY_START) {
+			else if (entry.start < this.night || (evening && entry.start < DAY_START)) {
 				entry.start += 1440;
 				if (entry.end !== null) entry.end += 1440;
 			}
@@ -487,30 +498,33 @@ export class DailyEntryParser {
 		return out;
 	}
 
+	/** Cette heure est-elle lue comme une fin de journée où que soit la ligne ? */
+	private isNight(start: number): boolean {
+		return start >= 1440 && start - 1440 < this.night;
+	}
+
+	/** Heure du matin (minutes) que les réglages rattachent à la journée de la veille ? */
+	public isNightHour(minutes: number): boolean {
+		return minutes < this.night;
+	}
+
+	/**
+	 * Entrée passée de `was` à `start` : sera-t-elle lue à la bonne heure seulement sous une ligne
+	 * du soir ? Vrai après la fin de journée des réglages, si la ligne n'y était pas déjà.
+	 */
+	public needsEvening(start: number, was: number): boolean {
+		return start >= 1440 && !this.isNight(start) && (was < 1440 || this.isNight(was));
+	}
+
 	/**
 	 * Insère une ligne dans la note de sa journée, y compris après minuit (`start` au-delà de 1440).
-	 * null si elle y serait lue comme la nuit d'avant : aucune ligne du soir au-dessus.
+	 * null si elle y serait lue à un autre moment : après la fin de journée des réglages sans ligne
+	 * du soir au-dessus, ou avant elle pour une heure du matin.
 	 */
 	public insertInDay(content: string, line: string, start: number, preferredHeading = ''): string | null {
 		const next = this.insert(content, line, start, preferredHeading);
-		return start < 1440 || this.parse(next, '', '').some(e => e.raw === line && e.start === start) ? next : null;
-	}
-
-	/**
-	 * Comme `insertInDay`, mais écrit « 24:30 » quand « 00:30 » serait lu comme la nuit d'avant.
-	 * null seulement si le format d'heure ne le permet pas (12 heures).
-	 */
-	public insertLate(content: string, line: string, start: number, preferredHeading = ''): string | null {
-		const plain = this.insertInDay(content, line, start, preferredHeading);
-		const late = plain === null ? this.lateLine(line, start) : null;
-		return late === null ? plain : this.insertInDay(content, late, start, preferredHeading);
-	}
-
-	/** Même ligne, son début écrit « 24:30 » au lieu de « 00:30 ». */
-	private lateLine(line: string, start: number): string | null {
-		const span = this.parseLine(line)?.startSpan;
-		const time = this.time.formatLate(start);
-		return span && time !== null ? line.slice(0, span[0]) + time + line.slice(span[1]) : null;
+		if (start >= this.night && start < 1440) return next;
+		return this.parse(next, '', '').some(e => e.raw === line && e.start === start) ? next : null;
 	}
 
 	/**
@@ -537,16 +551,7 @@ export class DailyEntryParser {
 		}
 		const to: number[] = [];
 		order.forEach((was, now) => { to[was] = now; });
-		// Fin de soirée restée sans ligne du soir au-dessus : « 24:30 » évite qu'elle passe à la nuit d'avant
-		const next = order.map(i => lines[i]);
-		if ([...starts.values()].some(start => start >= 1440)) {
-			const nextFence = fenceMask(next);
-			const read = new Map(this.sectionRanges(next).flatMap(range => this.timedLines(next, range, nextFence)).map(({ line, entry }) => [line, entry.start]));
-			starts.forEach((start, was) => {
-				if (start >= 1440 && read.get(to[was]) !== start) next[to[was]] = this.lateLine(next[to[was]], start) ?? next[to[was]];
-			});
-		}
-		return { content: next.join(eol), to };
+		return { content: order.map(i => lines[i]).join(eol), to };
 	}
 
 	public parseLine(line: string): Omit<DailyEntry, 'date' | 'filePath' | 'line' | 'raw'> | null {
