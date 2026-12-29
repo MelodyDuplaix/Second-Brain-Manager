@@ -197,6 +197,8 @@ Timed lines in your daily notes appear at their time, checkboxes included:
 
 The section read, line formats (`{start}`, `{end}`, `{text}`), time format, the template used when writing and where new lines go can all be changed in *Settings → Calendar*, with a test field to check your format. Entries can be added, edited, moved and deleted from the calendar. `Ctrl+Enter` saves an entry.
 
+When you move an entry, or when the day plan changes, the lines of that list are put back in time order in the note. Sub-items follow their line, lines without a time stay where they are, and nothing crosses a heading or a paragraph. To keep your own order, choose something other than *Sorted by time* in *Settings → Calendar → Where new entries go*.
+
 ### Filters and presets
 
 Open the panel with the filter button or `F`.

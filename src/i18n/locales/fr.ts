@@ -167,7 +167,7 @@ const fr: Record<TranslationKey, string> = {
 	"settings.entries.newNoEnd": "Nouvelle entrée sans heure de fin",
 	"settings.entries.newNoEndDesc": "Ligne écrite quand aucune heure de fin n’est donnée ({start}, {text}).",
 	"settings.entries.placement": "Place des nouvelles entrées",
-	"settings.entries.placementDesc": "Dans la première section lue (ou à la fin de la note si aucune section n’est choisie).",
+	"settings.entries.placementDesc": "Dans la première section lue (ou à la fin de la note si aucune section n’est choisie). Avec le tri par heure, les entrées déplacées dans le calendrier sont aussi remises dans l’ordre.",
 	"settings.entries.sortedByTime": "Triées par heure",
 	"settings.entries.atEnd": "À la fin de la section",
 	"settings.entries.atStart": "Au début de la section",

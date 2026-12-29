@@ -161,6 +161,57 @@ describe('Pas d’aimantation de la grille', () => {
 	});
 });
 
+describe('Entrée déplacée : sa liste est remise dans l’ordre des heures', () => {
+	const move = (content: string, line: number, raw: string, start: number, over: Partial<DailyEntriesSettings> = {}) =>
+		new DailyEntryParser(settings(over)).rewriteInOrder(content, [{ line, raw, start }]);
+
+	it('déplace la ligne avec ses sous-lignes, et indique les nouvelles places', () => {
+		const { content, to } = move('- 09:00 A\n  - détail\n\n  - suite\n- 10:00 B\n- 11:00 C\n', 0, '- 10:30 A', 630);
+		expect(content).toBe('- 10:00 B\n- 10:30 A\n  - détail\n\n  - suite\n- 11:00 C\n');
+		expect(to).toEqual([1, 2, 3, 4, 0, 5, 6]);
+	});
+
+	it('remet aussi en ordre les autres lignes de la même liste', () => {
+		expect(move('- 14:00 A\n- 09:00 B\n- 11:00 C', 2, '- 12:00 C', 720).content).toBe('- 09:00 B\n- 12:00 C\n- 14:00 A');
+	});
+
+	it('laisse à leur place les lignes sans heure et les lignes vides', () => {
+		expect(move('- réveil\n- 09:00 A\n- courses\n\n- 10:00 B', 1, '- 11:00 A', 660).content).toBe('- réveil\n- 10:00 B\n- courses\n\n- 11:00 A');
+	});
+
+	it('ne franchit ni titre, ni paragraphe, ni bloc de code', () => {
+		for (const wall of ['# Autre', 'Un paragraphe.', '```\n- 08:00 code\n```']) {
+			const note = `- 09:00 A\n${wall}\n- 10:00 B`;
+			expect(move(note, 0, '- 11:00 A', 660).content).toBe(note.replace('09:00', '11:00'));
+		}
+	});
+
+	it('ne touche pas aux listes où rien n’a bougé', () => {
+		const note = '- 14:00 X\n- 09:00 Y\n# Suite\n- 09:00 A\n- 10:00 B';
+		expect(move(note, 3, '- 11:00 A', 660).content).toBe('- 14:00 X\n- 09:00 Y\n# Suite\n- 10:00 B\n- 11:00 A');
+	});
+
+	it('trie les sous-lignes entre elles, sans les sortir de leur parent', () => {
+		expect(move('- Matin\n\t- 09:00 A\n\t- 10:00 B\n- 08:00 C', 1, '\t- 11:00 A', 660).content).toBe('- Matin\n\t- 10:00 B\n\t- 11:00 A\n- 08:00 C');
+	});
+
+	it('après minuit : en fin de soirée ou en début de note selon l’heure voulue', () => {
+		expect(move('- 09:00 A\n- 22:00 B\n- 00:35 C', 2, '- 01:00 C', 1500).content).toBe('- 09:00 A\n- 22:00 B\n- 01:00 C');
+		expect(move('- 09:00 A\n- 22:00 B\n- 23:00 C', 2, '- 02:00 C', 120).content).toBe('- 02:00 C\n- 09:00 A\n- 22:00 B');
+		expect(move('- 21:00 A\n- 22:00 B\n- 00:35 C', 1, '- 20:00 B', 1200).content).toBe('- 20:00 B\n- 21:00 A\n- 00:35 C');
+	});
+
+	it('garde les fins de ligne Windows et l’absence de retour final', () => {
+		expect(move('- 09:00 A\r\n- 10:00 B', 0, '- 11:00 A', 660).content).toBe('- 10:00 B\r\n- 11:00 A');
+	});
+
+	it('n’ordonne rien quand les entrées ne sont pas réglées pour être triées', () => {
+		const { content, to } = move('- 09:00 A\n- 10:00 B', 0, '- 11:00 A', 660, { dailyEntriesInsertPosition: 'end' });
+		expect(content).toBe('- 11:00 A\n- 10:00 B');
+		expect(to).toEqual([0, 1]);
+	});
+});
+
 describe('heures d’après minuit dans la note du jour', () => {
 	const parser = new DailyEntryParser(settings());
 	const read = (content: string) => parser.parse(content, '', '').map(e => `${e.start}-${e.end} ${e.text}`);

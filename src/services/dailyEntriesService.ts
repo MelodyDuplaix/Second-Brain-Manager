@@ -299,6 +299,7 @@ function compileLineFormat(format: string, time: TimeFormat): CompiledLineFormat
 	return { regex: new RegExp(src, 'i'), roles };
 }
 
+const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s/;
 const LIST_PREFIX = /^(\s*)(?:([-*+]|\d+[.)])\s+(?:\[(.)\]\s+)?)?/;
 
 /**
@@ -471,6 +472,33 @@ export class DailyEntryParser {
 		return start < 1440 || this.parse(next, '', '').some(e => e.raw === line && e.start === start) ? next : null;
 	}
 
+	/**
+	 * Réécrit des lignes horodatées et remet leur liste dans l'ordre des heures, si les entrées
+	 * sont réglées pour être triées (`sortTimedRows`). `start` est l'heure voulue, au-delà de 1440
+	 * après minuit. `to[i]` donne la nouvelle place de la ligne `i`.
+	 */
+	public rewriteInOrder(content: string, changes: ReadonlyArray<{ line: number; raw: string; start: number }>): { content: string; to: number[] } {
+		const eol = content.includes('\r\n') ? '\r\n' : '\n';
+		const lines = content.split(/\r?\n/);
+		const order = lines.map((_line, i) => i);
+		const fence = fenceMask(lines);
+		const ranges = this.sectionRanges(lines);
+		// Heures lues avant la réécriture : « 00:30 » reste une fin de soirée même si la ligne du soir s'en va
+		const starts = new Map<number, number>();
+		for (const range of ranges) this.timedLines(lines, range, fence).forEach(({ line, entry }) => starts.set(line, entry.start));
+		for (const change of changes) {
+			lines[change.line] = change.raw;
+			starts.set(change.line, change.start);
+		}
+		if ((this.settings.dailyEntriesInsertPosition || 'sorted') === 'sorted') {
+			const changed = new Set(changes.map(c => c.line));
+			for (const [from, to] of ranges) order.splice(from, to - from, ...sortTimedRows(order.slice(from, to), lines, starts, changed, fence));
+		}
+		const to: number[] = [];
+		order.forEach((was, now) => { to[was] = now; });
+		return { content: order.map(i => lines[i]).join(eol), to };
+	}
+
 	public parseLine(line: string): Omit<DailyEntry, 'date' | 'filePath' | 'line' | 'raw'> | null {
 		if (!line.trim() || /^\s*#/.test(line)) return null;
 		const p = LIST_PREFIX.exec(line) as RegExpExecArray;
@@ -617,6 +645,65 @@ export class DailyEntryParser {
 		lines.splice(index, 0, line);
 		return lines.join(eol);
 	}
+}
+
+/** Largeur du retrait d'une ligne (une tabulation compte pour quatre espaces). */
+const indentOf = (line: string): number => (/^\s*/.exec(line) as RegExpExecArray)[0].replace(/\t/g, '    ').length;
+
+/**
+ * Remet dans l'ordre des heures les listes qui contiennent une ligne de `changed`. `rows` sont des
+ * numéros de ligne, renvoyés dans leur nouvel ordre.
+ *
+ * Seules des lignes horodatées voisines, de même retrait, échangent leurs places, avec leurs
+ * sous-lignes. Les lignes sans heure et les lignes vides restent où elles sont ; un titre, un
+ * paragraphe ou un bloc de code n'est jamais franchi.
+ */
+function sortTimedRows(rows: number[], lines: string[], starts: Map<number, number>, changed: Set<number>, fence: boolean[]): number[] {
+	const units: number[][] = [];
+	let slots: number[] = [];
+	let level = -1;
+	const at = (unit: number[]): number => starts.get(unit[0]) as number;
+	const flush = (): void => {
+		if (slots.some(s => changed.has(units[s][0]))) {
+			const sorted = slots.map(s => units[s]).sort((a, b) => at(a) - at(b));
+			slots.forEach((s, k) => { units[s] = sorted[k]; });
+		}
+		slots = [];
+	};
+	let k = 0;
+	while (k < rows.length) {
+		const row = rows[k];
+		if (!lines[row].trim()) {
+			units.push([row]);
+			k++;
+			continue;
+		}
+		const timed = starts.has(row);
+		if (fence[row] || (!timed && !LIST_ITEM.test(lines[row]))) {
+			flush();
+			units.push([row]);
+			k++;
+			continue;
+		}
+		const indent = indentOf(lines[row]);
+		if (indent !== level) {
+			flush();
+			level = indent;
+		}
+		// Sous-lignes, lignes vides et blocs de code intérieurs compris
+		let next = k + 1;
+		for (let j = next; j < rows.length; j++) {
+			const line = lines[rows[j]];
+			const insideFence = fence[rows[j]] && j > k + 1 && next === j && fence[rows[j - 1]];
+			if (insideFence || (line.trim() && indentOf(line) > indent)) next = j + 1;
+			else if (line.trim()) break;
+		}
+		if (timed) slots.push(units.length);
+		units.push([row, ...sortTimedRows(rows.slice(k + 1, next), lines, starts, changed, fence)]);
+		k = next;
+	}
+	flush();
+	return units.flat();
 }
 
 /** Ligne en retrait sous une ligne de liste qui ne l'est pas ? */

@@ -165,7 +165,7 @@ const en = {
 	"settings.entries.newNoEnd": "New entry without an end time",
 	"settings.entries.newNoEndDesc": "Line written when no end time is given ({start}, {text}).",
 	"settings.entries.placement": "Where new entries go",
-	"settings.entries.placementDesc": "In the first section read (or at the end of the note if no section is set).",
+	"settings.entries.placementDesc": "In the first section read (or at the end of the note if no section is set). When sorted by time, entries moved in the calendar are put back in order too.",
 	"settings.entries.sortedByTime": "Sorted by time",
 	"settings.entries.atEnd": "At the end of the section",
 	"settings.entries.atStart": "At the start of the section",

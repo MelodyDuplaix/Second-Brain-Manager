@@ -133,15 +133,17 @@ export const isWritable = (block: PlacedBlock): boolean => !block.private && blo
 export const planLine = (block: Pick<PlacedBlock, 'start' | 'end' | 'label'>, parser: DailyEntryParser): string =>
 	parser.formatNewLine(block.start, block.end > block.start ? block.end % DAY : null, block.label);
 
-/** Ajoute une ligne du planning à la note ; null si elle n'y serait pas relue à cette heure. */
+/** Ajoute une ligne du planning à la note, sa liste remise dans l'ordre ; null si elle n'y serait pas relue à cette heure. */
 export function insertPlanLine(content: string, parser: DailyEntryParser, raw: string, start: number): string | null {
 	const next = parser.insertInDay(content, raw, start);
-	return next !== null && parser.parse(next, '', '').some(e => e.raw === raw) ? next : null;
+	const added = next === null ? undefined : parser.parse(next, '', '').find(e => e.raw === raw);
+	return next !== null && added ? parser.rewriteInOrder(next, [{ line: added.line, raw, start }]).content : null;
 }
 
 /**
  * Remplace les lignes du planning précédent par celles du nouveau. Les lignes inchangées ne bougent
- * pas ; les autres lignes de la note ne sont jamais touchées.
+ * pas ; les autres lignes de la note ne sont jamais modifiées, seulement remises dans l'ordre des
+ * heures quand une ligne arrive dans leur liste.
  */
 export function writePlan(
 	content: string,

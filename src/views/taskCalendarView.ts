@@ -559,6 +559,8 @@ export class TaskCalendarView extends ItemView {
 	private entryMoves: Promise<unknown> = Promise.resolve();
 	/** Envois à l'agenda Google après un glisser, un par un : l'écran, lui, suit tout de suite. */
 	private eventMoves: Promise<unknown> = Promise.resolve();
+	/** Lignes déplacées dans une note pas encore relue : les clés des blocs suivent à la relecture. */
+	private lineMoves: Array<{ path: string; to: number[] }> = [];
 
 	private scheduleRender = debounce(() => this.renderUnlessBusy(), 180, true);
 
@@ -1309,7 +1311,21 @@ export class TaskCalendarView extends ItemView {
 			this.index.updateFile(file),
 			this.entriesEnabled() ? this.entries.updateFile(file) : Promise.resolve(false)
 		]);
+		this.followLineMoves(file.path);
 		if (tasksChanged || entriesChanged) this.requestRender();
+	}
+
+	/** Un bloc est désigné par sa ligne : la sélection au doigt et l'éclat du dépôt suivent la ligne déplacée. */
+	private followLineMoves(path: string): void {
+		const moves = this.lineMoves.filter(m => m.path === path);
+		if (!moves.length) return;
+		this.lineMoves = this.lineMoves.filter(m => m.path !== path);
+		const follow = (key: string): string => moves.reduce((current, { to }) => {
+			const was = to.findIndex((_now, line) => entryKey({ filePath: path, line }) === current);
+			return was === -1 ? current : entryKey({ filePath: path, line: to[was] });
+		}, key);
+		if (this.selectedItemKey) this.selectedItemKey = follow(this.selectedItemKey);
+		if (this.flash) this.flash = { ...this.flash, key: follow(this.flash.key) };
 	}
 
 	/* ======================================================================
@@ -1483,12 +1499,16 @@ export class TaskCalendarView extends ItemView {
 	}
 
 	/** Change le jour, les heures et/ou le texte d'une entrée (déplacée dans une autre note si besoin). */
-	private async updateEntry(entry: DailyEntry, draft: DailyEntryDraft): Promise<boolean> {
+	private async updateEntry(entry: DailyEntry, draft: DailyEntryDraft, sortAt = draft.start): Promise<boolean> {
 		const parser = this.entries.getParser();
 		const line = parser.rewriteLine(entry, draft.start, draft.end, draft.text);
 		if (draft.date === entry.date) {
 			if (line === entry.raw) return true;
-			if (draft.start < 1440 || entry.start >= 1440) return this.rewriteEntryLine(entry, line);
+			if (draft.start < 1440 || entry.start >= 1440) {
+				const [lost] = await this.rewriteEntryLines([{ original: entry, raw: line, start: sortAt }]);
+				if (lost) new Notice(t('cal.entryGone'));
+				return !lost;
+			}
 			const moved = await this.moveLineLate(entry, line, draft.start);
 			if (moved !== null) return moved;
 			// Aucune ligne du soir au-dessus : elle va au début de la note du lendemain
@@ -1635,7 +1655,7 @@ export class TaskCalendarView extends ItemView {
 	 * reviendraient en arrière à chaque relecture de la note.
 	 */
 	private async moveEntries(moves: EntryMove[]): Promise<void> {
-		const batch: Array<{ original: DailyEntry; raw: string; undo: () => void }> = [];
+		const batch: Array<{ original: DailyEntry; raw: string; start: number; undo: () => void }> = [];
 		const apart: EntryMove[] = [];
 		for (const move of moves) {
 			const { entry } = move;
@@ -1650,7 +1670,7 @@ export class TaskCalendarView extends ItemView {
 			const raw = this.entries.getParser().rewriteLine(original, start, end, entry.text);
 			const { shown, undo } = this.entries.relocate(entry, { date: day, start, end, raw });
 			if (!batch.length) this.flash = { key: entryKey(shown), until: Date.now() + 900 };
-			batch.push({ original, raw, undo });
+			batch.push({ original, raw, start, undo });
 		}
 		if (batch.length) {
 			this.renderPreservingScroll();
@@ -1671,8 +1691,11 @@ export class TaskCalendarView extends ItemView {
 		for (const move of apart) await this.moveEntry(move.entry, move.day, move.start, move.end);
 	}
 
-	/** Réécrit plusieurs lignes, une seule écriture par note. Renvoie celles qui n'ont pas été retrouvées. */
-	private async rewriteEntryLines<T extends { original: DailyEntry; raw: string }>(changes: T[]): Promise<T[]> {
+	/**
+	 * Réécrit plusieurs lignes et les remet dans l'ordre des heures, une seule écriture par note.
+	 * Renvoie celles qui n'ont pas été retrouvées.
+	 */
+	private async rewriteEntryLines<T extends { original: DailyEntry; raw: string; start: number }>(changes: T[]): Promise<T[]> {
 		const failed: T[] = [];
 		for (const path of new Set(changes.map(ch => ch.original.filePath))) {
 			const mine = changes.filter(ch => ch.original.filePath === path);
@@ -1683,13 +1706,14 @@ export class TaskCalendarView extends ItemView {
 			}
 			let lost: T[] = [];
 			await this.app.vault.process(file, content => {
-				const eol = content.includes('\r\n') ? '\r\n' : '\n';
 				const lines = content.split(/\r?\n/);
 				// Toutes retrouvées avant d'écrire : une ligne réécrite peut ressembler à une autre
 				const found = mine.map(ch => ({ ch, idx: locateEntryLine(lines, ch.original) }));
 				lost = found.filter(f => f.idx === -1).map(f => f.ch);
-				found.forEach(f => { if (f.idx !== -1) lines[f.idx] = f.ch.raw; });
-				return lines.join(eol);
+				const changes = found.filter(f => f.idx !== -1).map(f => ({ line: f.idx, raw: f.ch.raw, start: f.ch.start }));
+				const next = this.entries.getParser().rewriteInOrder(content, changes);
+				if (next.to.some((now, was) => now !== was)) this.lineMoves.push({ path: file.path, to: next.to });
+				return next.content;
 			});
 			failed.push(...lost);
 		}
@@ -1719,7 +1743,8 @@ export class TaskCalendarView extends ItemView {
 				fileLabel: t('cal.entryFileLine', { path: entry.filePath.replace(/\.md$/, ''), line: entry.line + 1 }),
 				sourcePath: entry.filePath,
 				draft: { date: entry.date, start: entry.start, end: entry.end, text: entry.text },
-				onSubmit: (d) => this.updateEntry(entry, d),
+				// Le champ ne dit pas « après minuit » : une soirée mise à 00:30 reste une fin de soirée
+				onSubmit: (d) => this.updateEntry(entry, d, entry.start >= 720 && d.start < DAY_START ? d.start + 1440 : d.start),
 				onDelete: () => this.confirmDeleteEntry(entry),
 				onOpenNote: () => void this.openEntryNote(entry)
 			}).open();

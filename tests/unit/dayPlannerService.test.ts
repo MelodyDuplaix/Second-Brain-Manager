@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { TFile } from 'obsidian';
 import { DayPlanRecord, dayMinutes, mentionedDay, mergeDayPlan, mergeDayPlanStores, normalizeDayPlanRecord, parseWeekNote } from '../../src/models/dayPlanner';
 import { DEFAULT_DAILY_ENTRIES_SETTINGS, DailyEntryParser } from '../../src/services/dailyEntriesService';
-import { readNote, writePlan } from '../../src/services/dayPlannerNote';
+import { insertPlanLine, readNote, writePlan } from '../../src/services/dayPlannerNote';
 import { PLAN_TOOL, PlanningContext, applyOps, claimsPlanChange, isPlanningCommand, planningInstructions, wantsRestart } from '../../src/services/dayPlannerPrompt';
 import { AgentOrchestrator } from '../../src/services/agentOrchestrator';
 import { DayPlannerService, eventsBusy, planDiff, withTasks } from '../../src/services/dayPlannerService';
@@ -932,5 +932,14 @@ describe('DayPlannerService.run', () => {
 	it('après minuit, reste sur la journée de la veille', () => {
 		expect(DayPlannerService.currentDate(new Date(2026, 11, 29, 0, 30))).toBe('2026-12-28');
 		expect(DayPlannerService.currentDate(new Date(2026, 11, 29, 6, 0))).toBe('2026-12-29');
+	});
+});
+
+describe('Ligne du planning ajoutée à une liste en désordre', () => {
+	it('remet la liste dans l’ordre des heures, sans changer les autres lignes', () => {
+		const parser = new DailyEntryParser(DEFAULT_DAILY_ENTRIES_SETTINGS);
+		const note = '# Journal\n- 14:00 Réunion\n  - avec Sam\n- 09:00 Lever\n\n# Suite\n- 08:00 Autre\n';
+		expect(insertPlanLine(note, parser, '- 12:30 - 13:30 Déjeuner', 750))
+			.toBe('# Journal\n- 09:00 Lever\n- 12:30 - 13:30 Déjeuner\n- 14:00 Réunion\n  - avec Sam\n\n# Suite\n- 08:00 Autre\n');
 	});
 });
