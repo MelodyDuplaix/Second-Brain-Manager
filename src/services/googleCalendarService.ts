@@ -4,6 +4,8 @@ import { Notice, Platform } from 'obsidian';
 import { GoogleCalendarEvent, GoogleCalendarListEntry, GoogleCalendarSettings, CalendarRole, CalendarConfig } from '../models/googleCalendar';
 import SecondBrainPlugin from '../main';
 import { desktopRequire } from '../utils/desktopRequire';
+import { localParts, toLocalIsoWithOffset } from './calendarEventsService';
+import { CalendarDate } from './taskCalendarService';
 
 const PORT = 42813;
 const REDIRECT_URL = `http://127.0.0.1:${PORT}/callback`;
@@ -66,9 +68,27 @@ interface GoogleEventBody {
 	summary?: string;
 	description?: string;
 	location?: string;
-	start?: GoogleApiDate;
-	end?: GoogleApiDate;
+	start?: GoogleDateBody;
+	end?: GoogleDateBody;
 }
+
+/** null efface le champ : une modification est fusionnée avec l'événement existant. */
+interface GoogleDateBody {
+	dateTime?: string | null;
+	date?: string | null;
+}
+
+/** Jour et heures d'un événement ; sans heure de début, il dure la journée. */
+interface EventDates {
+	startDate?: string;
+	startTime?: string;
+	endDate?: string;
+	endTime?: string;
+}
+
+/** Dernier jour d'un événement « journée » : pour Google, la fin est le lendemain du dernier jour. */
+const allDayEnd = (startDate: string, endDate?: string): string =>
+	endDate && endDate > startDate ? endDate : CalendarDate.addDays(startDate, 1);
 
 /** Corps JSON d'une réponse, au type attendu de l'API Google. */
 async function readJson<T>(res: Response): Promise<T> {
@@ -555,12 +575,10 @@ export class GoogleCalendarService {
 
 		if (isAllDay) {
 			startBody = { date: event.startDate };
-			endBody = { date: event.endDate || event.startDate };
+			endBody = { date: allDayEnd(event.startDate, event.endDate) };
 		} else {
 			const startIso = new Date(`${event.startDate}T${event.startTime}:00`).toISOString();
-			const endDateStr = event.endDate || event.startDate;
-			const endTimeStr = event.endTime || this.addOneHour(event.startTime!);
-			const endIso = new Date(`${endDateStr}T${endTimeStr}:00`).toISOString();
+			const endIso = this.timedEnd(event.startDate, event.startTime!, event.endDate, event.endTime);
 			startBody = { dateTime: startIso };
 			endBody = { dateTime: endIso };
 		}
@@ -602,7 +620,32 @@ export class GoogleCalendarService {
 	}
 
 	/**
-	 * Met à jour un événement existant dans Google Calendar.
+	 * Complète une modification partielle (« déplace-le à mardi ») avec les heures ou la durée de
+	 * l'événement existant.
+	 */
+	private static async completeDates(token: string, url: string, asked: EventDates): Promise<EventDates> {
+		const res = await window.fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+		if (!res.ok) throw new Error(t('google.updateError', { status: res.status, message: await res.text() }));
+		const { start, end } = await readJson<GoogleApiEvent>(res);
+		if (start?.dateTime) {
+			const from = new Date(start.dateTime);
+			const length = (end?.dateTime ? new Date(end.dateTime).getTime() : from.getTime() + 3600_000) - from.getTime();
+			const was = localParts(toLocalIsoWithOffset(from));
+			const startDate = asked.startDate || was.date;
+			const startTime = asked.startTime || was.time;
+			const usual = localParts(toLocalIsoWithOffset(new Date(new Date(`${startDate}T${startTime}:00`).getTime() + length)));
+			if (asked.endTime) return { startDate, startTime, endTime: asked.endTime, endDate: asked.endDate || (asked.endTime <= startTime ? CalendarDate.addDays(startDate, 1) : startDate) };
+			return { startDate, startTime, endDate: asked.endDate || usual.date, endTime: usual.time };
+		}
+		const startDate = asked.startDate || start?.date;
+		if (!startDate || asked.startTime) return { ...asked, startDate };
+		const days = start?.date && end?.date ? CalendarDate.diffDays(start.date, end.date) : 1;
+		return { startDate, endDate: asked.endDate || CalendarDate.addDays(startDate, days) };
+	}
+
+	/**
+	 * Met à jour un événement existant dans Google Calendar. `allDay` en fait un événement
+	 * « journée » ; sans lui, une date donnée sans heure garde les heures de l'événement.
 	 */
 	public static async updateEvent(
 		settings: GoogleCalendarSettings,
@@ -615,6 +658,7 @@ export class GoogleCalendarService {
 			startTime?: string;
 			endDate?: string;
 			endTime?: string;
+			allDay?: boolean;
 			calendarId?: string;
 		}
 	): Promise<GoogleCalendarEvent> {
@@ -626,21 +670,23 @@ export class GoogleCalendarService {
 		if (updates.description !== undefined) requestBody.description = updates.description;
 		if (updates.location !== undefined) requestBody.location = updates.location;
 
-		if (updates.startDate) {
-			if (updates.startTime) {
-				const startIso = new Date(`${updates.startDate}T${updates.startTime}:00`).toISOString();
-				const endDateStr = updates.endDate || updates.startDate;
-				const endTimeStr = updates.endTime || this.addOneHour(updates.startTime);
-				const endIso = new Date(`${endDateStr}T${endTimeStr}:00`).toISOString();
-				requestBody.start = { dateTime: startIso };
-				requestBody.end = { dateTime: endIso };
+		const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(targetCalId)}/events/${encodeURIComponent(eventId)}`;
+		let dates: EventDates = { startDate: updates.startDate, startTime: updates.allDay ? undefined : updates.startTime, endDate: updates.endDate, endTime: updates.endTime };
+		if (Object.values(dates).some(Boolean) && !(dates.startDate && (dates.startTime || updates.allDay))) dates = await this.completeDates(token, url, dates);
+		if (dates.startDate) {
+			if (dates.startTime) {
+				const startIso = new Date(`${dates.startDate}T${dates.startTime}:00`).toISOString();
+				const endIso = this.timedEnd(dates.startDate, dates.startTime, dates.endDate, dates.endTime);
+				// L'autre champ est effacé : avec une date et une heure à la fois, Google refuse
+				requestBody.start = { dateTime: startIso, date: null };
+				requestBody.end = { dateTime: endIso, date: null };
 			} else {
-				requestBody.start = { date: updates.startDate };
-				requestBody.end = { date: updates.endDate || updates.startDate };
+				requestBody.start = { date: dates.startDate, dateTime: null };
+				requestBody.end = { date: allDayEnd(dates.startDate, dates.endDate), dateTime: null };
 			}
 		}
 
-		const res = await window.fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(targetCalId)}/events/${encodeURIComponent(eventId)}`, {
+		const res = await window.fetch(url, {
 			method: 'PATCH',
 			headers: {
 				Authorization: `Bearer ${token}`,
@@ -926,9 +972,12 @@ export class GoogleCalendarService {
 		return targetDateStr <= endDate;
 	}
 
-	private static addOneHour(timeStr: string): string {
-		const [h, m] = timeStr.split(':').map(Number);
-		const newH = (h + 1) % 24;
-		return `${String(newH).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+	/** Fin d'un événement à heure fixe : une heure après le début par défaut, le lendemain si elle le précède. */
+	private static timedEnd(startDate: string, startTime: string, endDate?: string, endTime?: string): string {
+		const start = new Date(`${startDate}T${startTime}:00`);
+		if (!endTime) endTime = localParts(toLocalIsoWithOffset(new Date(start.getTime() + 3600_000))).time;
+		const end = new Date(`${endDate || startDate}T${endTime}:00`);
+		if (!endDate && end <= start) end.setDate(end.getDate() + 1);
+		return end.toISOString();
 	}
 }

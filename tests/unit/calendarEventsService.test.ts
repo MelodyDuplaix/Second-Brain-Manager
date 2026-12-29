@@ -66,7 +66,7 @@ describe('shiftEvent', () => {
 
 	it('moves an all-day event with its exclusive end', () => {
 		const shift = shiftEvent(allDay('v', '2026-11-10', '2026-11-13'), -3)!;
-		expect(shift.update).toEqual({ calendarId: 'primary', startDate: '2026-11-07', endDate: '2026-11-10' });
+		expect(shift.update).toEqual({ calendarId: 'primary', startDate: '2026-11-07', endDate: '2026-11-10', allDay: true });
 	});
 });
 

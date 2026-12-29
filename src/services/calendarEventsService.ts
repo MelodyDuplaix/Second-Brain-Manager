@@ -127,7 +127,7 @@ export function eventKey(ev: Pick<GoogleCalendarEvent, 'calendarId' | 'id'>): st
 
 export interface EventShift {
 	/** Paramètres pour GoogleCalendarService.updateEvent */
-	update: { calendarId: string; startDate: string; startTime?: string; endDate: string; endTime?: string };
+	update: { calendarId: string; startDate: string; startTime?: string; endDate: string; endTime?: string; allDay?: boolean };
 	/** Nouvelles bornes, à appliquer localement pour un affichage immédiat */
 	start: GoogleCalendarEvent['start'];
 	end: GoogleCalendarEvent['end'];
@@ -139,7 +139,7 @@ export function shiftEvent(ev: GoogleCalendarEvent, deltaDays: number): EventShi
 		const startDate = CalendarDate.addDays(ev.start.date, deltaDays);
 		const endDate = CalendarDate.addDays(ev.end?.date || CalendarDate.addDays(ev.start.date, 1), deltaDays);
 		return {
-			update: { calendarId: ev.calendarId, startDate, endDate },
+			update: { calendarId: ev.calendarId, startDate, endDate, allDay: true },
 			start: { ...ev.start, date: startDate },
 			end: { ...ev.end, date: endDate }
 		};

@@ -4,6 +4,7 @@ import { ItemView, WorkspaceLeaf, Notice, setIcon, Modal, App } from 'obsidian';
 import { GoogleCalendarEvent, CalendarViewType } from '../models/googleCalendar';
 import { GoogleCalendarService } from '../services/googleCalendarService';
 import { addMinutesToClock, resolveEventEnd } from '../services/calendarEventsService';
+import { CalendarDate } from '../services/taskCalendarService';
 import SecondBrainPlugin from '../main';
 
 import { asyncHandler } from '../utils/asyncHandler';
@@ -828,6 +829,10 @@ export class CalendarEventModal extends Modal {
 				const startDate = this.startDateInput.value;
 				const startTime = isAllDay ? undefined : this.startTimeInput.value;
 				let endParts: { endDate?: string; endTime?: string } = {};
+				const from = this.existingEvent?.start.date;
+				const to = this.existingEvent?.end?.date;
+				// Un événement de plusieurs jours garde sa durée
+				if (isAllDay && from && to) endParts.endDate = CalendarDate.addDays(startDate, CalendarDate.diffDays(from, to));
 				if (startTime) {
 					const resolved = resolveEventEnd(startDate, startTime, this.endTimeInput.value);
 					if (!resolved) {
@@ -844,6 +849,7 @@ export class CalendarEventModal extends Modal {
 						summary,
 						startDate,
 						startTime,
+						allDay: isAllDay,
 						...endParts,
 						location: this.locationInput.value.trim() || undefined,
 						description: this.descInput.value.trim() || undefined,

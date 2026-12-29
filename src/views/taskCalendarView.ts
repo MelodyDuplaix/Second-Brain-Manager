@@ -3439,6 +3439,12 @@ export class TaskCalendarView extends ItemView {
 		this.gridDrag = null;
 	}
 
+	/** Événement « journée » d'un seul jour : lâché dans la grille, il peut recevoir une heure. */
+	private isOneDayEvent(ev: GoogleCalendarEvent): boolean {
+		const span = ev.start?.dateTime ? null : eventDaySpan(ev);
+		return span !== null && span.first === span.last;
+	}
+
 	/** Déplace un événement Google à un jour et une heure donnés (optimiste). */
 	private async moveEventTo(ev: GoogleCalendarEvent, day: string, start: number, end: number): Promise<void> {
 		const startDate = CalendarDate.fromISO(day);
@@ -3446,12 +3452,14 @@ export class TaskCalendarView extends ItemView {
 		const endDate = CalendarDate.fromISO(day);
 		endDate.setHours(0, 0, 0, 0);
 		endDate.setMinutes(end);
-		const previous = { start: ev.start, end: ev.end };
+		const previous = { start: ev.start, end: ev.end, allDay: ev.allDay };
 		const newStart = toLocalIsoWithOffset(startDate);
 		const newEnd = toLocalIsoWithOffset(endDate);
-		if (newStart === toLocalIsoWithOffset(new Date(ev.start.dateTime as string)) && ev.end?.dateTime && newEnd === toLocalIsoWithOffset(new Date(ev.end.dateTime))) return;
-		ev.start = { ...ev.start, dateTime: newStart };
-		ev.end = { ...ev.end, dateTime: newEnd };
+		if (ev.start.dateTime && newStart === toLocalIsoWithOffset(new Date(ev.start.dateTime)) && ev.end?.dateTime && newEnd === toLocalIsoWithOffset(new Date(ev.end.dateTime))) return;
+		// Sans `date` : un événement « journée » reçoit une heure
+		ev.start = { dateTime: newStart, timeZone: ev.start.timeZone };
+		ev.end = { dateTime: newEnd, timeZone: ev.end?.timeZone };
+		ev.allDay = false;
 		this.flash = { key: eventKey(ev), until: Date.now() + 900 };
 		this.renderPreservingScroll();
 		const s = localParts(newStart);
@@ -3468,8 +3476,7 @@ export class TaskCalendarView extends ItemView {
 			await send;
 			new Notice(`📅 ${ev.summary} → ${CalendarDate.relativeLabel(s.date, this.today)} ${s.time}`, 2500);
 		} catch (err) {
-			ev.start = previous.start;
-			ev.end = previous.end;
+			Object.assign(ev, previous);
 			new Notice(t('cal.moveEventFailed', { message: err instanceof Error ? err.message : String(err) }));
 			this.renderPreservingScroll();
 		}
@@ -4833,7 +4840,12 @@ export class TaskCalendarView extends ItemView {
 
 		if (target && target.dataset.dropDate !== undefined) {
 			const date = target.dataset.dropDate || null;
-			if (event && eventDay && date) void this.moveEvent(event, CalendarDate.diffDays(eventDay, date));
+			if (event && date && target.dataset.gridDay && this.isOneDayEvent(event)) {
+				// Événement « journée » lâché dans la grille : il reçoit l'heure visée
+				const start = Math.min(this.gridHorizon() - this.gridSnap(), this.minuteAt(target, d.lastY));
+				void this.moveEventTo(event, date, start, start + 60);
+			}
+			else if (event && eventDay && date) void this.moveEvent(event, CalendarDate.diffDays(eventDay, date));
 			else if (entry && date) {
 				// Déposée dans la grille horaire : l'entrée prend l'heure visée
 				if (target.dataset.gridDay) {
@@ -4924,7 +4936,8 @@ export class TaskCalendarView extends ItemView {
 
 		const target = inView ? el.closest<HTMLElement>('[data-drop-date]') : null;
 		// Tâche de journée au-dessus de la grille horaire : l'heure visée suit le pointeur
-		if (target && d.task && target.dataset.gridDay && this.timedTasksAvailable() && d.task.subtasks.length === 0) {
+		const takesTime = d.task ? this.timedTasksAvailable() && d.task.subtasks.length === 0 : Boolean(d.event && this.isOneDayEvent(d.event));
+		if (target && target.dataset.gridDay && takesTime) {
 			if (target !== d.target) {
 				d.target?.removeClass('is-drop-target');
 				d.target = target;

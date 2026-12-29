@@ -17,6 +17,69 @@ describe('GoogleCalendarService', () => {
 		(GoogleCalendarService as any).tokenExpiresAt = 0;
 	});
 
+	describe('modification d’un événement', () => {
+		const iso = (local: string) => new Date(local).toISOString();
+		/** Envoie la modification ; `current` est l'événement que Google renvoie si on le demande. */
+		const update = async (updates: Parameters<typeof GoogleCalendarService.updateEvent>[2], current?: object) => {
+			(GoogleCalendarService as any).cachedAccessToken = 'jeton';
+			(GoogleCalendarService as any).tokenExpiresAt = Date.now() + 3600_000;
+			const calls: Array<{ method: string; body: any }> = [];
+			vi.stubGlobal('window', { fetch: async (_url: string, init: { method?: string; body?: string }) => {
+				calls.push({ method: init.method ?? 'GET', body: init.body ? JSON.parse(init.body) : null });
+				return { ok: true, status: 200, json: async () => current ?? { id: 'e' }, text: async () => JSON.stringify(current ?? { id: 'e' }) };
+			} });
+			try {
+				await GoogleCalendarService.updateEvent(mockSettings, 'e', updates);
+			} finally {
+				vi.unstubAllGlobals();
+			}
+			return { methods: calls.map(c => c.method), body: calls[calls.length - 1].body };
+		};
+		const timed = { id: 'e', start: { dateTime: iso('2027-01-04T10:00:00') }, end: { dateTime: iso('2027-01-04T11:30:00') } };
+		const allDay = { id: 'e', start: { date: '2027-01-04' }, end: { date: '2027-01-07' } };
+
+		it('journée → heure : efface la date, sinon Google refuse', async () => {
+			const { methods, body } = await update({ startDate: '2027-01-04', startTime: '14:00', endDate: '2027-01-04', endTime: '15:00' });
+			expect(methods).toEqual(['PATCH']);
+			expect(body.start).toEqual({ dateTime: iso('2027-01-04T14:00:00'), date: null });
+			expect(body.end).toEqual({ dateTime: iso('2027-01-04T15:00:00'), date: null });
+		});
+
+		it('heure → journée : efface l’heure, et finit le lendemain comme Google l’attend', async () => {
+			const { methods, body } = await update({ startDate: '2027-01-04', allDay: true });
+			expect(methods).toEqual(['PATCH']);
+			expect(body.start).toEqual({ date: '2027-01-04', dateTime: null });
+			expect(body.end).toEqual({ date: '2027-01-05', dateTime: null });
+		});
+
+		it('date seule : garde les heures d’un rendez-vous, et la durée d’un événement de plusieurs jours', async () => {
+			const moved = await update({ startDate: '2027-01-06' }, timed);
+			expect(moved.methods).toEqual(['GET', 'PATCH']);
+			expect(moved.body.start.dateTime).toBe(iso('2027-01-06T10:00:00'));
+			expect(moved.body.end.dateTime).toBe(iso('2027-01-06T11:30:00'));
+			const days = await update({ startDate: '2027-01-10' }, allDay);
+			expect([days.body.start.date, days.body.end.date]).toEqual(['2027-01-10', '2027-01-13']);
+		});
+
+		it('heure seule : garde le jour et la durée', async () => {
+			const { body } = await update({ startTime: '16:00' }, timed);
+			expect([body.start.dateTime, body.end.dateTime]).toEqual([iso('2027-01-04T16:00:00'), iso('2027-01-04T17:30:00')]);
+			const end = await update({ endTime: '12:00' }, timed);
+			expect([end.body.start.dateTime, end.body.end.dateTime]).toEqual([iso('2027-01-04T10:00:00'), iso('2027-01-04T12:00:00')]);
+		});
+
+		it('sans heure de fin, un début à 23:30 finit le lendemain', async () => {
+			const { body } = await update({ startDate: '2027-01-04', startTime: '23:30' });
+			expect(body.end.dateTime).toBe(iso('2027-01-05T00:30:00'));
+		});
+
+		it('titre seul : ne touche pas aux dates', async () => {
+			const { methods, body } = await update({ summary: 'Nouveau' });
+			expect(methods).toEqual(['PATCH']);
+			expect(body).toEqual({ summary: 'Nouveau' });
+		});
+	});
+
 	it('should format events for LLM prompts with time, title, and location', () => {
 		const events = [
 			{
