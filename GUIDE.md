@@ -180,7 +180,7 @@ In a narrow sidebar, the calendar switches to a compact layout: a week strip, th
 
 - **Drag** a task, entry or event to another day or time. **Drag its top or bottom edge** to change the start or end.
 - In the sidebar's day grid, drop a timed entry or event **on a day of the week strip** to move it to that day: its times and duration stay the same. Hold it near the strip's left or right edge to scroll to further days.
-- The small **chevron buttons** on a selected block move it while **pushing** the neighbouring blocks: up arrow changes the start and pushes the blocks above, down arrow changes the end and pushes the blocks below.
+- The small **chevron buttons** on a block **push** every block they run into, without changing how long those blocks last: up arrow changes the start and pushes the blocks above, down arrow changes the end and pushes the blocks below, the middle one moves the whole block. To **shrink** the neighbouring block instead, tap the up or down arrow (without dragging): its icon changes, and it stays in that mode until you tap it again. On a computer, holding **Shift** while dragging switches just for that drag.
 - Drag a task from the **All day** strip into the grid to give it a time (it joins the daily note). Drag it back to make it an all-day task again.
 - **Click** an item for its details. **Ctrl+click** (Cmd+click on Mac) opens its note in a new tab.
 - **Right-click** an item for every action: complete, reschedule, change priority or quadrant, assign to someone, delete… On a timed task, the menu combines the entry and task actions.
@@ -334,6 +334,6 @@ The interface follows Obsidian's language (English or French). Built-in names yo
 ## On mobile
 
 - Everything works on phones and tablets. The calendar uses the compact layout, and the AI action preview opens as a bottom sheet.
-- In the calendar, **tap** an item for its menu and **long-press** (finger still) to move it. **Long-press an empty slot, then drag** to select a time range. Swiping to close the sidebar never moves anything by accident.
+- In the calendar, **tap** an item for its menu and **long-press** (finger still) to move it. **Long-press an empty slot, then drag** to select a time range. Swiping to close the sidebar never moves anything by accident. Once tapped, an item also shows its handles: drag its edges to resize it, or its small arrow buttons to push the items around it (tap the up or down arrow to switch between **pushing** and **shrinking**).
 - Add **Run an AI action…** to the mobile toolbar (*Settings → Mobile*) to reach your actions in one tap.
 - Google Calendar sign-in is done on desktop; events then show up on mobile too.

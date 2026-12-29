@@ -10074,6 +10074,11 @@ body:is(.sbm-density-compact, .sbm-density-dense) .sbm-tcal {
 	transform: scale(1.12);
 }
 
+.sbm-tcal-tg-push.is-shrink {
+	background: var(--chip-accent);
+	color: var(--background-primary);
+}
+
 .sbm-tcal-tg-push.is-middle:hover {
 	transform: translateY(-50%) scale(1.12);
 }

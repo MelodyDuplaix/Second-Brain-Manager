@@ -78,7 +78,7 @@ import {
 } from '../services/dailyEntriesService';
 import { CalendarEventModal } from './calendarView';
 import { DailyEntryModal, DailyEntryDraft } from './dailyEntryModal';
-import { resolveEdgePush, resolveMovePush, PushBlock, PushShift, PushDirection } from '../services/calendarPush';
+import { resolveEdgePush, resolveEdgeShrink, resolveMovePush, PushBlock, PushShift, PushDirection } from '../services/calendarPush';
 import { RuleSubject, prioritize, ruleColor } from '../services/displayRules';
 import { applyRuleColorTo, taskRuleSubject } from '../services/ruleStyling';
 import { getTaskExclusionRules } from '../services/taskExclusionService';
@@ -175,12 +175,12 @@ export function entryDrop(entry: { date: string; start: number }, gridDay: strin
  *
  * `move` : le corps du bloc, déplaçable librement (y compris vers un autre jour).
  * `resize-start` / `resize-end` : une bande de bord, seule la durée du bloc change.
- * `push-start` / `push-end` : le mini-bouton d'un bord, le voisin qui fait face suit.
+ * `push-start` / `push-end` : le mini-bouton d'un bord, les blocs touchés sont poussés.
  * `push-move` : le mini-bouton du milieu, le bloc se déplace en poussant les autres.
  */
 export type GridDragMode = 'move' | 'push-move' | 'resize-start' | 'resize-end' | 'push-start' | 'push-end';
 
-/** Mini-bouton d'un bord : le voisin du haut ou celui du bas suit le bord tiré. */
+/** Mini-bouton d'un bord : sens dans lequel il pousse les voisins. */
 export function pushDirectionOf(mode: GridDragMode): PushDirection | null {
 	if (mode === 'push-start') return 'up';
 	if (mode === 'push-end') return 'down';
@@ -195,6 +195,17 @@ export function movesStartEdge(mode: GridDragMode): boolean {
 /** Le mode déplace-t-il le bloc entier, à durée constante ? */
 export function isMoveMode(mode: GridDragMode): boolean {
 	return mode === 'move' || mode === 'push-move';
+}
+
+/** Durée au-delà de laquelle un appui immobile sur une poignée n'est plus un appui bref. */
+const GRIP_TAP_MS = 350;
+
+/**
+ * Appui bref sur une poignée, et non un glisser. À la souris, un glisser ne démarre qu'après
+ * quelques pixels ; au doigt, la prise est immédiate, donc on regarde le trajet et la durée.
+ */
+export function isGripTap(dragging: boolean, mouse: boolean, travelPx: number, elapsedMs: number): boolean {
+	return !dragging || (!mouse && travelPx <= TOUCH_SLOP_PX && elapsedMs < GRIP_TAP_MS);
 }
 
 /** Poignées posées sur un bloc. */
@@ -236,6 +247,14 @@ export function gridItemGrips(durationMinutes: number, heightPx: number, touch: 
 	};
 }
 
+/** Entrée à placer à un jour et des heures de la grille. */
+interface EntryMove {
+	entry: DailyEntry;
+	day: string;
+	start: number;
+	end: number | null;
+}
+
 interface GridDrag {
 	item: TimedItem;
 	el: HTMLElement;
@@ -253,6 +272,13 @@ interface GridDrag {
 	lastY: number;
 	/** Minutes entre le début de l'élément et le point saisi */
 	grabOffset: number;
+	/** Minutes entre le point saisi et le bord tiré : le bord ne saute pas sous le pointeur */
+	edgeOffset: number;
+	/** Maj enfoncée : le mini-bouton de bord fait l'inverse de ce que montre son icône */
+	invert: boolean;
+	/** Début de l'appui, et plus grand écart atteint : un appui bref et immobile n'est pas un glisser */
+	pressedAt: number;
+	travel: number;
 	active: boolean;
 	holdTimer?: number;
 	preview?: HTMLElement;
@@ -325,6 +351,8 @@ interface TaskCalendarState {
 	dateField: CalendarDateField;
 	showDone: boolean;
 	miniMonthOpen: boolean;
+	/** Mini-boutons du haut et du bas : rétrécir le voisin au lieu de pousser les blocs touchés */
+	edgeShrink: boolean;
 	collapsed: string[];
 	/** Affiche les événements Google Calendar */
 	showEvents: boolean;
@@ -431,6 +459,7 @@ export class TaskCalendarView extends ItemView {
 		dateField: 'due',
 		showDone: true,
 		miniMonthOpen: false,
+		edgeShrink: false,
 		collapsed: [],
 		showEvents: true,
 		hiddenCalendars: [],
@@ -528,6 +557,8 @@ export class TaskCalendarView extends ItemView {
 
 	/** Déplacements d'entrées enregistrés l'un après l'autre */
 	private entryMoves: Promise<unknown> = Promise.resolve();
+	/** Envois à l'agenda Google après un glisser, un par un : l'écran, lui, suit tout de suite. */
+	private eventMoves: Promise<unknown> = Promise.resolve();
 
 	private scheduleRender = debounce(() => this.renderUnlessBusy(), 180, true);
 
@@ -570,6 +601,7 @@ export class TaskCalendarView extends ItemView {
 		if (typeof s.hourHeight === 'number' && s.hourHeight >= 20 && s.hourHeight <= 160) this.state.hourHeight = s.hourHeight === OLD_HOUR_HEIGHT ? DEFAULT_HOUR_HEIGHT : s.hourHeight;
 		if (s.dateField === 'due' || s.dateField === 'scheduled') this.state.dateField = s.dateField;
 		if (typeof s.showDone === 'boolean') this.state.showDone = s.showDone;
+		if (typeof s.edgeShrink === 'boolean') this.state.edgeShrink = s.edgeShrink;
 		if (typeof s.miniMonthOpen === 'boolean') this.state.miniMonthOpen = s.miniMonthOpen;
 		if (Array.isArray(s.collapsed)) this.state.collapsed = s.collapsed.filter(c => typeof c === 'string');
 		if (typeof s.showEvents === 'boolean') this.state.showEvents = s.showEvents;
@@ -1595,6 +1627,73 @@ export class TaskCalendarView extends ItemView {
 		if (await write) return;
 		undo();
 		this.renderUnlessBusy();
+	}
+
+	/**
+	 * Entrées déplacées ensemble (une poussée) : l'écran les montre toutes d'un coup à leur
+	 * nouvelle place, et chaque note est écrite une seule fois. Écrites une par une, elles
+	 * reviendraient en arrière à chaque relecture de la note.
+	 */
+	private async moveEntries(moves: EntryMove[]): Promise<void> {
+		const batch: Array<{ original: DailyEntry; raw: string; undo: () => void }> = [];
+		const apart: EntryMove[] = [];
+		for (const move of moves) {
+			const { entry } = move;
+			const { day, start, end } = entryDrop(entry, move.day, move.start, move.end);
+			// Autre note, ou ligne à déplacer dans la note : trajet à part
+			if (day !== entry.date || (start >= 1440 && entry.start < 1440)) {
+				apart.push(move);
+				continue;
+			}
+			if (start === entry.start && end === entry.end) continue;
+			const original = { ...entry };
+			const raw = this.entries.getParser().rewriteLine(original, start, end, entry.text);
+			const { shown, undo } = this.entries.relocate(entry, { date: day, start, end, raw });
+			if (!batch.length) this.flash = { key: entryKey(shown), until: Date.now() + 900 };
+			batch.push({ original, raw, undo });
+		}
+		if (batch.length) {
+			this.renderPreservingScroll();
+			const write = this.entryMoves.then(() => this.rewriteEntryLines(batch));
+			this.entryMoves = write.catch(() => undefined);
+			let failed = batch;
+			try {
+				failed = await write;
+				if (failed.length) new Notice(t('cal.entryGone'));
+			} catch (err) {
+				new Notice(t('cal.moveFailed', { message: err instanceof Error ? err.message : String(err) }));
+			}
+			if (failed.length) {
+				failed.forEach(f => f.undo());
+				this.renderUnlessBusy();
+			}
+		}
+		for (const move of apart) await this.moveEntry(move.entry, move.day, move.start, move.end);
+	}
+
+	/** Réécrit plusieurs lignes, une seule écriture par note. Renvoie celles qui n'ont pas été retrouvées. */
+	private async rewriteEntryLines<T extends { original: DailyEntry; raw: string }>(changes: T[]): Promise<T[]> {
+		const failed: T[] = [];
+		for (const path of new Set(changes.map(ch => ch.original.filePath))) {
+			const mine = changes.filter(ch => ch.original.filePath === path);
+			const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
+			if (!(file instanceof TFile)) {
+				failed.push(...mine);
+				continue;
+			}
+			let lost: T[] = [];
+			await this.app.vault.process(file, content => {
+				const eol = content.includes('\r\n') ? '\r\n' : '\n';
+				const lines = content.split(/\r?\n/);
+				// Toutes retrouvées avant d'écrire : une ligne réécrite peut ressembler à une autre
+				const found = mine.map(ch => ({ ch, idx: locateEntryLine(lines, ch.original) }));
+				lost = found.filter(f => f.idx === -1).map(f => f.ch);
+				found.forEach(f => { if (f.idx !== -1) lines[f.idx] = f.ch.raw; });
+				return lines.join(eol);
+			});
+			failed.push(...lost);
+		}
+		return failed;
 	}
 
 	/** Bloc transparent déplacé ou étiré : le planning garde l'heure choisie. */
@@ -2687,8 +2786,8 @@ export class TaskCalendarView extends ItemView {
 	 * Poignées d'un bloc de la grille.
 	 *
 	 * Les bandes de bord changent la seule durée du bloc. Les mini-boutons, alignés à droite,
-	 * entraînent les voisins : celui du haut et celui du bas font suivre le bord du voisin qui
-	 * fait face, celui du milieu déplace le bloc en poussant les autres.
+	 * entraînent les voisins : celui du haut et celui du bas poussent les blocs que le bord
+	 * touche, celui du milieu déplace le bloc en poussant les autres.
 	 */
 	private addGridItemGrips(el: HTMLElement, item: TimedItem, heightPx: number): void {
 		const grips = gridItemGrips(item.end - item.start, heightPx, this.touchUi);
@@ -2698,15 +2797,35 @@ export class TaskCalendarView extends ItemView {
 		this.addGridEdgeBand(el, item, 'end');
 
 		if (grips.topPush) {
-			this.addGridPushButton(el, item, 'push-start', 'top', 'chevrons-up',
-				t('cal.pushStart'));
+			this.addGridPushButton(el, item, 'push-start', 'top');
 		}
 		if (grips.middlePush) {
-			this.addGridPushButton(el, item, 'push-move', 'middle', 'move-vertical',
-				t('cal.pushMove'));
+			this.addGridPushButton(el, item, 'push-move', 'middle');
 		}
-		this.addGridPushButton(el, item, 'push-end', 'bottom', 'chevrons-down',
-			t('cal.pushEnd'));
+		this.addGridPushButton(el, item, 'push-end', 'bottom');
+	}
+
+	/** Icône et bulle d'un mini-bouton de bord, selon qu'il pousse ou rétrécit. */
+	private dressEdgeButton(button: HTMLElement, edge: 'top' | 'bottom'): void {
+		const shrink = this.state.edgeShrink;
+		setIcon(button, shrink ? 'chevrons-down-up' : edge === 'top' ? 'chevrons-up' : 'chevrons-down');
+		button.toggleClass('is-shrink', shrink);
+		const what = edge === 'top'
+			? t(shrink ? 'cal.shrinkStart' : 'cal.pushStart')
+			: t(shrink ? 'cal.shrinkEnd' : 'cal.pushEnd');
+		button.setAttribute('aria-label', t('cal.dragWhat', { what }));
+		button.title = t('cal.dragWhat', { what });
+	}
+
+	/** Appui bref sur un mini-bouton de bord : tous passent de « pousser » à « rétrécir », ou l'inverse. */
+	private toggleEdgeShrink(): void {
+		this.state.edgeShrink = !this.state.edgeShrink;
+		this.saveState();
+		// Sans nouveau rendu : le clic qui suit l'appui doit encore trouver son bouton
+		for (const edge of ['top', 'bottom'] as const) {
+			this.rootEl.querySelectorAll<HTMLElement>(`.sbm-tcal-tg-push.is-${edge}`).forEach(b => this.dressEdgeButton(b, edge));
+		}
+		new Notice(t(this.state.edgeShrink ? 'cal.edgeShrinkOn' : 'cal.edgePushOn'), 3000);
 	}
 
 	/**
@@ -2744,14 +2863,14 @@ export class TaskCalendarView extends ItemView {
 		el: HTMLElement,
 		item: TimedItem,
 		mode: GridDragMode,
-		place: 'top' | 'middle' | 'bottom',
-		icon: string,
-		what: string
+		place: 'top' | 'middle' | 'bottom'
 	): void {
 		const push = el.createDiv({ cls: `sbm-tcal-tg-push is-${place}` });
-		setIcon(push, icon);
-		push.setAttribute('aria-label', t('cal.dragWhat', { what }));
-		push.title = t('cal.dragWhat', { what });
+		if (place === 'middle') {
+			setIcon(push, 'move-vertical');
+			push.setAttribute('aria-label', t('cal.dragWhat', { what: t('cal.pushMove') }));
+			push.title = t('cal.dragWhat', { what: t('cal.pushMove') });
+		} else this.dressEdgeButton(push, place);
 		push.addEventListener('pointerdown', (e) => this.onGridItemPointerDown(e, item, el, mode));
 		// Un appui sec sur la poignée ne doit ni ouvrir la fiche ni, au doigt, le menu du bloc
 		push.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); });
@@ -2800,6 +2919,10 @@ export class TaskCalendarView extends ItemView {
 			lastX: e.clientX,
 			lastY: e.clientY,
 			grabOffset: Math.max(0, grabbed - item.start),
+			edgeOffset: (movesStartEdge(mode) ? item.start : item.end) - grabbed,
+			invert: e.shiftKey,
+			pressedAt: e.timeStamp,
+			travel: 0,
 			dayItems: this.timedItemsFor(item.day),
 			shifts: [],
 			shiftedEls: new Map(),
@@ -2827,6 +2950,8 @@ export class TaskCalendarView extends ItemView {
 		doc.addEventListener('pointermove', this.onGridPointerMove, { passive: false });
 		doc.addEventListener('pointerup', this.onGridPointerUp);
 		doc.addEventListener('pointercancel', this.onGridPointerCancel);
+		doc.addEventListener('keydown', this.onGridShift);
+		doc.addEventListener('keyup', this.onGridShift);
 		doc.addEventListener('keydown', this.onGridKey, true);
 		doc.addEventListener('touchmove', this.onGridTouchMove, { passive: false });
 	}
@@ -2859,10 +2984,12 @@ export class TaskCalendarView extends ItemView {
 	private onGridPointerMove = (e: PointerEvent): void => {
 		const d = this.gridDrag;
 		if (!d || e.pointerId !== d.pointerId) return;
+		d.invert = e.shiftKey;
 		d.lastX = e.clientX;
 		d.lastY = e.clientY;
 		pushSample(d.trail, { x: e.clientX, y: e.clientY, t: e.timeStamp });
 		const dist = Math.hypot(e.clientX - d.startX, e.clientY - d.startY);
+		d.travel = Math.max(d.travel, dist);
 		if (!d.active) {
 			if (d.pointerType === 'mouse') {
 				if (dist > 4) this.startGridDrag();
@@ -2908,6 +3035,10 @@ export class TaskCalendarView extends ItemView {
 		const day: string = d.dayTarget?.dataset.dropDate ?? col.dataset.gridDay ?? d.item.day;
 		const snap = this.gridSnap();
 		const duration = d.item.end - d.item.start;
+		const edgeAt = (from: number): number => {
+			const raw = this.minuteAt(col, d.lastY, 1) + d.edgeOffset;
+			return raw === from ? from : Math.max(startH * 60, Math.min(endH * 60, Math.round(raw / snap) * snap));
+		};
 		let start = d.item.start;
 		let end = d.item.end;
 		if (d.dayTarget) {
@@ -2920,9 +3051,9 @@ export class TaskCalendarView extends ItemView {
 			end = start + duration;
 		} else if (movesStartEdge(d.mode)) {
 			// Bord haut : la fin ne bouge pas
-			start = Math.max(0, Math.min(d.item.end - snap, this.minuteAt(col, d.lastY)));
+			start = Math.max(0, Math.min(d.item.end - snap, edgeAt(d.item.start)));
 		} else {
-			end = Math.max(d.item.start + snap, this.minuteAt(col, d.lastY));
+			end = Math.max(d.item.start + snap, edgeAt(d.item.end));
 		}
 		d.targetDay = day;
 		d.targetStart = start;
@@ -2950,7 +3081,8 @@ export class TaskCalendarView extends ItemView {
 			key: i.key,
 			start: i.start,
 			end: i.end,
-			movable: !(i.clippedStart || (i.kind === 'event' && i.clippedEnd))
+			movable: !(i.clippedStart || (i.kind === 'event' && i.clippedEnd)),
+			point: i.point
 		}));
 	}
 
@@ -2976,11 +3108,14 @@ export class TaskCalendarView extends ItemView {
 		if (!direction && d.mode !== 'push-move') return;
 
 		const blocks = this.pushBlocksOf(d.dayItems);
+		const bounds = { min: 0, max: this.gridHorizon() };
 		d.shifts = direction
-			// Mini-bouton d'un bord : le voisin qui fait face suit, à écart constant
-			? resolveEdgePush(blocks, d.item.key, direction === 'up' ? start : end, direction, undefined, this.gridSnap())
-			// Mini-bouton du milieu : le bloc pousse devant lui, à durée constante
-			: resolveMovePush(blocks, d.item.key, start, end);
+			// Mini-bouton d'un bord : il pousse tous les blocs touchés, ou rétrécit le voisin, selon son mode
+			? (this.state.edgeShrink !== d.invert
+				? resolveEdgeShrink(blocks, d.item.key, direction === 'up' ? start : end, direction, bounds, this.gridSnap())
+				: resolveEdgePush(blocks, d.item.key, direction === 'up' ? start : end, direction, bounds))
+			// Mini-bouton du milieu : le bloc entier pousse devant lui, à durée constante
+			: resolveMovePush(blocks, d.item.key, start, end, bounds);
 
 		const col = d.el.parentElement;
 		const shifted = new Set<HTMLElement>();
@@ -3161,6 +3296,11 @@ export class TaskCalendarView extends ItemView {
 			return;
 		}
 		this.cleanupGridDrag();
+		if (mode !== 'move' && isGripTap(wasActive, d.pointerType === 'mouse', d.travel, e.timeStamp - d.pressedAt)) {
+			if (pushDirectionOf(mode)) this.toggleEdgeShrink();
+			if (this.pendingRender) this.renderPreservingScroll();
+			return;
+		}
 		if (!wasActive) return;
 		this.suppressClickUntil = Date.now() + 250;
 		if (allDayDate && item.entry) {
@@ -3178,18 +3318,29 @@ export class TaskCalendarView extends ItemView {
 			return;
 		}
 		void (async () => {
+			const entries: EntryMove[] = [];
+			const saves: Array<Promise<void>> = [];
 			if (item.entry) {
 				const entry = item.entry;
 				// Une entrée ponctuelle déplacée reste ponctuelle ; redimensionnée, elle reçoit une heure de fin
 				const end = mode === 'move' && entry.end === null ? null : Math.min(this.gridHorizon(), targetEnd);
-				await this.moveEntry(entry, targetDay, targetStart, end === targetStart ? null : end);
-			} else if (item.event) {
-				await this.moveEventTo(item.event, targetDay, targetStart, targetEnd);
-			} else if (item.plan) {
-				await this.movePlanBlock(item, el, targetDay, targetStart, targetEnd);
+				entries.push({ entry, day: targetDay, start: targetStart, end: end === targetStart ? null : end });
 			}
-			// Puis les voisins poussés, un par un : chaque écriture relit la note ou appelle l'agenda
-			await this.applyPushShifts(shifts, dayItems, targetDay);
+			// Les voisins poussés suivent dans le même mouvement
+			for (const shift of shifts) {
+				const target = dayItems.find(i => i.key === shift.key);
+				if (target?.entry) {
+					// Une entrée sans durée le reste : seul son début se décale
+					const end = target.entry.end === null ? null : target.point ? shift.start : Math.min(this.gridHorizon(), shift.end);
+					entries.push({ entry: target.entry, day: targetDay, start: shift.start, end });
+				} else if (target?.event) {
+					saves.push(this.moveEventTo(target.event, targetDay, shift.start, shift.end));
+				}
+			}
+			saves.push(this.moveEntries(entries));
+			if (item.event) saves.push(this.moveEventTo(item.event, targetDay, targetStart, targetEnd));
+			else if (item.plan) saves.push(this.movePlanBlock(item, el, targetDay, targetStart, targetEnd));
+			await Promise.all(saves);
 			if (this.pendingRender) this.renderUnlessBusy();
 		})();
 	};
@@ -3212,28 +3363,14 @@ export class TaskCalendarView extends ItemView {
 		if (this.pendingRender) this.renderUnlessBusy();
 	}
 
-	/**
-	 * Enregistre les décalages des blocs poussés, un par un.
-	 *
-	 * Séquentiel et non en parallèle : plusieurs entrées d'une même note quotidienne sont
-	 * retrouvées par le contenu de leur ligne, et un appel à l'agenda Google peut échouer
-	 * indépendamment des autres.
-	 */
-	private async applyPushShifts(shifts: PushShift[], dayItems: TimedItem[], day: string): Promise<void> {
-		for (const shift of shifts) {
-			const target = dayItems.find(i => i.key === shift.key);
-			if (!target) continue;
-			if (target.entry) {
-				// Une entrée sans heure de fin le reste : seul son début se décale
-				const end = target.entry.end === null ? null : Math.min(this.gridHorizon(), shift.end);
-				await this.moveEntry(target.entry, day, shift.start, end);
-			} else if (target.event) {
-				await this.moveEventTo(target.event, day, shift.start, shift.end);
-			}
-		}
-	}
-
 	private onGridPointerCancel = (): void => this.cancelGridDrag();
+
+	/** Maj enfoncée ou relâchée sans bouger la souris : l'aperçu suit tout de suite. */
+	private onGridShift = (e: KeyboardEvent): void => {
+		if (e.key !== 'Shift' || !this.gridDrag) return;
+		this.gridDrag.invert = e.type === 'keydown';
+		this.updateGridDrag();
+	};
 
 	private onGridKey = (e: KeyboardEvent): void => {
 		if (e.key !== 'Escape') return;
@@ -3271,6 +3408,8 @@ export class TaskCalendarView extends ItemView {
 		d.doc.removeEventListener('pointerup', this.onGridPointerUp);
 		d.doc.removeEventListener('pointercancel', this.onGridPointerCancel);
 		d.doc.removeEventListener('keydown', this.onGridKey, true);
+		d.doc.removeEventListener('keydown', this.onGridShift);
+		d.doc.removeEventListener('keyup', this.onGridShift);
 		d.doc.removeEventListener('touchmove', this.onGridTouchMove);
 		this.gridDrag = null;
 	}
@@ -3293,13 +3432,15 @@ export class TaskCalendarView extends ItemView {
 		const s = localParts(newStart);
 		const e = localParts(newEnd);
 		try {
-			await GoogleCalendarService.updateEvent(this.plugin.settings, ev.id, {
+			const send = this.eventMoves.then(() => GoogleCalendarService.updateEvent(this.plugin.settings, ev.id, {
 				calendarId: ev.calendarId,
 				startDate: s.date,
 				startTime: s.time,
 				endDate: e.date,
 				endTime: e.time
-			});
+			}));
+			this.eventMoves = send.catch(() => undefined);
+			await send;
 			new Notice(`📅 ${ev.summary} → ${CalendarDate.relativeLabel(s.date, this.today)} ${s.time}`, 2500);
 		} catch (err) {
 			ev.start = previous.start;

@@ -5,9 +5,8 @@
  *
  *   - **par un bord** : seule la durée du bloc change, les voisins ne bougent pas
  *     (aucune fonction ici, le calcul tient en une ligne dans la vue) ;
- *   - **par le mini-bouton du haut ou du bas** (`resolveEdgePush`) : le bord du voisin qui fait
- *     face **suit** le bord tiré, à écart constant. Le voisin s'allonge ou se raccourcit, et
- *     quand il ne peut plus se raccourcir il est décalé — en chaîne ;
+ *   - **par le mini-bouton du haut ou du bas** (`resolveEdgePush`) : le bord tiré **pousse** tous
+ *     les blocs qu'il touche, en chaîne, sans changer leur durée ; en mode « rétrécir » (`resolveEdgeShrink`), il raccourcit le voisin ;
  *   - **par le mini-bouton du milieu** (`resolveMovePush`) : le bloc se déplace à durée
  *     constante et pousse devant lui les blocs rencontrés, eux aussi à durée constante.
  *
@@ -26,6 +25,8 @@ export interface PushBlock {
 	end: number;
 	/** Un bloc non déplaçable (événement à cheval sur plusieurs jours) fait mur : la chaîne s'arrête. */
 	movable: boolean;
+	/** Entrée sans heure de fin : `end` n'est qu'une durée d'affichage. */
+	point?: boolean;
 }
 
 /** Nouvelle position calculée pour un bloc voisin. */
@@ -57,29 +58,30 @@ export const MIN_BLOCK_MINUTES = 15;
 export const PULL_LINK_MAX_GAP = 5;
 
 /**
- * Mini-bouton du haut ou du bas : le bord du voisin qui fait face suit le bord tiré.
+ * Fin réellement occupée. Une entrée sans heure de fin s'arrête au plus tard où commence la
+ * suivante : sans cela, sa durée d'affichage recouvrirait des entrées qu'elle doit pousser.
+ */
+function occupiedEnd(block: PushBlock, blocks: readonly PushBlock[]): number {
+	if (!block.point) return block.end;
+	return blocks.reduce((end, b) => (b.start > block.start ? Math.min(end, b.start) : end), block.end);
+}
+
+/**
+ * Mini-bouton du haut ou du bas : le bord tiré pousse les blocs qu'il touche.
  *
- * Deux comportements, selon que les blocs sont accrochés ou non (`PULL_LINK_MAX_GAP`) :
- *
- * - **collés** (écart d'origine inférieur à `PULL_LINK_MAX_GAP`) : un bord qui s'éloigne du voisin le tire, à écart
- *   constant. Avec un bloc de 10 h–11 h et un autre de 11 h–12 h, descendre de 30 min le
- *   bouton du haut du second allonge le premier de 30 min. Un bord qui s'approche, lui, ne
- *   pousse qu'au contact, comme pour des blocs éloignés ;
- * - **éloignés** : le voisin ne suit pas un bord qui s'écarte de lui. Il ne bouge qu'à partir du
- *   contact, quand le bord tiré atteint le sien, et il est alors poussé.
- *
- * Dans les deux cas, le voisin se raccourcit jusqu'à la durée minimale ; en dessous il est
- * décalé, et le bloc d'après prend le relais.
+ * - **Vers les voisins** : chaque bloc touché est décalé juste ce qu'il faut, à durée constante,
+ *   et pousse à son tour ceux qu'il touche. Les écarts libres sont d'abord consommés, et deux
+ *   blocs affichés côte à côte le restent.
+ * - **En s'éloignant** : un voisin collé (`PULL_LINK_MAX_GAP`) est tiré, à écart constant, et
+ *   s'allonge d'autant. Avec 10 h–11 h et 11 h–12 h, descendre de 30 min le bouton du haut du
+ *   second allonge le premier de 30 min. Un voisin éloigné ne bouge pas.
  *
  * Le calcul repart toujours des positions d'origine, jamais du dernier état calculé : pendant un
  * même glisser, revenir en arrière remet donc les voisins exactement où ils étaient.
  *
- * Seuls les blocs de la pile concernée sont candidats : vers le haut, ceux qui finissaient avant
- * le début d'origine du bloc tiré ; vers le bas, ceux qui commençaient après sa fin d'origine. Un
- * bloc qui le chevauchait déjà (affiché côte à côte) n'est donc jamais touché.
- *
- * La chaîne s'arrête au premier bloc qui n'a pas à bouger, au premier bloc non déplaçable, au
- * premier bloc dont seule la durée change, et au bord de la journée.
+ * Un bloc qui chevauchait déjà le bloc tiré (affiché côte à côte) n'est pas touché. Un bloc non
+ * déplaçable reste en place, et aucun bloc ne sort de la journée : dans ces deux cas, les blocs
+ * finissent par se chevaucher.
  *
  * @param blocks     tous les blocs du jour, bloc tiré compris
  * @param draggedKey clé du bloc tiré
@@ -87,6 +89,62 @@ export const PULL_LINK_MAX_GAP = 5;
  * @param direction  bord tiré : haut (`up`) ou bas (`down`)
  */
 export function resolveEdgePush(
+	blocks: readonly PushBlock[],
+	draggedKey: string,
+	edge: number,
+	direction: PushDirection,
+	bounds: PushBounds = DEFAULT_PUSH_BOUNDS
+): PushShift[] {
+	const dragged = blocks.find(b => b.key === draggedKey);
+	if (!dragged) return [];
+	const up = direction === 'up';
+	const draggedEnd = occupiedEnd(dragged, blocks);
+	const others = blocks
+		.filter(b => b.key !== draggedKey)
+		.map(b => ({ ...b, busyEnd: occupiedEnd(b, blocks) }));
+
+	if (up ? edge > dragged.start : edge < dragged.end) {
+		const pulled = pullNeighbour(others, dragged, edge, up);
+		if (pulled) return [pulled];
+	}
+
+	const shifts: PushShift[] = [];
+	if (up) {
+		const candidates = others
+			.filter(b => b.busyEnd <= dragged.start)
+			.sort((a, b) => b.busyEnd - a.busyEnd || b.start - a.start);
+		// Débuts avant et après la poussée : un bloc ne cède qu'à ceux qui étaient après lui
+		const placed = [{ was: dragged.start, now: edge }];
+		for (const block of candidates) {
+			const ceiling = Math.min(...placed.filter(p => p.was >= block.busyEnd).map(p => p.now));
+			const delta = block.movable ? Math.min(block.busyEnd - ceiling, block.start - bounds.min) : 0;
+			if (delta > 0) shifts.push({ key: block.key, start: block.start - delta, end: block.end - delta });
+			placed.push({ was: block.start, now: block.start - Math.max(0, delta) });
+		}
+		return shifts;
+	}
+
+	const candidates = others
+		.filter(b => b.start >= draggedEnd)
+		.sort((a, b) => a.start - b.start || a.end - b.end);
+	const placed = [{ was: draggedEnd, now: edge }];
+	for (const block of candidates) {
+		const floor = Math.max(...placed.filter(p => p.was <= block.start).map(p => p.now));
+		const delta = block.movable ? Math.min(floor - block.start, bounds.max - block.busyEnd) : 0;
+		if (delta > 0) shifts.push({ key: block.key, start: block.start + delta, end: block.end + delta });
+		placed.push({ was: block.busyEnd, now: block.busyEnd + Math.max(0, delta) });
+	}
+	return shifts;
+}
+
+/**
+ * Mini-bouton du haut ou du bas en mode « rétrécir » : le voisin touché rétrécit au lieu d'être décalé.
+ *
+ * Il se raccourcit jusqu'à la durée minimale ; en dessous il est décalé, et le bloc d'après prend
+ * le relais. La chaîne s'arrête au premier bloc dont seule la durée change, au premier bloc non
+ * déplaçable et au bord de la journée. Un bord qui s'éloigne tire le voisin collé, comme en poussant.
+ */
+export function resolveEdgeShrink(
 	blocks: readonly PushBlock[],
 	draggedKey: string,
 	edge: number,
@@ -152,6 +210,26 @@ export function resolveEdgePush(
 		anchorNow = end;
 	}
 	return shifts;
+}
+
+/**
+ * Bord qui s'éloigne : le voisin collé suit et s'allonge. Une entrée sans heure de fin n'a pas de
+ * durée à allonger, et sa fin affichée ne colle à rien.
+ */
+function pullNeighbour(others: readonly PushBlock[], dragged: PushBlock, edge: number, up: boolean): PushShift | null {
+	if (up) {
+		const [above] = others.filter(b => b.end <= dragged.start).sort((a, b) => b.end - a.end || b.start - a.start);
+		if (!above?.movable || above.point) return null;
+		const gap = dragged.start - above.end;
+		return gap < PULL_LINK_MAX_GAP ? { key: above.key, start: above.start, end: edge - gap } : null;
+	}
+	if (dragged.point) return null;
+	const [below] = others.filter(b => b.start >= dragged.end).sort((a, b) => a.start - b.start || a.end - b.end);
+	if (!below?.movable) return null;
+	const gap = below.start - dragged.end;
+	if (gap >= PULL_LINK_MAX_GAP) return null;
+	const start = edge + gap;
+	return { key: below.key, start, end: below.point ? start + below.end - below.start : below.end };
 }
 
 /**
