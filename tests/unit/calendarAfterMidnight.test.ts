@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { gridClock, gridTimeLabel, entryDrop, splitGridRange } from '../../src/views/taskCalendarView';
+import { daySlot, gridClock, gridTimeLabel, entryDrop, splitGridRange } from '../../src/views/taskCalendarView';
 
 const h = (hours: number, minutes = 0) => hours * 60 + minutes;
 
@@ -24,6 +24,19 @@ describe('journée prolongée après minuit', () => {
 
 	it('fait finir après minuit une plage à cheval (fin plus petite que le début)', () => {
 		expect(splitGridRange('2026-11-23', h(23), h(25, 30))).toEqual({ day: '2026-11-23', start: h(23), end: h(1, 30) });
+	});
+});
+
+describe('créneau choisi sous minuit', () => {
+	it('reste dans la note de sa colonne jusqu’à 5 h, puis passe au lendemain', () => {
+		expect(daySlot('2026-12-28', h(24, 30), h(25))).toEqual({ day: '2026-12-28', start: h(24, 30), end: h(25) });
+		expect(daySlot('2026-12-28', h(24), null)).toEqual({ day: '2026-12-28', start: h(24), end: null });
+		expect(daySlot('2026-12-28', h(29, 30), null)).toEqual({ day: '2026-12-29', start: h(5, 30), end: null });
+		expect(daySlot('2026-12-28', h(0, 30), h(1))).toEqual({ day: '2026-12-28', start: h(0, 30), end: h(1) });
+	});
+
+	it('une entrée d’un autre jour y est aussi déposée dans la note de cette colonne', () => {
+		expect(entryDrop({ date: '2026-12-27', start: 600 }, '2026-12-28', h(24, 30), null)).toEqual({ day: '2026-12-28', start: h(24, 30), end: null });
 	});
 });
 

@@ -228,6 +228,29 @@ describe('heures d’après minuit dans la note du jour', () => {
 		expect(parser.insertInDay('- 09:00 réveil\n', '- 00:35 dents', 1475)).toBeNull();
 	});
 
+	it('sans ligne du soir, écrit « 24:30 » pour rester dans la bonne note', () => {
+		expect(parser.insertLate('- 22:00 film\n', '- 00:35 dents', 1475)).toBe('- 22:00 film\n- 00:35 dents\n');
+		expect(parser.insertLate('- 09:00 réveil\n', '- 00:35 dents', 1475)).toBe('- 09:00 réveil\n- 24:35 dents\n');
+		expect(parser.insertLate('', '- [ ] 00:35 - 01:15 dents', 1475)).toBe('- [ ] 24:35 - 01:15 dents\n');
+		expect(read('- 24:35 - 01:15 dents\n- 02:00 coucher')).toEqual(['1475-1515 dents', '1560-null coucher']);
+		expect(read('- 24:00 minuit\n- 29:30 non\n- 25:75 non')).toEqual(['1440-null minuit']);
+	});
+
+	it('sur 12 heures, « 24:30 » n’existe pas : la ligne n’est pas placée', () => {
+		const twelve = new DailyEntryParser(settings({ dailyEntriesTimeFormat: 'h:mm A' }));
+		expect(twelve.insertLate('- 9:00 AM réveil\n', '- 12:35 AM dents', 1475)).toBeNull();
+		expect(twelve.insertLate('- 9:00 PM film\n', '- 12:35 AM dents', 1475)).toBe('- 9:00 PM film\n- 12:35 AM dents\n');
+	});
+
+	it('une fin de soirée le reste quand la ligne du soir au-dessus part le matin', () => {
+		const note = '- 22:00 film\n- 00:35 dents\n';
+		const next = parser.rewriteInOrder(note, [{ line: 0, raw: '- 09:00 film', start: 540 }]).content;
+		expect(next).toBe('- 09:00 film\n- 24:35 dents\n');
+		expect(read(next)).toEqual(['540-null film', '1475-null dents']);
+		// Déplacée ensuite, elle garde une heure lisible
+		expect(parser.rewriteInOrder(next, [{ line: 1, raw: '- 01:00 dents', start: 1500 }]).content).toBe('- 09:00 film\n- 25:00 dents\n');
+	});
+
 	it('laisse les sous-lignes sous leur ligne', () => {
 		const note = '- 10:00 - 11:00 réunion\n  - avec Sam\n  - 14:00 rappel\n';
 		expect(parser.insertInDay(note, '- 12:30 déjeuner', 750)).toBe(`${note}- 12:30 déjeuner\n`);

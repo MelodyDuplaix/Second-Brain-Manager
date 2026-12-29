@@ -159,15 +159,22 @@ const splitEntryRange = (draft: { date: string; start: number; end: number | nul
 };
 
 /**
+ * Créneau de la grille → jour de la note et heures (au-delà de 1440 après minuit). Sous minuit,
+ * c'est la suite de la soirée : la ligne va dans la note de la colonne, pas dans celle du lendemain.
+ */
+export function daySlot<E extends number | null>(day: string, start: number, end: E): { day: string; start: number; end: E } {
+	return start >= 1440 && start < 1440 + DAY_START ? { day, start, end } : splitGridRange(day, start, end);
+}
+
+/**
  * Entrée lâchée dans la grille → jour de sa note et heures. Une fin de soirée reste dans la note de
  * sa journée, qu'elle soit affichée en bas de sa colonne ou en haut de celle du lendemain.
  */
 export function entryDrop(entry: { date: string; start: number }, gridDay: string, start: number, end: number | null): { day: string; start: number; end: number | null } {
-	if (gridDay === entry.date && start >= 1440 && start < 1440 + DAY_START) return { day: gridDay, start, end };
 	if (entry.start >= 1440 && start < DAY_START && gridDay === CalendarDate.addDays(entry.date, 1)) {
 		return { day: entry.date, start: start + 1440, end: end === null ? null : end + 1440 };
 	}
-	return splitGridRange(gridDay, start, end);
+	return daySlot(gridDay, start, end);
 }
 
 /**
@@ -1154,14 +1161,17 @@ export class TaskCalendarView extends ItemView {
 		if (ev.allDay || !ev.start?.dateTime) return draft;
 		const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 		const s = localParts(ev.start.dateTime);
-		if (s.date !== day) return draft;
+		// Affiché sous minuit, en bas de la colonne : c'est encore la soirée de ce jour
+		const late = s.date === CalendarDate.addDays(day, 1) && toMin(s.time) < this.lateLimit() ? 1440 : 0;
+		if (s.date !== day && !late) return draft;
 		draft.start = toMin(s.time);
 		if (ev.end?.dateTime) {
 			const e = localParts(ev.end.dateTime);
 			const end = toMin(e.time);
 			const diff = CalendarDate.diffDays(s.date, e.date);
-			if ((diff === 0 && end > draft.start) || (diff === 1 && end < draft.start)) draft.end = end;
+			if ((diff === 0 && end > draft.start) || (diff === 1 && end < draft.start)) draft.end = end + late;
 		}
+		draft.start += late;
 		return draft;
 	}
 
@@ -1435,6 +1445,21 @@ export class TaskCalendarView extends ItemView {
 		return daily.file;
 	}
 
+	/** Heure (en minutes) avant laquelle une nouvelle entrée appartient encore à la soirée de la veille. */
+	private lateLimit(): number {
+		return Math.min(DAY_START, this.gridSpill());
+	}
+
+	/**
+	 * Début saisi dans la fiche, compté dans la journée de la note. Le champ ne dit pas « après
+	 * minuit » : « 00:30 » est une fin de soirée si la journée affichée va jusque-là, ou si l'entrée
+	 * modifiée était déjà de l'après-midi ou du soir. Une entrée de la nuit d'avant le reste.
+	 */
+	private formStart(start: number, was?: number): number {
+		if (start >= DAY_START || (was !== undefined && was < DAY_START)) return start;
+		return start < this.lateLimit() || (was ?? 0) >= 720 ? start + 1440 : start;
+	}
+
 	private async createEntry(draft: DailyEntryDraft): Promise<void> {
 		try {
 			const parser = this.entries.getParser();
@@ -1443,7 +1468,13 @@ export class TaskCalendarView extends ItemView {
 			// Tâche horodatée : date de création (➕) comme toute tâche créée par le plugin
 			const line = draft.task ? TaskMutator.setCreatedDate(asTaskLine(formatted), this.today, this.plugin.settings) : formatted;
 			const taskHeading = this.plugin.settings.taskInsertHeading || '';
+			let placed = true;
 			await this.app.vault.process(file, content => {
+				if (draft.start >= 1440) {
+					const next = parser.insertLate(content, line, draft.start, draft.task ? taskHeading : '');
+					placed = next !== null;
+					return next ?? content;
+				}
 				if (!draft.task) return parser.insert(content, line, draft.start);
 				// Tâche horodatée : si la note entière est lue, la section des nouvelles tâches
 				// convient toujours ; sinon on la préfère parmi les sections d'entrées, pour que la
@@ -1453,6 +1484,8 @@ export class TaskCalendarView extends ItemView {
 				}
 				return parser.insert(content, line, draft.start, taskHeading);
 			});
+			// Format sur 12 heures, sans ligne du soir au-dessus : l'heure ne se lirait que le lendemain
+			if (!placed) return await this.createEntry({ ...draft, ...splitEntryRange(draft) });
 			new Notice(t('cal.entryAdded', { icon: draft.task ? '✅' : '🕒', name: file.basename, time: formatClock(draft.start), text: draft.text }), 2500);
 		} catch (err) {
 			new Notice(t('cal.entryAddFailed', { message: err instanceof Error ? err.message : String(err) }));
@@ -1490,7 +1523,7 @@ export class TaskCalendarView extends ItemView {
 			const idx = locateEntryLine(lines, entry);
 			if (idx === -1) return content;
 			lines.splice(idx, 1);
-			const next = parser.insertInDay(lines.join(eol), line, start);
+			const next = parser.insertLate(lines.join(eol), line, start);
 			result = next === null ? null : true;
 			return next ?? content;
 		});
@@ -1511,7 +1544,7 @@ export class TaskCalendarView extends ItemView {
 			}
 			const moved = await this.moveLineLate(entry, line, draft.start);
 			if (moved !== null) return moved;
-			// Aucune ligne du soir au-dessus : elle va au début de la note du lendemain
+			// Format sur 12 heures, sans ligne du soir au-dessus : elle va au début de la note du lendemain
 			return this.updateEntry(entry, { ...draft, ...splitEntryRange(draft) });
 		}
 		try {
@@ -1519,7 +1552,16 @@ export class TaskCalendarView extends ItemView {
 			// La ligne garde sa puce et sa case à cocher, sans l'indentation d'origine
 			const moved = line.replace(/^\s+/, '');
 			if (!(await this.rewriteEntryLine(entry, null))) return false;
-			await this.app.vault.process(target, content => parser.insert(content, moved, draft.start));
+			let placed = true;
+			await this.app.vault.process(target, content => {
+				const next = draft.start >= 1440 ? parser.insertLate(content, moved, draft.start) : parser.insert(content, moved, draft.start);
+				placed = next !== null;
+				return next ?? content;
+			});
+			if (!placed) {
+				const nextDay = await this.getOrCreateDailyFile(CalendarDate.addDays(draft.date, 1));
+				await this.app.vault.process(nextDay, content => parser.insert(content, moved, draft.start - 1440));
+			}
 			new Notice(`🕒 ${this.entryTitle(entry)} → ${CalendarDate.relativeLabel(draft.date, this.today)}`, 2500);
 			return true;
 		} catch (err) {
@@ -1541,8 +1583,7 @@ export class TaskCalendarView extends ItemView {
 	 * projet) n'est déplacée qu'après confirmation.
 	 */
 	private async scheduleTaskAt(task: ObsidianTask, gridDay: string, gridStart: number): Promise<void> {
-		// Minute de la grille après minuit : la tâche va dans la note du lendemain
-		const { day, start } = splitGridRange(gridDay, gridStart, null);
+		const { day, start } = daySlot(gridDay, gridStart, null);
 		if (!this.timedTasksAvailable()) {
 			new Notice(t('cal.timedTasksOff'), 5000);
 			await this.moveTask(task, day);
@@ -1555,7 +1596,7 @@ export class TaskCalendarView extends ItemView {
 		}
 		const source = this.app.vault.getAbstractFileByPath(normalizePath(task.filePath));
 		if (!(source instanceof TFile)) return;
-		const end = Math.min(1440, start + this.entryDuration());
+		const end = Math.min(start >= 1440 ? 2880 : 1440, start + this.entryDuration());
 		const title = this.displayTitle(task.title);
 		const run = () => void this.writeTimedTask(task, source, day, start, end);
 		if (this.entries.computeDate(source.path, source.basename) !== null) {
@@ -1580,9 +1621,15 @@ export class TaskCalendarView extends ItemView {
 		if (task.dueDate) raw = TaskMutator.setDueDate(raw, day, settings);
 		if (task.scheduledDate) raw = TaskMutator.setScheduledDate(raw, day, settings);
 		const line = parser.toTimedLine(raw, start, end);
-		const insert = (content: string) => parser.readsWholeNote()
+		let placed = true;
+		const insert = (content: string): string => (start >= 1440 ? insertLate(content) : parser.readsWholeNote()
 			? ActionExecutor.insertTaskIntoNoteContent(content, line, heading, { replaceSimilar: false })
-			: parser.insert(content, line, start, heading);
+			: parser.insert(content, line, start, heading));
+		const insertLate = (content: string): string => {
+			const next = parser.insertLate(content, line, start, heading);
+			placed = next !== null;
+			return next ?? content;
+		};
 		try {
 			const target = await this.getOrCreateDailyFile(day);
 			let found = true;
@@ -1594,14 +1641,17 @@ export class TaskCalendarView extends ItemView {
 					const idx = locateTaskLine(lines, task);
 					if (idx === -1) { found = false; return content; }
 					lines.splice(idx, 1);
-					return insert(lines.join(eol));
+					const next = insert(lines.join(eol));
+					return placed ? next : content;
 				});
 			} else {
 				// D'abord l'écriture, puis le retrait : en cas d'échec, mieux vaut un doublon qu'une perte
 				await this.app.vault.process(target, insert);
-				found = await this.writer.deleteTask(task);
+				if (placed) found = await this.writer.deleteTask(task);
 				if (!found) new Notice(t('cal.sourceTaskGone', { name: source.basename }), 6000);
 			}
+			// Format sur 12 heures, sans ligne du soir au-dessus : l'heure ne se lirait que le lendemain
+			if (!placed) return await this.writeTimedTask(task, source, CalendarDate.addDays(day, 1), start - 1440, end - 1440);
 			if (!found && target.path === source.path) {
 				new Notice(t('cal.taskGone', { title: task.title }));
 				return;
@@ -1743,32 +1793,36 @@ export class TaskCalendarView extends ItemView {
 				fileLabel: t('cal.entryFileLine', { path: entry.filePath.replace(/\.md$/, ''), line: entry.line + 1 }),
 				sourcePath: entry.filePath,
 				draft: { date: entry.date, start: entry.start, end: entry.end, text: entry.text },
-				// Le champ ne dit pas « après minuit » : une soirée mise à 00:30 reste une fin de soirée
-				onSubmit: (d) => this.updateEntry(entry, d, entry.start >= 720 && d.start < DAY_START ? d.start + 1440 : d.start),
+				onSubmit: (d) => this.updateEntry(entry, d, this.formStart(d.start, entry.start)),
 				onDelete: () => this.confirmDeleteEntry(entry),
 				onOpenNote: () => void this.openEntryNote(entry)
 			}).open();
 			return;
 		}
-		const start = draft?.start ?? this.defaultNewStart(draft?.date ?? this.today);
+		const day = draft?.date ?? this.gridNow().day;
+		const start = draft?.start ?? this.defaultNewStart(day);
 		new DailyEntryModal(this.app, {
 			title: draft?.task ? t('cal.newTimedTask') : t('cal.newEntry'),
 			draft: {
-				date: draft?.date ?? this.today,
+				date: day,
 				start,
 				end: draft?.end !== undefined ? draft.end : null,
 				text: draft?.text ?? '',
 				task: draft?.task
 			},
-			onSubmit: (d) => this.createEntry(d)
+			onSubmit: (d) => {
+				const at = this.formStart(d.start, start >= 1440 ? start : undefined);
+				return this.createEntry({ ...d, start: at, end: d.end !== null && at >= 1440 ? d.end + 1440 : d.end });
+			}
 		}).open();
 	}
 
 	/** Heure proposée pour une nouvelle entrée : l'heure suivante aujourd'hui, sinon l'heure d'ouverture de la grille. */
 	private defaultNewStart(day: string): number {
-		if (day === this.today) {
-			const now = new Date();
-			return Math.min(23 * 60, (now.getHours() + 1) * 60);
+		const now = this.gridNow();
+		if (day === now.day) {
+			const next = (Math.floor(now.minutes / 60) + 1) * 60;
+			return now.minutes < 1440 ? Math.min(23 * 60, next) : Math.min(1440 + this.lateLimit() - this.gridSnap(), next);
 		}
 		return Math.max(0, Math.min(23, Number(this.plugin.settings.calendarScrollToHour) || 9)) * 60;
 	}
@@ -2169,7 +2223,7 @@ export class TaskCalendarView extends ItemView {
 		}
 		menu.addItem(i => i.setTitle(t('cal.newTaskToday')).setIcon('plus').onClick(() => this.promptNewTask(this.today)));
 		if (this.plugin.settings.dailyEntriesEnabled !== false) {
-			menu.addItem(i => i.setTitle(t('cal.newEntry')).setIcon('clock').onClick(() => this.openEntryModal(undefined, { date: this.today })));
+			menu.addItem(i => i.setTitle(t('cal.newEntry')).setIcon('clock').onClick(() => this.openEntryModal()));
 		}
 		menu.addItem(i => i.setTitle(t('cal.refresh')).setIcon('refresh-cw').onClick(() => this.refresh()));
 		menu.showAtMouseEvent(e);
@@ -3638,8 +3692,8 @@ export class TaskCalendarView extends ItemView {
 		const entriesOn = this.plugin.settings.dailyEntriesEnabled !== false;
 		const menu = new Menu();
 		const label = `${gridClock(start)} – ${gridClock(end)}`;
-		// Entrée de la note quotidienne : après minuit, elle va dans la note du lendemain
-		const slot = splitGridRange(day, start, explicitEnd ? end : null);
+		// Entrée de la note quotidienne : après minuit, c'est encore la soirée de cette colonne
+		const slot = daySlot(day, start, explicitEnd ? end : null);
 		const entryDraft = { date: slot.day, start: slot.start, end: slot.end };
 		if (entriesOn) {
 			menu.addItem(i => i.setTitle(t('cal.slotEntry', { label })).setIcon('clock').onClick(() =>
