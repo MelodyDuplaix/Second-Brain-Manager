@@ -18,7 +18,7 @@ Every task in the plan is a live card: you can complete, pause, postpone or open
 
 ![Morning briefing](docs/images/briefing.png)
 
-Optionally, a **day planner**: type `/planning` in the chat, answer a few questions, and get an hour-by-hour plan based on your typical week, your calendar and what you have already noted. Then change it just by talking: "move the shower to 9".
+Optionally, a **day planner**: type `/planning` in the chat, answer a few questions, and get an hour-by-hour plan based on your typical week, your calendar and what you have already noted. Then change it just by talking: "move the shower to 9". You can also prepare tomorrow, and compare the durations you planned with the ones you noted.
 
 In the evening, the review sums up the day, asks whether the morning's priority got done, sorts what is left and looks at tomorrow without overloading it. It can save itself to your daily note.
 
@@ -26,7 +26,7 @@ In the evening, the review sums up the day, asks whether the morning's priority 
 
 ### Task calendar
 
-Day, week, month and agenda views for your tasks, with timed entries from your daily notes and, optionally, your Google Calendar events. Drag to reschedule, resize to change a duration, drag on an empty slot to create something. Overdue and undated tasks stay in their own trays so they don't get lost.
+Day, week, month and agenda views for your tasks, with timed entries from your daily notes and, optionally, your Google Calendar events. Drag to reschedule, resize to change a duration, drag on an empty slot to create something. When something runs late, small buttons on each item push everything that follows, or shrink the next item instead. Overdue and undated tasks stay in their own trays so they don't get lost.
 
 ![Week view](docs/images/calendar-week.png)
 
@@ -54,6 +54,8 @@ Any combination can be saved as a preset ("Tasks", "To do", "My calendar"…). P
 ### AI chat that knows your vault
 
 Ask questions about your notes, tell it about a meeting so it can create the note and the follow-up tasks, or ask what to focus on. The assistant searches your vault on its own, and anything it wants to change (new note, edited section, moved task, calendar event) is shown as a proposal you accept or reject first.
+
+Type `@` to mention a note: a link goes right into your message, and the assistant reads that note.
 
 ![Chat](docs/images/chat.gif)
 
