@@ -86,6 +86,7 @@ import { getTaskExclusionRules } from '../services/taskExclusionService';
 import { TaskStatusRegistry } from '../models/taskStatusRegistry';
 import SecondBrainPlugin from '../main';
 import { DAY_START, PlacedBlock } from '../models/dayPlanner';
+import { plainLinks } from '../utils/text';
 import { DayPlannerService, blockTime } from '../services/dayPlannerService';
 import { openPlanBlockMenu } from './dayPlanCard';
 
@@ -2604,7 +2605,7 @@ export class TaskCalendarView extends ItemView {
 		el.toggleClass('is-marker', marker);
 		el.toggleClass('is-short', height < 34);
 		el.createSpan({ cls: 'sbm-tcal-tg-item-time', text: blockTime(block) });
-		el.createSpan({ cls: 'sbm-tcal-tg-item-title', text: block.label });
+		el.createSpan({ cls: 'sbm-tcal-tg-item-title', text: plainLinks(block.label) });
 		el.addEventListener('pointerdown', (e) => this.onGridItemPointerDown(e, item, el, 'move'));
 		if (!marker && !this.touchUi) {
 			if (height >= 34) this.addGridEdgeBand(el, item, 'start');
@@ -2626,7 +2627,7 @@ export class TaskCalendarView extends ItemView {
 	private addPlanMenu(el: HTMLElement, block: PlacedBlock, date: string): void {
 		const more = el.createEl('button', { cls: 'sbm-tcal-tg-plan-more clickable-icon' });
 		setIcon(more, 'more-horizontal');
-		more.setAttribute('aria-label', t('planner.more', { label: block.label }));
+		more.setAttribute('aria-label', t('planner.more', { label: plainLinks(block.label) }));
 		more.addEventListener('pointerdown', (e) => e.stopPropagation());
 		more.addEventListener('click', (e) => {
 			e.stopPropagation();
@@ -3840,7 +3841,7 @@ export class TaskCalendarView extends ItemView {
 				for (const block of planned) {
 					const row = group.createDiv({ cls: 'sbm-tcal-agenda-plan-row' });
 					row.createSpan({ cls: 'sbm-tcal-agenda-plan-time', text: blockTime(block) });
-					row.createSpan({ cls: 'sbm-tcal-agenda-plan-label', text: block.label });
+					row.createSpan({ cls: 'sbm-tcal-agenda-plan-label', text: plainLinks(block.label) });
 					this.addPlanMenu(row, block, day);
 				}
 			}

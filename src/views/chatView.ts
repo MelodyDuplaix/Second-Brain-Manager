@@ -1267,9 +1267,11 @@ export class ChatView extends ItemView {
 			}
 
 			// Planning de la journée modifiable dans toute conversation ; son échec ne bloque pas le chat
+			// Lignes effacées dans la note depuis : le planning est alors à refaire, pas à retoucher
+			if (this.plugin.isFeatureEnabled('dayPlanner')) await DayPlannerService.syncNote(this.plugin).catch(() => undefined);
 			const about = DayPlannerService.chatDays(this.plugin, this.messages);
 			const planning = this.plugin.isFeatureEnabled('dayPlanner')
-				? await DayPlannerService.chatMode(this.plugin, about.fresh, about.other).catch((err: unknown) => {
+				? await DayPlannerService.chatMode(this.plugin, about.fresh, about.other, about.ask).catch((err: unknown) => {
 					console.warn('[Second Brain Manager] Planning indisponible dans le chat :', err);
 					return undefined;
 				})

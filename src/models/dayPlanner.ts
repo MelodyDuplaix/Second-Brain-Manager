@@ -92,7 +92,9 @@ export interface DayConstraints {
 	/** Blocs déjà faits, repas pris compris */
 	done: string[];
 	changes: Array<{ id: string; start?: number; duration?: number; anytime?: boolean }>;
-	add: Array<{ label: string; duration: number; start?: number; earliest?: number; latest?: number; essential?: boolean }>;
+	add: Array<{ label: string; duration: number; start?: number; earliest?: number; latest?: number; essential?: boolean; /** Heure souhaitable, pas imposée */ around?: number }>;
+	/** Noms du jour : « film ou vidéos » devient le film choisi. Un lien [[…]] y est gardé */
+	names?: Array<{ id: string; label: string; /** Temps qu'il faut à la chose nommée */ duration?: number }>;
 	/** Passages que l'IA n'a pas su traduire */
 	unclear: string[];
 }
@@ -143,6 +145,7 @@ export function normalizeDayPlanRecord(raw: unknown): DayPlanRecord | undefined 
 				done: strings(c.done),
 				changes: Array.isArray(c.changes) ? c.changes : [],
 				add: Array.isArray(c.add) ? c.add : [],
+				...(Array.isArray(c.names) && c.names.length ? { names: c.names.filter(n => n && typeof n.id === 'string' && typeof n.label === 'string') } : {}),
 				unclear: strings(c.unclear)
 			}
 			: undefined,
@@ -424,6 +427,25 @@ export function parseWeekNote(content: string, weekday: number): WeekDay {
 		});
 	}
 	return { blocks: blocks.sort((a, b) => a.start - b.start || a.duration - b.duration), unreadable };
+}
+
+/** Note de semaine type pour l'IA : tout son texte, sans l'intitulé des blocs privés. */
+export function weekNoteText(content: string, mask: string): string {
+	const body = content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '');
+	const secret = new Set<string>();
+	const lines = body.split(/\r?\n/).map(line => {
+		if (!/^\s*[-*+]\s/.test(line) || !/\b(?:privee?|private)\b/.test(fold(line))) return line;
+		const text = line.replace(/^\s*[-*+]\s+(?:\[.\]\s+)?/, '').replace(/^[\d:h\s–—-]+/i, '').replace(/\s*\([^()]*\)\s*$/, '').trim();
+		if (text.length > 2) secret.add(text);
+		return `${/^\s*[-*+]\s+(?:\d{1,2}\s*[:h]\s*\d{0,2}(?:\s*[-–—]\s*\d{1,2}\s*[:h]\s*\d{0,2})?)?/i.exec(line)?.[0].trimEnd() ?? '-'} ${mask}`;
+	});
+	// L'intitulé peut revenir ailleurs : « sans séance », ou dans une phrase
+	let text = lines.join('\n');
+	for (const label of [...secret].sort((a, b) => b.length - a.length)) {
+		const loose = [...label.normalize('NFC')].map(c => { const base = fold(c); return /^[a-z]$/.test(base) ? `${base}\\p{M}*` : /\s/.test(c) ? '\\s+' : c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('');
+		text = text.normalize('NFD').replace(new RegExp(loose, 'giu'), mask).normalize('NFC');
+	}
+	return text.trim();
 }
 
 /** La même ligne de semaine type avec une autre durée ; null si elle n'en a pas d'écrite. */

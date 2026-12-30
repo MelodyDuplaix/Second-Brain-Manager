@@ -69,7 +69,7 @@ export interface AgentMode {
 	instructions: string;
 	tools: Record<string, { label: string; run: (args: Record<string, unknown>) => Promise<AgentToolResult> }>;
 	/** Relit une réponse sans appel d'outil : message à renvoyer à l'IA si elle annonce un changement pas fait */
-	check?: (text: string) => string | undefined;
+	check?: (text: string, silent?: boolean) => string | undefined;
 	inferTool?: (args: Record<string, unknown>) => string | undefined;
 	/** Retire d'une phrase de l'IA les résultats qu'elle a imités : les vrais sont affichés dessous */
 	tidy?: (text: string) => string;
@@ -423,7 +423,7 @@ ${toolDocs}`;
 			}
 
 			// Changement annoncé mais pas fait : l'IA doit appeler l'outil, ou ne pas l'annoncer (une seule relance)
-			const claim = !toolCalls.length && !changed && !checked ? mode?.check?.(cleanText) : undefined;
+			const claim = !toolCalls.length && !changed && !checked ? mode?.check?.(cleanText, executedTools.length === 0) : undefined;
 			if (claim) {
 				checked = true;
 				maxTurns++;
@@ -438,7 +438,7 @@ ${toolDocs}`;
 			// Si aucun outil de lecture n'est demandé, ou si les tours sont épuisés, c'est la réponse finale
 			if (readCalls.length === 0 || currentTurn >= maxTurns) {
 				finalAnswerText = cleanText || JsonUtils.extractToolCallsFromText(currentTurnOutput).cleanText;
-				if (checked && mode?.undone && !changed && mode.check?.(cleanText)) finalAnswerText += `\n\n${mode.undone}`;
+				if (checked && mode?.undone && !changed && !toolCalls.length && mode.check?.(cleanText, executedTools.length === 0)) finalAnswerText += `\n\n${mode.undone}`;
 				break;
 			}
 

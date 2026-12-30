@@ -2,6 +2,7 @@ import { Menu, Notice, setIcon } from 'obsidian';
 import { t } from '../i18n';
 import type SecondBrainPlugin from '../main';
 import { PlacedBlock } from '../models/dayPlanner';
+import { plainLinks } from '../utils/text';
 import { DurationsModal } from '../modals/durationsModal';
 import { DayPlannerDurations } from '../services/dayPlannerDurations';
 import { DayPlannerService, blockTime } from '../services/dayPlannerService';
@@ -108,11 +109,11 @@ export class DayPlanCard {
 			const row = list.createDiv({ cls: 'sbm-plan-agenda-row' });
 			row.toggleClass('is-past', this.isToday() && block.end < minutes);
 			row.createSpan({ cls: 'sbm-plan-agenda-time', text: blockTime(block) });
-			row.createSpan({ cls: 'sbm-plan-agenda-title', text: block.label });
+			row.createSpan({ cls: 'sbm-plan-agenda-title', text: plainLinks(block.label) });
 			if (block.raw) continue;
 			const more = row.createEl('button', { cls: 'sbm-plan-row-more clickable-icon' });
 			setIcon(more, 'more-horizontal');
-			more.setAttribute('aria-label', t('planner.more', { label: block.label }));
+			more.setAttribute('aria-label', t('planner.more', { label: plainLinks(block.label) }));
 			more.addEventListener('click', (evt) => openPlanBlockMenu(this.plugin, block, this.day(), evt));
 		}
 		if (!record.blocks.length) this.body.createDiv({ cls: 'sbm-plan-empty', text: t('planner.empty') });

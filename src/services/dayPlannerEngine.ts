@@ -56,6 +56,8 @@ const COOKING = /^(cuisine|cuisiner|cook|cooking)$/;
 /** Repas prévu : le plugin demande s'il est déjà pris, il ne le devine pas. */
 export const isMeal = (label: string): boolean => /petit[- ]dejeuner|breakfast/.test(fold(label)) || MEALS.test(words(label)[0] ?? '');
 
+export const labelWords = (label: string): string[] => words(label);
+
 const words = (label: string): string[] =>
 	(fold(label.replace(/(^|\s)#\S+/g, ' ')).match(/[a-z0-9]+(?:-[a-z0-9]+)*/g) ?? []).filter(w => w.length >= 4).map(w => w.replace(/s$/, ''));
 
@@ -139,13 +141,13 @@ export function constrainedBlocks(blocks: PlanBlock[], constraints: DayConstrain
 		id: `${ADD}${fold(a.label)}`,
 		label: a.label,
 		kind: a.essential ? 'essential' : 'flexible',
-		start: a.start ?? Math.max(a.earliest ?? 0, Math.min(now, a.latest !== undefined ? a.latest - a.duration : now), 9 * 60),
+		start: a.start ?? a.around ?? Math.max(a.earliest ?? 0, Math.min(now, a.latest !== undefined ? a.latest - a.duration : now), 9 * 60),
 		duration: a.duration,
 		min: a.duration,
 		earliest: a.earliest,
 		// Sans heure donnée, tout le reste de la journée convient
-		latest: a.latest ?? (a.start === undefined ? 24 * 60 : undefined),
-		...(a.start === undefined ? { floating: true } : { pinned: true })
+		latest: a.latest ?? (a.start !== undefined ? undefined : a.around !== undefined ? 29 * 60 : 24 * 60),
+		...(a.start !== undefined ? { pinned: true } : a.around !== undefined ? { anytime: true } : { floating: true })
 	}));
 	return out.sort((a, b) => a.start - b.start || a.duration - b.duration);
 }
@@ -164,7 +166,7 @@ function notedBy(b: PlanBlock, noted: BusyItem[]): BusyItem[] {
 const isNoted = (b: PlanBlock, noted: BusyItem[]): boolean => notedBy(b, noted).length > 0;
 
 /** Blocs de la semaine type qui valent aujourd'hui (« avec sport », « sans sport »). */
-function activeWeek(input: PlanInput): PlanBlock[] {
+export function activeWeek(input: Pick<PlanInput, 'blocks' | 'busy' | 'constraints' | 'removed' | 'done'>): PlanBlock[] {
 	const removed = new Set((input.removed ?? []).map(baseId));
 	const done = new Set((input.done ?? []).map(baseId));
 	const noted = [...input.busy, ...(input.constraints?.busy ?? [])];
@@ -380,12 +382,15 @@ export function planDay(input: PlanInput): PlanResult {
 	// les ajouts sans heure ensuite, dans le premier trou assez grand
 	const at = (b: PlanBlock) => placed.find(p => p.id === b.id);
 	const flexible = todo.filter(x => x.kind === 'flexible' && !pinned.has(x.id));
+	// Un ajout sans heure ne passe pas avant le lever d'un jour à venir
+	const wake = template.filter(b => b.kind === 'essential' && !b.id.startsWith(ADD)).map(at).filter((p): p is PlacedBlock => !!p).sort((a, b) => a.start - b.start)[0];
+	const up = wake && wake.start >= now && wake.start < 12 * 60 ? wake.end : now;
 	for (const b of [...flexible.filter(x => !x.floating), ...flexible.filter(x => x.floating)]) {
 		const index = template.indexOf(b);
 		const before = b.floating ? [] : template.slice(0, index).filter(x => !x.floating).map(at).filter((p): p is PlacedBlock => !!p && p.kind !== 'filler');
 		const next = b.floating ? undefined : template.slice(index + 1).filter(x => !x.floating && x.kind === 'essential' && x.duration > 0).map(at).find(p => p && p.start >= b.start);
 		const { from, to } = bounds(b);
-		const lo = Math.max(from, now, ...before.map(p => p.end));
+		const lo = Math.max(from, b.floating ? up : now, ...before.map(p => p.end));
 		const limit = Math.min(to, dayEnd);
 		const search = (start: number, end: number): [number, number] | null => {
 			for (let duration = b.duration; duration >= b.min && duration > 0; duration -= STEP) {

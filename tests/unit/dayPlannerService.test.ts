@@ -576,7 +576,9 @@ describe('DayPlannerService.run', () => {
 		expect(content).toContain('- 14:00 - 15:30 Projet');
 		expect(content.match(/Projet/g)).toHaveLength(1);
 		await say('si, fini');
-		expect((await say('remets le projet')).text).toMatch(/Projet : pas placé|Projet: not placed/);
+		// Redemandé : une nouvelle ligne plus tard, celle du premier passage reste
+		expect((await say('remets le projet')).text).toMatch(/Projet, 14:45/);
+		expect(content.match(/Projet/g)).toHaveLength(2);
 	});
 
 	it('ne confond pas une ligne de l’utilisateur avec un bloc effacé du même nom', async () => {
