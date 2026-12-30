@@ -281,6 +281,25 @@ describe('Mini-bouton du milieu : déplacer en poussant, à durée constante', (
 		]);
 	});
 
+	it('ne pousse pas les blocs affichés à côté de lui, dans un sens comme dans l’autre', () => {
+		const cote = [
+			block('courses', h(11, 5), h(12, 40)),
+			block('développement', h(12, 45), h(14, 15)),
+			block('ménage', h(12, 45), h(13, 5)),
+			block('déjeuner', h(13, 5), h(13, 35)),
+			block('jeux', h(14, 15), h(14, 45)),
+			block('forum', h(14, 45), h(15, 45))
+		];
+		expect(resolveMovePush(cote, 'développement', h(13, 15), h(14, 45))).toEqual([
+			{ key: 'jeux', start: h(14, 45), end: h(15, 15) },
+			{ key: 'forum', start: h(15, 15), end: h(16, 15) }
+		]);
+		expect(resolveMovePush(cote, 'développement', h(12, 15), h(13, 45))).toEqual([{ key: 'courses', start: h(10, 40), end: h(12, 15) }]);
+		// Dans la colonne de droite, le ménage pousse le déjeuner, pas le développement
+		expect(resolveMovePush(cote, 'ménage', h(12, 55), h(13, 15)).map(s => s.key)).toEqual(['déjeuner']);
+		expect(resolveEdgePush(cote, 'développement', h(14, 30), 'down').map(s => s.key)).toEqual(['jeux', 'forum']);
+	});
+
 	it('s’arrête dès qu’un bloc a la place', () => {
 		const espace = [block('tiré', h(10), h(11)), block('loin', h(15), h(16))];
 		expect(resolveMovePush(espace, 'tiré', h(11), h(12))).toEqual([]);

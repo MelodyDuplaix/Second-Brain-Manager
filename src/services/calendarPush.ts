@@ -108,13 +108,22 @@ export function resolveEdgePush(
 		if (pulled) return [pulled];
 	}
 
+	return pushAway(others, up ? dragged.start : draggedEnd, edge, up, bounds);
+}
+
+/**
+ * Décale les blocs situés au-delà d'un bord qui passe de `was` à `edge`, juste ce qu'il faut et à
+ * durée constante. Un bloc ne cède qu'à ceux qui étaient avant lui dans le sens de la poussée : ceux
+ * qui se chevauchaient déjà ne se poussent pas.
+ */
+function pushAway(others: ReadonlyArray<PushBlock & { busyEnd: number }>, was: number, edge: number, up: boolean, bounds: PushBounds): PushShift[] {
 	const shifts: PushShift[] = [];
 	if (up) {
 		const candidates = others
-			.filter(b => b.busyEnd <= dragged.start)
+			.filter(b => b.busyEnd <= was)
 			.sort((a, b) => b.busyEnd - a.busyEnd || b.start - a.start);
 		// Débuts avant et après la poussée : un bloc ne cède qu'à ceux qui étaient après lui
-		const placed = [{ was: dragged.start, now: edge }];
+		const placed = [{ was, now: edge }];
 		for (const block of candidates) {
 			const ceiling = Math.min(...placed.filter(p => p.was >= block.busyEnd).map(p => p.now));
 			const delta = block.movable ? Math.min(block.busyEnd - ceiling, block.start - bounds.min) : 0;
@@ -125,9 +134,9 @@ export function resolveEdgePush(
 	}
 
 	const candidates = others
-		.filter(b => b.start >= draggedEnd)
+		.filter(b => b.start >= was)
 		.sort((a, b) => a.start - b.start || a.end - b.end);
-	const placed = [{ was: draggedEnd, now: edge }];
+	const placed = [{ was, now: edge }];
 	for (const block of candidates) {
 		const floor = Math.max(...placed.filter(p => p.was <= block.start).map(p => p.now));
 		const delta = block.movable ? Math.min(floor - block.start, bounds.max - block.busyEnd) : 0;
@@ -236,10 +245,10 @@ function pullNeighbour(others: readonly PushBlock[], dragged: PushBlock, edge: n
  * Mini-bouton du milieu : le bloc se déplace à durée constante et pousse devant lui les blocs
  * qu'il rencontre, eux aussi à durée constante.
  *
- * Seuls les blocs situés devant lui, dans le sens du déplacement, sont candidats ; ceux qu'il
- * quitte derrière lui ne sont pas rappelés. Comme pour `resolveEdgePush`, le calcul repart des
- * positions d'origine, et la chaîne s'arrête au premier bloc qui a la place, au premier bloc non
- * déplaçable et au bord de la journée.
+ * Seuls les blocs situés devant lui, dans le sens du déplacement, sont poussés : ni ceux qu'il
+ * quitte derrière lui, ni ceux qu'il chevauchait déjà, affichés côte à côte. Comme pour
+ * `resolveEdgePush`, le calcul repart des positions d'origine, un bloc non déplaçable reste en
+ * place et aucun bloc ne sort de la journée.
  *
  * @param newStart nouveau début du bloc déplacé
  * @param newEnd   nouvelle fin du bloc déplacé (même durée)
@@ -253,42 +262,10 @@ export function resolveMovePush(
 ): PushShift[] {
 	const dragged = blocks.find(b => b.key === draggedKey);
 	if (!dragged || newStart === dragged.start) return [];
-	const others = blocks.filter(b => b.key !== draggedKey);
-	const shifts: PushShift[] = [];
-
-	if (newStart > dragged.start) {
-		// Vers le bas : tout ce qui commençait à partir de lui
-		const candidates = others
-			.filter(b => b.start >= dragged.start)
-			.sort((a, b) => a.start - b.start || a.end - b.end);
-
-		let floor = newEnd;
-		for (const block of candidates) {
-			if (block.start >= floor) break;
-			if (!block.movable) break;
-			const duration = block.end - block.start;
-			const start = Math.min(floor, bounds.max - duration);
-			if (start <= block.start) break;
-			shifts.push({ key: block.key, start, end: start + duration });
-			floor = start + duration;
-		}
-		return shifts;
-	}
-
-	// Vers le haut : tout ce qui finissait jusqu'à lui
-	const candidates = others
-		.filter(b => b.end <= dragged.end)
-		.sort((a, b) => b.end - a.end || b.start - a.start);
-
-	let ceiling = newStart;
-	for (const block of candidates) {
-		if (block.end <= ceiling) break;
-		if (!block.movable) break;
-		const duration = block.end - block.start;
-		const end = Math.max(ceiling, bounds.min + duration);
-		if (end >= block.end) break;
-		shifts.push({ key: block.key, start: end - duration, end });
-		ceiling = end - duration;
-	}
-	return shifts;
+	const others = blocks
+		.filter(b => b.key !== draggedKey)
+		.map(b => ({ ...b, busyEnd: occupiedEnd(b, blocks) }));
+	return newStart > dragged.start
+		? pushAway(others, occupiedEnd(dragged, blocks), newEnd, false, bounds)
+		: pushAway(others, dragged.start, newStart, true, bounds);
 }
