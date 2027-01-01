@@ -7328,8 +7328,20 @@ textarea.sbm-prompt-input-field {
 	--tcal-surface: color-mix(in srgb, var(--text-normal) 6%, var(--tcal-bg));
 	--tcal-surface-strong: color-mix(in srgb, var(--text-normal) 14%, var(--tcal-bg));
 	--tcal-line: color-mix(in srgb, var(--text-normal) 9%, transparent);
-	--tcal-control: 26px;
+	--tcal-control: 30px;
 	--tcal-pad: 16px;
+	/* Densité (réglage « Apparence ») : multiplie les espacements verticaux. Compacte = 1. */
+	--tcal-space: 1.4;
+}
+
+body.sbm-density-compact :is(.sbm-tcal, .sbm-tcal-ghost, .sbm-tcal-peek, .sbm-tcal-filter-pop) {
+	--tcal-control: 26px;
+	--tcal-space: 1;
+}
+
+body.sbm-density-dense :is(.sbm-tcal, .sbm-tcal-ghost, .sbm-tcal-peek, .sbm-tcal-filter-pop) {
+	--tcal-control: 24px;
+	--tcal-space: 0.55;
 }
 
 .sbm-tcal {
@@ -7348,7 +7360,7 @@ textarea.sbm-prompt-input-field {
 }
 
 /* Au doigt : des cibles plus hautes, le même dessin */
-.sbm-tcal.is-touch-ui {
+body .sbm-tcal.is-touch-ui.is-touch-ui {
 	--tcal-control: 36px;
 }
 
@@ -7379,15 +7391,15 @@ textarea.sbm-prompt-input-field {
 	flex-shrink: 0;
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
-	padding: 12px var(--tcal-pad) 8px;
+	gap: calc(8px * var(--tcal-space));
+	padding: calc(12px * var(--tcal-space)) var(--tcal-pad) calc(8px * var(--tcal-space));
 }
 
 /* En barre latérale, la hauteur va à la journée : haut resserré */
 .sbm-tcal.is-compact .sbm-tcal-top {
-	gap: 5px;
-	padding-top: 8px;
-	padding-bottom: 5px;
+	gap: calc(5px * var(--tcal-space));
+	padding-top: calc(8px * var(--tcal-space));
+	padding-bottom: calc(5px * var(--tcal-space));
 }
 
 .sbm-tcal.is-compact .sbm-tcal-title {
@@ -7954,7 +7966,7 @@ textarea.sbm-prompt-input-field {
 	top: 0;
 	z-index: 2;
 	min-height: 32px;
-	margin-bottom: 8px;
+	margin-bottom: calc(8px * var(--tcal-space));
 	border: 1px dashed var(--text-faint);
 	border-radius: 8px;
 	font-size: 0.88em;
@@ -8026,7 +8038,7 @@ textarea.sbm-prompt-input-field {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	padding: 3px 0 5px;
+	padding: calc(3px * var(--tcal-space)) 0 calc(5px * var(--tcal-space));
 	border-radius: 9px;
 	line-height: 1.2;
 	cursor: pointer;
@@ -8099,7 +8111,7 @@ textarea.sbm-prompt-input-field {
 
 .sbm-tcal-mini {
 	flex-shrink: 0;
-	margin-bottom: 4px;
+	margin-bottom: calc(4px * var(--tcal-space));
 	animation: sbm-tcal-drop-in 0.18s ease-out;
 }
 
@@ -8199,7 +8211,7 @@ textarea.sbm-prompt-input-field {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 2px 14px;
-	padding: 0 0 5px;
+	padding: 0 0 calc(5px * var(--tcal-space));
 	background: var(--tcal-bg);
 }
 
@@ -8259,14 +8271,14 @@ textarea.sbm-prompt-input-field {
 }
 
 .sbm-tcal-tray {
-	margin-bottom: 8px;
-	padding: 4px 8px;
+	margin-bottom: calc(8px * var(--tcal-space));
+	padding: calc(4px * var(--tcal-space)) 8px;
 	border-radius: 10px;
 	background: var(--tcal-surface);
 }
 
 .sbm-tcal-tray-section {
-	margin-bottom: 12px;
+	margin-bottom: calc(12px * var(--tcal-space));
 }
 
 .sbm-tcal-tray-section .sbm-tcal-tray {
@@ -8358,14 +8370,14 @@ body.sbm-tasks-by-priority .sbm-tcal-chip.prio-lowest { --chip-accent: var(--tca
 	align-items: flex-start;
 	gap: 6px;
 	margin: 0 -6px;
-	padding: 4px 6px;
+	padding: calc(4px * var(--tcal-space)) 6px;
 	border-radius: 8px;
 }
 
 .sbm-tcal.is-touch-ui .sbm-tcal-chip.variant-card,
 .sbm-tcal.is-touch-ui .sbm-tcal-chip.variant-row {
-	padding-top: 7px;
-	padding-bottom: 7px;
+	padding-top: max(5px, calc(7px * var(--tcal-space)));
+	padding-bottom: max(5px, calc(7px * var(--tcal-space)));
 }
 
 .sbm-tcal-chip.variant-card:hover,
@@ -8429,7 +8441,7 @@ body.sbm-tasks-by-priority .sbm-tcal-chip.prio-lowest { --chip-accent: var(--tca
 .sbm-tcal-chip.variant-mini {
 	align-items: flex-start;
 	gap: 5px;
-	padding: 2px 5px;
+	padding: calc(2px * var(--tcal-space)) 5px;
 	border-radius: 5px;
 	font-size: 0.82em;
 }
@@ -8790,7 +8802,7 @@ body.sbm-tasks-by-priority .sbm-tcal-chip.prio-lowest { --chip-accent: var(--tca
 	position: sticky;
 	top: 0;
 	z-index: 2;
-	padding: 8px 0 6px;
+	padding: calc(8px * var(--tcal-space)) 0 calc(6px * var(--tcal-space));
 	font-weight: 600;
 	color: var(--text-muted);
 	background: var(--tcal-bg);
@@ -8801,7 +8813,7 @@ body.sbm-tasks-by-priority .sbm-tcal-chip.prio-lowest { --chip-accent: var(--tca
 }
 
 .sbm-tcal-agenda-day {
-	padding: 8px 0 9px;
+	padding: calc(8px * var(--tcal-space)) 0 calc(9px * var(--tcal-space));
 	border-bottom: 1px solid var(--tcal-line);
 }
 
@@ -8841,7 +8853,7 @@ body.sbm-tasks-by-priority .sbm-tcal-chip.prio-lowest { --chip-accent: var(--tca
 
 /* Jour vide : une ligne discrète, qui reste une cible de dépôt et garde son bouton « + » */
 .sbm-tcal-agenda-day.is-empty {
-	padding: 3px 0;
+	padding: calc(3px * var(--tcal-space)) 0;
 }
 
 .sbm-tcal-agenda-day.is-empty .sbm-tcal-agenda-rel {
@@ -8864,7 +8876,7 @@ body.sbm-tasks-by-priority .sbm-tcal-chip.prio-lowest { --chip-accent: var(--tca
 	align-items: center;
 	gap: 8px;
 	height: auto;
-	padding: 3px 0;
+	padding: calc(3px * var(--tcal-space)) 0;
 	border: none;
 	font-size: 0.88em;
 	font-weight: 400;
@@ -8900,8 +8912,8 @@ body.sbm-tasks-by-priority .sbm-tcal-chip.prio-lowest { --chip-accent: var(--tca
 }
 
 .sbm-tcal-agenda-plan {
-	margin-top: 6px;
-	padding: 6px 8px;
+	margin-top: calc(6px * var(--tcal-space));
+	padding: calc(6px * var(--tcal-space)) 8px;
 	border: 1px dashed var(--tcal-surface-strong);
 	border-radius: 8px;
 	font-size: 0.9em;
@@ -8951,7 +8963,7 @@ body.sbm-tasks-by-priority .sbm-tcal-chip.prio-lowest { --chip-accent: var(--tca
 }
 
 .sbm-tcal-weekdays > div {
-	padding: 4px 8px;
+	padding: calc(4px * var(--tcal-space)) 8px;
 	font-size: 0.82em;
 	color: var(--text-muted);
 }
@@ -8992,7 +9004,7 @@ body.sbm-tasks-by-priority .sbm-tcal-chip.prio-lowest { --chip-accent: var(--tca
 	position: relative;
 	min-width: 0;
 	min-height: 110px;
-	padding: 4px 4px 8px;
+	padding: calc(4px * var(--tcal-space)) 4px calc(8px * var(--tcal-space));
 	border-left: 1px solid var(--tcal-line);
 }
 
@@ -9050,7 +9062,7 @@ body.sbm-tasks-by-priority .sbm-tcal-chip.prio-lowest { --chip-accent: var(--tca
 .sbm-tcal-cell-list {
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
+	gap: calc(2px * var(--tcal-space));
 }
 
 .sbm-tcal.is-medium .sbm-tcal-weeknum,
@@ -9122,7 +9134,7 @@ body.sbm-tasks-by-priority .sbm-tcal-chip.prio-lowest { --chip-accent: var(--tca
 
 .sbm-tcal-tg-dayhead {
 	min-width: 0;
-	padding: 2px 6px 6px;
+	padding: calc(2px * var(--tcal-space)) 6px calc(6px * var(--tcal-space));
 	border-radius: 8px;
 }
 
@@ -9189,18 +9201,18 @@ body.sbm-tasks-by-priority .sbm-tcal-chip.prio-lowest { --chip-accent: var(--tca
 	gap: 1px;
 	min-width: 0;
 	min-height: 28px;
-	padding: 3px 2px 5px;
+	padding: calc(3px * var(--tcal-space)) 2px calc(5px * var(--tcal-space));
 }
 
 .sbm-tcal-tg.is-single .sbm-tcal-tg-allday-cell {
-	gap: 2px;
+	gap: calc(2px * var(--tcal-space));
 	min-height: 40px;
-	padding: 8px 34px 8px 0;
+	padding: calc(8px * var(--tcal-space)) 34px calc(8px * var(--tcal-space)) 0;
 }
 
 .sbm-tcal-tg.is-single .sbm-tcal-chip.variant-mini {
 	gap: 8px;
-	padding: 2px 6px;
+	padding: calc(2px * var(--tcal-space)) 6px;
 	font-size: 1em;
 }
 
@@ -9217,8 +9229,8 @@ body.sbm-tasks-by-priority .sbm-tcal-chip.prio-lowest { --chip-accent: var(--tca
 .sbm-tcal.is-compact .sbm-tcal-tg.is-single .sbm-tcal-tg-allday-cell {
 	gap: 0;
 	min-height: 34px;
-	padding-top: 4px;
-	padding-bottom: 4px;
+	padding-top: calc(4px * var(--tcal-space));
+	padding-bottom: calc(4px * var(--tcal-space));
 	justify-content: center;
 }
 
@@ -9408,7 +9420,7 @@ body.sbm-tasks-by-priority .sbm-tcal-chip.prio-lowest { --chip-accent: var(--tca
 	align-content: flex-start;
 	column-gap: 6px;
 	height: 100%;
-	padding: 4px 10px;
+	padding: calc(4px * var(--tcal-space)) 10px;
 	overflow: hidden;
 }
 
@@ -9923,7 +9935,7 @@ body.sbm-tcal-dragging.sbm-tcal-dragging {
 	z-index: var(--layer-tooltip, 9999);
 	width: max-content;
 	max-width: min(340px, calc(100vw - 16px));
-	padding: 10px 12px;
+	padding: calc(10px * var(--tcal-space)) 12px;
 	border-radius: 10px;
 	background: var(--tcal-surface);
 	box-shadow: 0 0 0 1px var(--tcal-line), 0 10px 30px rgba(0, 0, 0, 0.25);
@@ -10626,7 +10638,16 @@ body:is(.sbm-density-compact, .sbm-density-dense) .sbm-tcal {
 /* ----- Fenêtres de saisie du calendrier : entrée, événement, tâche ----- */
 
 .modal.sbm-form-modal {
+	--form-space: 1.3;
 	width: min(440px, 94vw);
+}
+
+body.sbm-density-compact .modal.sbm-form-modal {
+	--form-space: 1;
+}
+
+body.sbm-density-dense .modal.sbm-form-modal {
+	--form-space: 0.7;
 }
 
 .modal.sbm-form-modal .modal-title {
@@ -10639,7 +10660,7 @@ body:is(.sbm-density-compact, .sbm-density-dense) .sbm-tcal {
 	align-items: center;
 	gap: 7px;
 	min-height: 26px;
-	margin-bottom: 10px;
+	margin-bottom: calc(10px * var(--form-space));
 	font-size: var(--font-ui-smaller);
 	color: var(--text-muted);
 }
@@ -10676,7 +10697,7 @@ body:is(.sbm-density-compact, .sbm-density-dense) .sbm-tcal {
 .sbm-entry-form {
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
+	gap: calc(12px * var(--form-space));
 }
 
 /* Jour plus large que les heures ; en trop étroit, il passe seul sur sa ligne */
@@ -10981,7 +11002,7 @@ body.is-mobile .modal.sbm-form-modal button.sbm-new-task-chip {
 	z-index: var(--layer-popover, 30);
 	overflow-y: auto;
 	scrollbar-width: thin;
-	padding: 12px 14px 14px;
+	padding: calc(12px * var(--tcal-space)) 14px calc(14px * var(--tcal-space));
 	border-radius: 12px;
 	background: var(--tcal-surface);
 	box-shadow: 0 0 0 1px var(--tcal-line), 0 14px 40px rgba(0, 0, 0, 0.35);
@@ -11042,8 +11063,8 @@ body.is-mobile .modal.sbm-form-modal button.sbm-new-task-chip {
 }
 
 .sbm-tcal-filter-section {
-	margin-top: 12px;
-	padding-top: 12px;
+	margin-top: calc(12px * var(--tcal-space));
+	padding-top: calc(12px * var(--tcal-space));
 	border-top: 1px solid var(--tcal-line);
 }
 
@@ -11055,7 +11076,7 @@ body.is-mobile .modal.sbm-form-modal button.sbm-new-task-chip {
 .sbm-tcal-filter-section-title {
 	display: flex;
 	align-items: center;
-	margin-bottom: 8px;
+	margin-bottom: calc(8px * var(--tcal-space));
 	font-weight: 600;
 }
 
@@ -11072,7 +11093,7 @@ body.is-mobile .modal.sbm-form-modal button.sbm-new-task-chip {
 .sbm-tcal-filter-chips {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 6px;
+	gap: calc(6px * var(--tcal-space));
 }
 
 .sbm-tcal-filter-chips:empty {
@@ -11083,7 +11104,7 @@ body.is-mobile .modal.sbm-form-modal button.sbm-new-task-chip {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	height: 26px;
+	height: var(--tcal-control);
 	padding: 0 11px;
 	border: none;
 	border-radius: 999px;
