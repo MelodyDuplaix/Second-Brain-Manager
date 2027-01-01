@@ -2,6 +2,8 @@ import { t } from '../i18n';
 import { App, Menu, Modal, Platform, setIcon } from 'obsidian';
 import type SecondBrainPlugin from '../main';
 import { ModelPickerModal } from './modelPickerModal';
+import { renderModelButton } from '../views/modelButton';
+import { modelLabel } from '../services/modelChoice';
 import type { LLMProvider } from '../models/llm';
 import { REFERENCE_ICONS, REFERENCE_LABELS, ReferenceKind } from '../models/prompt';
 import type { DestinationChoice, PromptSessionUI } from '../services/prompts/promptRunner';
@@ -22,7 +24,7 @@ export class NoteActionModal extends Modal {
 	private currentResult = '';
 	private isLoading = false;
 	private currentModel: string;
-	private currentProvider?: LLMProvider;
+	private currentProvider: LLMProvider;
 	private generation = 0;
 	private readonly touch = Platform.isMobile;
 
@@ -527,15 +529,12 @@ export class NoteActionModal extends Modal {
 
 	private updateModelBtn(): void {
 		if (!this.modelBtnEl) return;
-		this.modelBtnEl.empty();
-		setIcon(this.modelBtnEl.createSpan({ cls: 'sbm-model-badge-icon' }), 'bot');
-		this.modelBtnEl.createSpan({ cls: 'sbm-model-btn-name' }).textContent = this.currentModel;
-		this.modelBtnEl.createSpan({ cls: 'sbm-model-btn-chevron' }).textContent = ' ▾';
+		renderModelButton(this.modelBtnEl, { provider: this.currentProvider, model: this.currentModel });
 	}
 
 	private updateHeaderModelBadge(): void {
 		if (!this.headerModelBadgeEl) return;
-		this.headerModelBadgeEl.textContent = `⚡ ${this.currentModel}`;
+		this.headerModelBadgeEl.textContent = `⚡ ${modelLabel({ provider: this.currentProvider, model: this.currentModel })}`;
 	}
 
 	private openModelPicker(): void {
@@ -543,12 +542,12 @@ export class NoteActionModal extends Modal {
 			this.app,
 			this.plugin,
 			(selected) => {
-				this.currentModel = selected.name;
+				this.currentModel = selected.model;
 				this.currentProvider = selected.provider;
 				this.updateModelBtn();
 				this.updateHeaderModelBadge();
 			},
-			false
+			{ current: { provider: this.currentProvider, model: this.currentModel }, saveToSettings: false }
 		).open();
 	}
 }

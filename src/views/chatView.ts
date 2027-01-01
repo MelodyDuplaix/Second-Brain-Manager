@@ -1,6 +1,6 @@
 import { markInlineTaskLists } from '../utils/inlineTaskLists';
 import { t } from '../i18n';
-import { ItemView, WorkspaceLeaf, Notice, MarkdownRenderer, MarkdownView, Menu, normalizePath, TFile, TFolder, setIcon } from 'obsidian';
+import { ItemView, WorkspaceLeaf, Notice, MarkdownRenderer, MarkdownView, Menu, normalizePath, Platform, TFile, TFolder, setIcon } from 'obsidian';
 import { ChatMessage, LLMConfig } from '../models/llm';
 import type { CreateNoteActionProposal } from '../models/actions';
 import { AgentOrchestrator } from '../services/agentOrchestrator';
@@ -12,7 +12,7 @@ import { TaskMutator } from '../mutators/taskMutator';
 import { VaultContextService } from '../services/vaultContextService';
 import { ContextPickerModal, ContextItem } from '../modals/contextPickerModal';
 import { IncludeExcludedFolderModal } from '../modals/includeExcludedFolderModal';
-import { ModelPickerModal } from '../modals/modelPickerModal';
+import { addModelButton } from './modelButton';
 import { SecretsManagementModal } from '../modals/secretsManagementModal';
 import { AudioRecorderService } from '../services/audioRecorderService';
 import { SpeechToTextService } from '../services/speechToTextService';
@@ -317,19 +317,10 @@ export class ChatView extends ItemView {
 
 		const inputLeftActions = inputBottomBar.createDiv({ cls: 'sbm-input-left-actions' });
 
-		const currentModelBtn = inputLeftActions.createEl('button', {
-			cls: 'sbm-input-model-btn',
-			text: `⚡ ${this.plugin.settings.llmModel || this.plugin.settings.llmProvider} ▾`
+		addModelButton(this, inputLeftActions, this.plugin, () => {
+			// Retour à la saisie, sauf sur téléphone où le clavier s'ouvrirait
+			if (!Platform.isMobile) this.textareaEl?.focus();
 		});
-		currentModelBtn.title = t('chat.modelTooltip');
-
-		const openModelModal = () => {
-			new ModelPickerModal(this.app, this.plugin, (selected) => {
-				currentModelBtn.setText(`⚡ ${selected.name} ▾`);
-			}).open();
-		};
-
-		currentModelBtn.addEventListener('click', openModelModal);
 
 		const voiceBtn = inputLeftActions.createEl('button', {
 			cls: 'sbm-input-voice-btn'

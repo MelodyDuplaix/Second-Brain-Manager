@@ -5,7 +5,7 @@ import { ObsidianTask } from '../models/task';
 import { MatrixFeature } from '../adapters/matrixAdapter';
 import { MorningBriefingService, BriefingVaultData, RECOVERY_THRESHOLDS, isNothingToSay, mayBeLabel, mayBeNothingToSay, splitBriefingWord } from '../services/morningBriefingService';
 import { SecretsManagementModal } from '../modals/secretsManagementModal';
-import { ModelPickerModal } from '../modals/modelPickerModal';
+import { addModelButton } from './modelButton';
 import { ContextPickerModal, ContextItem } from '../modals/contextPickerModal';
 import { VaultContextService } from '../services/vaultContextService';
 import { CalendarTaskSyncService } from '../services/calendarTaskSyncService';
@@ -737,16 +737,7 @@ export class BriefingView extends ItemView {
 		// 3. Barre d'outils inférieure : modèle utilisé et envoi
 		const bottomBar = inputCard.createDiv({ cls: 'sbm-input-bottom-bar' });
 		const leftActions = bottomBar.createDiv({ cls: 'sbm-input-left-actions' });
-		const modelBtn = leftActions.createEl('button', {
-			cls: 'sbm-input-model-btn',
-			text: `⚡ ${this.plugin.settings.llmModel || this.plugin.settings.llmProvider} ▾`
-		});
-		modelBtn.title = t('brief.modelTooltip');
-		modelBtn.addEventListener('click', () => {
-			new ModelPickerModal(this.app, this.plugin, (selected) => {
-				modelBtn.setText(`⚡ ${selected.name} ▾`);
-			}).open();
-		});
+		addModelButton(this, leftActions, this.plugin);
 
 		const submitBtn = bottomBar.createEl('button', {
 			cls: 'sbm-chat-send-btn mod-cta'

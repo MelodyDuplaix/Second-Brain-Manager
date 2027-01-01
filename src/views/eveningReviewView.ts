@@ -8,7 +8,7 @@ import { TaskCardWidget } from './taskCardWidget';
 import { prioritizeTasks } from '../services/ruleStyling';
 import { EveningReviewService, EveningVaultData } from '../services/eveningReviewService';
 import { SecretsManagementModal } from '../modals/secretsManagementModal';
-import { ModelPickerModal } from '../modals/modelPickerModal';
+import { addModelButton } from './modelButton';
 import { ChatMessage } from '../models/llm';
 import SecondBrainPlugin from '../main';
 import { renderBriefingTuneBar } from './briefingTuneBar';
@@ -475,16 +475,7 @@ export class EveningReviewView extends ItemView {
 		// 3. Barre d'outils inférieure : modèle utilisé et envoi
 		const bottomBar = inputCard.createDiv({ cls: 'sbm-input-bottom-bar' });
 		const leftActions = bottomBar.createDiv({ cls: 'sbm-input-left-actions' });
-		const modelBtn = leftActions.createEl('button', {
-			cls: 'sbm-input-model-btn',
-			text: `⚡ ${this.plugin.settings.llmModel || this.plugin.settings.llmProvider} ▾`
-		});
-		modelBtn.title = t('brief.modelTooltip');
-		modelBtn.addEventListener('click', () => {
-			new ModelPickerModal(this.app, this.plugin, (selected) => {
-				modelBtn.setText(`⚡ ${selected.name} ▾`);
-			}).open();
-		});
+		addModelButton(this, leftActions, this.plugin);
 
 		const submitBtn = bottomBar.createEl('button', {
 			cls: 'sbm-chat-send-btn mod-cta'
