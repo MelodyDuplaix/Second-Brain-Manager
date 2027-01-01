@@ -1252,7 +1252,7 @@ export class TaskCalendarView extends ItemView {
 	}
 
 	private showPeek(anchor: HTMLElement, fill: (el: HTMLElement) => void): void {
-		if (this.drag || !anchor.isConnected) return;
+		if (this.isBusy() || !anchor.isConnected) return;
 		if (this.peekEl && this.peekEl.doc !== anchor.doc) {
 			this.peekEl.remove();
 			this.peekEl = null;
@@ -3774,6 +3774,12 @@ export class TaskCalendarView extends ItemView {
 		doc.addEventListener('keydown', this.onGridKey, true);
 	}
 
+	/** Le créneau se trace : les blocs qu'il traverse ne réagissent plus au survol. */
+	private beginSelecting(): void {
+		this.hidePeek();
+		this.rootEl.addClass('is-selecting');
+	}
+
 	/** Appui long sur un créneau vide : la sélection suit désormais le doigt. */
 	private startTouchSelection(sel: GridSelection): void {
 		sel.holdTimer = undefined;
@@ -3783,6 +3789,7 @@ export class TaskCalendarView extends ItemView {
 			return;
 		}
 		sel.moved = true;
+		this.beginSelecting();
 		this.drawSelection();
 		sel.box?.addClass('is-touch-selecting');
 		if (navigator.vibrate) {
@@ -3803,6 +3810,7 @@ export class TaskCalendarView extends ItemView {
 			}
 			if (Math.abs(e.clientY - sel.startY) < 6) return;
 			sel.moved = true;
+			this.beginSelecting();
 		}
 		e.preventDefault();
 		if (sel.pointerType !== 'mouse' && viewShifted(sel.viewLeft, this.viewLeft())) {
@@ -3832,6 +3840,7 @@ export class TaskCalendarView extends ItemView {
 			return;
 		}
 		this.detachSelectListeners(sel.doc);
+		this.rootEl.removeClass('is-selecting');
 		if (sel.scrollRaf) (sel.doc.defaultView ?? window).cancelAnimationFrame(sel.scrollRaf);
 		sel.scrollRaf = undefined;
 		// Souris : tout glisser trace un créneau. Doigt : seulement s'il a été étiré après l'appui long.
@@ -3884,6 +3893,7 @@ export class TaskCalendarView extends ItemView {
 		if (sel.holdTimer) window.clearTimeout(sel.holdTimer);
 		if (sel.scrollRaf) (sel.doc.defaultView ?? window).cancelAnimationFrame(sel.scrollRaf);
 		sel.box?.remove();
+		this.rootEl.removeClass('is-selecting');
 		this.gridSelection = null;
 		this.detachSelectListeners(sel.doc);
 		if (this.pendingRender) this.scheduleRender();
