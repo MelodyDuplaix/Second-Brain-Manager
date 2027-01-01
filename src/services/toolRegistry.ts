@@ -36,386 +36,96 @@ export interface ToolExecutionResult {
 	actionProposals?: ActionProposal[];
 }
 
+/** Paramètre d'un outil ; une description n'est donnée que si le nom ne suffit pas. */
+type ToolParam = ToolDefinition['parameters']['properties'][string];
+const param = (type: string) => (description = '', options?: string[]): ToolParam => ({ type, description, ...(options ? { enum: options } : {}) });
+const text = param('string');
+const num = param('number');
+const bool = param('boolean');
+const list = (description = ''): ToolParam => ({ type: 'array', description, items: { type: 'string' } });
+const tool = (name: string, description: string, properties: Record<string, ToolParam>, required: string[] = []): ToolDefinition =>
+	({ name, description, parameters: { type: 'object', properties, required } });
+
+const PRIORITIES = ['highest', 'high', 'medium', 'normal', 'low', 'lowest'];
+const QUADRANTS = ['q1', 'q2', 'q3', 'q4'];
+
+/** Outils sans objet tant que Google Calendar n'est pas connecté. */
+const CALENDAR_TOOLS = new Set(['list_calendars', 'get_calendar_events', 'search_calendar_events', 'propose_create_calendar_event', 'propose_update_calendar_event', 'import_calendar_events_as_tasks']);
+/** Ancien nom de search_calendar_events : toujours exécuté s'il est appelé, plus présenté. */
+const UNLISTED_TOOLS = new Set(['get_calendar_events']);
+
 export class ToolRegistry {
 	private vaultContext: VaultContextService;
 	private static tools: ToolDefinition[] = [
 		// 1. Outils de Lecture & RAG
-		{
-			name: 'search_vault',
-			description: 'Recherche des notes dans le coffre par mot-clé, dossier ou tag.',
-			parameters: {
-				type: 'object',
-				properties: {
-					query: { type: 'string', description: 'Termes de recherche (titre ou contenu).' },
-					folder: { type: 'string', description: 'Filtrer par dossier optionnel (ex: "01 - Projets", "03 - Contacts").' },
-					tags: { type: 'string', description: 'Filtrer par tag optionnel (ex: "#contact", "#travail").' },
-					limit: { type: 'number', description: 'Nombre maximum de résultats (défaut 5).' }
-				},
-				required: ['query']
-			}
-		},
-		{
-			name: 'search_tasks',
-			description: 'Recherche des tâches Markdown Tasks existantes avec filtres (échéance, énergie, quadrant, statut, en pause).',
-			parameters: {
-				type: 'object',
-				properties: {
-					query: { type: 'string', description: 'Texte contenu dans la tâche.' },
-					status: { type: 'string', description: 'Statut de la tâche', enum: ['todo', 'done', 'in-progress', 'cancelled', 'paused', 'all'] },
-					isPaused: { type: 'boolean', description: 'Filtrer uniquement les tâches en pause (true) ou actives (false).' },
-					dueBefore: { type: 'string', description: 'Date d\'échéance maximale (format YYYY-MM-DD).' },
-					quadrant: { type: 'string', description: 'Quadrant d\'Eisenhower', enum: ['q1', 'q2', 'q3', 'q4'] },
-					energyMax: { type: 'number', description: 'Niveau d\'énergie maximum (1-10).' },
-					folder: { type: 'string', description: 'Dossier spécifique où chercher les tâches.' }
-				},
-				required: []
-			}
-		},
-		{
-			name: 'read_note',
-			description: 'Lit le contenu textuel d\'une note spécifique. Une note très longue est rendue par pages : si "truncated" vaut true, rappelle l\'outil avec "offset" = "nextOffset" pour lire la suite avant de conclure.',
-			parameters: {
-				type: 'object',
-				properties: {
-					filePath: { type: 'string', description: 'Chemin relatif de la note (ex: "03 - Contacts/Claire.md").' },
-					offset: { type: 'number', description: 'Position (en caractères) où reprendre la lecture, donnée par "nextOffset" de la page précédente. 0 par défaut.' }
-				},
-				required: ['filePath']
-			}
-		},
-		{
-			name: 'get_note_connections',
-			description: 'Récupère les liens sortants [[...]], les backlinks et les tags associés à une note.',
-			parameters: {
-				type: 'object',
-				properties: {
-					filePath: { type: 'string', description: 'Chemin de la note à analyser.' }
-				},
-				required: ['filePath']
-			}
-		},
-		{
-			name: 'get_daily_note',
-			description: 'Récupère la note quotidienne du journal pour une date (défaut aujourd\'hui).',
-			parameters: {
-				type: 'object',
-				properties: {
-					date: { type: 'string', description: 'Date au format YYYY-MM-DD (optionnel, défaut aujourd\'hui).' }
-				},
-				required: []
-			}
-		},
-		{
-			name: 'get_vault_structure',
-			description: 'Décrit le coffre : dossiers, notes de projet, fiches de personnes et modèles.',
-			parameters: {
-				type: 'object',
-				properties: {},
-				required: []
-			}
-		},
-		{
-			name: 'list_calendars',
-			description: 'Liste tous les agendas Google disponibles sur le compte (personnel, professionnel, agendas secondaires et partagés).',
-			parameters: {
-				type: 'object',
-				properties: {},
-				required: []
-			}
-		},
-		{
-			name: 'get_calendar_events',
-			description: 'Recherche et récupère les événements de l\'agenda Google Calendar selon de multiples paramètres et critères (période, mot-clé, lieu, participant, agenda spécifique, événements passés ou futurs).',
-			parameters: {
-				type: 'object',
-				properties: {
-					startDate: { type: 'string', description: 'Date de début au format YYYY-MM-DD (optionnel, défaut aujourd\'hui).' },
-					endDate: { type: 'string', description: 'Date de fin au format YYYY-MM-DD (optionnel, ex: +7 jours ou fin du mois).' },
-					query: { type: 'string', description: 'Terme de recherche plein texte (titre, sujet ou notes).' },
-					location: { type: 'string', description: 'Filtre sur le lieu ou lien de réunion (ex: "Paris", "Visio", "Zoom").' },
-					attendee: { type: 'string', description: 'Filtre sur le nom ou l\'email d\'un participant.' },
-					calendarId: { type: 'string', description: 'ID d\'un agenda spécifique, ou "all" pour chercher dans tous les agendas du compte.' },
-					includePast: { type: 'boolean', description: 'Inclure les événements passés (défaut: true si startDate est dans le passé ou si recherche par mot-clé).' },
-					maxResults: { type: 'number', description: 'Nombre maximum d\'événements à retourner (défaut: 50).' }
-				},
-				required: []
-			}
-		},
-		{
-			name: 'search_calendar_events',
-			description: 'Recherche globale dans TOUS les agendas Google accessibles (principal, secondaires, partagés). Ne spécifiez pas calendarId pour rechercher dans tous les agendas à la fois.',
-			parameters: {
-				type: 'object',
-				properties: {
-					query: { type: 'string', description: 'Terme de recherche plein texte (sujet, personne, lieu).' },
-					startDate: { type: 'string', description: 'Date de début (YYYY-MM-DD).' },
-					endDate: { type: 'string', description: 'Date de fin (YYYY-MM-DD).' },
-					location: { type: 'string', description: 'Filtre lieu.' },
-					attendee: { type: 'string', description: 'Filtre participant.' },
-					calendarId: { type: 'string', description: 'ID d\'un agenda spécifique uniquement si l\'utilisateur demande expressément un seul calendrier. Laissez vide ou "all" pour interroger tous les agendas configurés.' },
-					includePast: { type: 'boolean', description: 'Inclure le passé.' }
-				},
-				required: []
-			}
-		},
-		{
-			name: 'open_note',
-			description: 'Ouvre une note spécifique dans l\'espace de travail Obsidian de l\'utilisateur (affichage direct dans l\'éditeur, avec option de nouvel onglet ou de navigation à une ligne précise).',
-			parameters: {
-				type: 'object',
-				properties: {
-					filePath: { type: 'string', description: 'Chemin relatif du fichier ou nom de la note (ex: "01 - Projets/Alpha.md" ou "Claire Dupont").' },
-					newLeaf: { type: 'boolean', description: 'Ouvrir dans un nouvel onglet séparé (défaut: false).' },
-					lineNumber: { type: 'number', description: 'Numéro de ligne vers laquelle naviguer (1-indexé, optionnel).' }
-				},
-				required: ['filePath']
-			}
-		},
-		{
-			name: 'search_commands',
-			description: 'Recherche les commandes disponibles dans Obsidian (commandes natives et de plugins tiers installés) par mot-clé pour trouver leur identifiant et leur nom exact.',
-			parameters: {
-				type: 'object',
-				properties: {
-					query: { type: 'string', description: 'Mot-clé ou terme de recherche (ex: "daily", "sidebar", "graph", "table", "tasks", "template"). Laissez vide pour lister les principales commandes.' },
-					limit: { type: 'number', description: 'Nombre maximum de commandes à retourner (défaut: 30).' }
-				},
-				required: []
-			}
-		},
-		{
-			name: 'execute_command',
-			description: 'Exécute une commande native d\'Obsidian ou d\'un plugin tiers par son identifiant de commande (ex: "app:open-daily-note", "workspace:toggle-left-sidebar", "graph:open") ou par recherche de son intitulé.',
-			parameters: {
-				type: 'object',
-				properties: {
-					commandId: { type: 'string', description: 'Identifiant unique de la commande Obsidian (ex: "app:open-daily-note", "editor:toggle-source", "graph:open") ou intitulé exact.' }
-				},
-				required: ['commandId']
-			}
-		},
-		{
-			name: 'list_templates',
-			description: 'Liste les modèles et templates disponibles dans le coffre (Obsidian Templates, Templater, QuickAdd) pour créer des notes structurées (fiches personnes, projets, réunions, etc.).',
-			parameters: {
-				type: 'object',
-				properties: {
-					query: { type: 'string', description: 'Terme de recherche optionnel pour filtrer les modèles par nom (ex: "personne", "projet", "reunion").' }
-				},
-				required: []
-			}
-		},
-		{
-			name: 'read_template',
-			description: 'Lit le contenu brut, la structure et les variables/placeholders d\'un modèle ou template spécifique.',
-			parameters: {
-				type: 'object',
-				properties: {
-					templateName: { type: 'string', description: 'Nom ou chemin du modèle à lire (ex: "personne", "fiche contact", "Templates/Projet.md").' }
-				},
-				required: ['templateName']
-			}
-		},
+		tool('search_vault', 'Cherche des notes par mot-clé.', {
+			query: text('mots du titre ou du contenu'), folder: text(), tags: text('ex: "#travail"'), limit: num('5 par défaut')
+		}, ['query']),
+		tool('search_tasks', 'Cherche des tâches existantes, avec leur fichier et leur ligne.', {
+			query: text('texte de la tâche'), status: text('', ['todo', 'done', 'in-progress', 'cancelled', 'paused', 'all']), isPaused: bool(),
+			dueBefore: text('échéance maximale, AAAA-MM-JJ'), quadrant: text('', QUADRANTS), energyMax: num('1 à 10'), folder: text()
+		}),
+		tool('read_note', 'Lit une note. Une note très longue est rendue par pages : si "truncated" vaut true, rappelle l\'outil avec "offset" = "nextOffset" avant de conclure.', {
+			filePath: text('chemin ou nom'), offset: num('"nextOffset" de la page précédente')
+		}, ['filePath']),
+		tool('get_note_connections', 'Liens sortants, rétroliens et tags d\'une note.', { filePath: text() }, ['filePath']),
+		tool('get_daily_note', 'Note quotidienne d\'une date.', { date: text('AAAA-MM-JJ, aujourd\'hui par défaut') }),
+		tool('get_vault_structure', 'Décrit le coffre : dossiers, notes de projet, fiches de personnes et modèles.', {}),
+		tool('list_calendars', 'Liste les agendas Google du compte.', {}),
+		tool('get_calendar_events', 'Événements Google Calendar selon une période, un mot-clé, un lieu, un participant ou un agenda.', {
+			startDate: text('AAAA-MM-JJ'), endDate: text('AAAA-MM-JJ'), query: text(), location: text(), attendee: text(), calendarId: text(), includePast: bool(), maxResults: num()
+		}),
+		tool('search_calendar_events', 'Cherche des événements dans tous les agendas Google à la fois.', {
+			query: text('sujet, personne, lieu'), startDate: text('AAAA-MM-JJ'), endDate: text('AAAA-MM-JJ'), location: text(), attendee: text('participant'),
+			calendarId: text('seulement si l\'utilisateur demande un seul agenda'), includePast: bool()
+		}),
+		tool('open_note', 'Ouvre tout de suite une note dans l\'éditeur.', { filePath: text('chemin ou nom'), newLeaf: bool('nouvel onglet'), lineNumber: num() }, ['filePath']),
+		tool('search_commands', 'Cherche des commandes Obsidian et leur identifiant.', { query: text('mot-clé, souvent en anglais'), limit: num('30 par défaut') }),
+		tool('execute_command', 'Exécute une commande Obsidian.', { commandId: text('identifiant ou intitulé exact') }, ['commandId']),
+		tool('list_templates', 'Liste les modèles de note (Obsidian, Templater, QuickAdd).', { query: text('filtre sur le nom') }),
+		tool('read_template', 'Lit un modèle : contenu, structure et variables.', { templateName: text('nom ou chemin') }, ['templateName']),
 
 		// 2. Outils de Proposition d'Écriture (soumis à validation utilisateur)
-		{
-			name: 'propose_create_note',
-			description: 'Propose la création d\'une nouvelle note (ex: fiche contact dans "03 - Contacts", compte-rendu, etc.), avec possibilité d\'appliquer un modèle / template (Obsidian, Templater, QuickAdd).',
-			parameters: {
-				type: 'object',
-				properties: {
-					folder: { type: 'string', description: 'Dossier cible (ex: "03 - Contacts", "01 - Projets", "00 - Inbox").' },
-					fileName: { type: 'string', description: 'Nom du fichier sans ou avec extension .md (ex: "Claire Dupont").' },
-					content: { type: 'string', description: 'Contenu Markdown complet de la note. Utilisez systématiquement des wikilinks [[Nom]] pour toute personne, contact, projet ou note référencée.' },
-					templateName: { type: 'string', description: 'Nom ou chemin optionnel d\'un modèle / template à appliquer (ex: "personne", "projet", "Templates/Contact.md").' },
-					variables: { type: 'object', description: 'Variables clé-valeur optionnelles pour compléter les placeholders du template.' },
-					tags: { type: 'array', description: 'Tags à ajouter à la note.', items: { type: 'string' } }
-				},
-				required: ['folder', 'fileName', 'content']
-			}
-		},
-		{
-			name: 'propose_append_to_note',
-			description: 'Propose d\'ajouter une entrée ou un texte dans une note existante ou la note quotidienne.',
-			parameters: {
-				type: 'object',
-				properties: {
-					filePath: { type: 'string', description: 'Chemin relatif du fichier cible (ex: "04 - Journal/2026-08-27.md" ou "01 - Projets/Projet.md").' },
-					entryText: { type: 'string', description: 'Texte formaté à ajouter. Utilisez des wikilinks [[Nom]] pour toute personne, contact, projet ou note mentionnée.' },
-					section: { type: 'string', description: 'Titre de la section sous laquelle insérer (optionnel).' }
-				},
-				required: ['filePath', 'entryText']
-			}
-		},
-		{
-			name: 'propose_edit_note',
-			description: 'Propose de MODIFIER le contenu existant d\'une note : réécrire, reformater, convertir (ex. un tableau en liste), corriger ou remplacer. Donne "section" pour remplacer tout le contenu sous un titre, ou "find" pour remplacer un passage précis ; sans les deux, tout le corps de la note est remplacé (propriétés conservées). Le nouveau texte va dans "replacement". Pour seulement ajouter du texte, utilise propose_append_to_note.',
-			parameters: {
-				type: 'object',
-				properties: {
-					filePath: { type: 'string', description: 'Chemin de la note à modifier.' },
-					section: { type: 'string', description: 'Titre de la section dont le contenu est remplacé, sans les # (ex: "Données"). Le titre lui-même est conservé.' },
-					find: { type: 'string', description: 'Passage exact à remplacer, recopié depuis la note (optionnel, prioritaire sur section).' },
-					replacement: { type: 'string', description: 'Nouveau texte Markdown complet qui remplace la section, le passage ou le corps de la note.' }
-				},
-				required: ['filePath', 'replacement']
-			}
-		},
-		{
-			name: 'propose_create_task',
-			description: 'Propose la création d\'une tâche Markdown canonique compatible Obsidian Tasks dans un fichier ou la note quotidienne.',
-			parameters: {
-				type: 'object',
-				properties: {
-					filePath: { type: 'string', description: 'Fichier cible où insérer la tâche. Si la tâche concerne un projet, un contact ou un sujet précis, ciblez prioritairement la note correspondante (ex: "01 - Projets/Alpha.md", "03 - Contacts/Claire.md") plutôt que le journal. Réservez le journal quotidien aux tâches généralistes ou aux demandes explicites.' },
-					taskTitle: { type: 'string', description: 'Intitulé brut de la tâche sans puce. Si vous mentionnez une personne, un contact, un projet ou une autre note, utilisez systématiquement un wikilink [[Nom]] (ex: "Appeler [[Claire Dupont]] pour valider le devis"). Ne liez pas la note cible elle-même (targetPath) : la tâche y est déjà.' },
-					dueDate: { type: 'string', description: 'Date d\'échéance (YYYY-MM-DD).' },
-					startDate: { type: 'string', description: 'Date de début (YYYY-MM-DD).' },
-					priority: { type: 'string', description: 'Priorité', enum: ['highest', 'high', 'medium', 'normal', 'low', 'lowest'] },
-					energy: { type: 'number', description: 'Niveau d\'énergie requis (1-10).' },
-					pieces: { type: 'number', description: 'Récompense en pièces (défaut calcul automatique).' },
-					matrixQuadrant: { type: 'string', description: 'Quadrant d\'Eisenhower', enum: ['q1', 'q2', 'q3', 'q4'] },
-					domainTags: { type: 'array', description: 'Tags de domaine (ex: ["#travail", "#client"]).', items: { type: 'string' } },
-					linkedNotes: { type: 'array', description: 'Noms des notes à lier en wikilinks (ex: ["Claire Dupont"]).', items: { type: 'string' } }
-				},
-				required: ['filePath', 'taskTitle']
-			}
-		},
-		{
-			name: 'propose_update_task',
-			description: 'Propose la modification d\'une tâche existante (date, statut, quadrant, énergie, priorité, intitulé). NE PAS UTILISER pour créer de nouvelles tâches.',
-			parameters: {
-				type: 'object',
-				properties: {
-					filePath: { type: 'string', description: 'Fichier contenant la tâche.' },
-					lineNumber: { type: 'number', description: 'Numéro de ligne de la tâche (1-indexé).' },
-					taskTitle: { type: 'string', description: 'Nouvel intitulé de la tâche si modifié. Utilisez systématiquement des wikilinks [[Nom]] pour toute personne, contact ou note mentionnée.' },
-					newStatus: { type: 'string', description: 'Nouveau statut (todo, in-progress, done, cancelled).' },
-					newDueDate: { type: 'string', description: 'Nouvelle date d\'échéance (YYYY-MM-DD ou "null" pour retirer).' },
-					newPriority: { type: 'string', description: 'Nouvelle priorité', enum: ['highest', 'high', 'medium', 'normal', 'low', 'lowest'] },
-					newEnergy: { type: 'number', description: 'Nouveau niveau d\'énergie (1-10).' },
-					newMatrixQuadrant: { type: 'string', description: 'Nouveau quadrant', enum: ['q1', 'q2', 'q3', 'q4'] }
-				},
-				required: ['filePath', 'lineNumber']
-			}
-		},
-		{
-			name: 'propose_decompose_task',
-			description: 'Propose le découpage d\'une tâche complexe existante en sous-tâches ordonnées.',
-			parameters: {
-				type: 'object',
-				properties: {
-					filePath: { type: 'string', description: 'Fichier contenant la tâche parente.' },
-					parentLineNumber: { type: 'number', description: 'Ligne de la tâche parente.' },
-					subtasks: {
-						type: 'array',
-						description: 'Liste des intitulés bruts des sous-tâches décomposées, sans cases à cocher "- [ ]" ni puces. Utilisez systématiquement des wikilinks [[Nom]] pour toute personne, contact ou note mentionnée (ex: ["Appeler [[Claire]]", "Relire avec [[Sophie]]"]), sauf la note qui contient déjà la tâche parente : ne répétez pas son nom dans les intitulés.',
-						items: { type: 'string' }
-					}
-				},
-				required: ['filePath', 'parentLineNumber', 'subtasks']
-			}
-		},
-		{
-			name: 'propose_link_notes',
-			description: 'Propose de relier deux fiches ou notes entre elles via des wikilinks [[...]].',
-			parameters: {
-				type: 'object',
-				properties: {
-					sourceFilePath: { type: 'string', description: 'Fichier source à enrichir.' },
-					targetNoteName: { type: 'string', description: 'Nom de la note cible à référencer en [[lien]].' },
-					contextExplanation: { type: 'string', description: 'Contexte ou raison de la liaison.' }
-				},
-				required: ['sourceFilePath', 'targetNoteName']
-			}
-		},
-		{
-			name: 'propose_move_note',
-			description: 'Propose de déplacer ou ranger une note existante vers un dossier (NE PAS UTILISER pour créer des tâches).',
-			parameters: {
-				type: 'object',
-				properties: {
-					sourceFilePath: { type: 'string', description: 'Chemin actuel du fichier à déplacer.' },
-					destinationFolder: { type: 'string', description: 'Dossier de destination (ex: "01 - Projets").' }
-				},
-				required: ['sourceFilePath', 'destinationFolder']
-			}
-		},
-		{
-			name: 'propose_create_calendar_event',
-			description: 'Propose la création d\'un événement / rendez-vous dans l\'agenda Google Calendar.',
-			parameters: {
-				type: 'object',
-				properties: {
-					title: { type: 'string', description: 'Titre de l\'événement / rendez-vous (ex: "RDV Comptable", "Point hebdo").' },
-					startDate: { type: 'string', description: 'Date de début au format YYYY-MM-DD (ex: "2026-08-28").' },
-					startTime: { type: 'string', description: 'Heure de début au format HH:mm (ex: "14:00"). Omettre pour un événement sur toute la journée.' },
-					endDate: { type: 'string', description: 'Date de fin au format YYYY-MM-DD (optionnel, défaut même jour).' },
-					endTime: { type: 'string', description: 'Heure de fin au format HH:mm (ex: "15:00", optionnel).' },
-					description: { type: 'string', description: 'Description détaillée ou ordre du jour de l\'événement (optionnel).' },
-					location: { type: 'string', description: 'Lieu de l\'événement ou lien de visioconférence (optionnel).' },
-					calendarId: { type: 'string', description: 'Identifiant du calendrier Google cible (défaut "primary").' }
-				},
-				required: ['title', 'startDate']
-			}
-		},
-		{
-			name: 'propose_update_calendar_event',
-			description: 'Propose la modification d\'un événement existant dans Google Calendar.',
-			parameters: {
-				type: 'object',
-				properties: {
-					eventId: { type: 'string', description: 'Identifiant unique de l\'événement Google Calendar.' },
-					title: { type: 'string', description: 'Nouveau titre de l\'événement.' },
-					startDate: { type: 'string', description: 'Nouvelle date de début (YYYY-MM-DD).' },
-					startTime: { type: 'string', description: 'Nouvelle heure de début (HH:mm).' },
-					endDate: { type: 'string', description: 'Nouvelle date de fin (YYYY-MM-DD).' },
-					endTime: { type: 'string', description: 'Nouvelle heure de fin (HH:mm).' },
-					description: { type: 'string', description: 'Nouvelle description.' },
-					location: { type: 'string', description: 'Nouveau lieu.' },
-					calendarId: { type: 'string', description: 'Identifiant du calendrier Google.' }
-				},
-				required: ['eventId']
-			}
-		},
-		{
-			name: 'propose_open_note',
-			description: 'Propose à l\'utilisateur d\'ouvrir une note spécifique dans l\'éditeur Obsidian.',
-			parameters: {
-				type: 'object',
-				properties: {
-					filePath: { type: 'string', description: 'Chemin relatif du fichier ou nom de la note (ex: "01 - Projets/Alpha.md").' },
-					newLeaf: { type: 'boolean', description: 'Ouvrir dans un nouvel onglet (défaut false).' },
-					lineNumber: { type: 'number', description: 'Numéro de ligne vers laquelle naviguer (optionnel).' }
-				},
-				required: ['filePath']
-			}
-		},
-		{
-			name: 'propose_execute_command',
-			description: 'Propose à l\'utilisateur d\'exécuter une commande Obsidian spécifique.',
-			parameters: {
-				type: 'object',
-				properties: {
-					commandId: { type: 'string', description: 'Identifiant ou nom de la commande Obsidian à exécuter.' }
-				},
-				required: ['commandId']
-			}
-		},
-		{
-			name: 'import_calendar_events_as_tasks',
-			description: 'Transforme et importe les rendez-vous / événements de l\'agenda Google Calendar en tâches Markdown dans la note quotidienne (Journal) pour pouvoir les cocher au fil de la journée. Détecte et ignore automatiquement les doublons si déjà présents.',
-			parameters: {
-				type: 'object',
-				properties: {
-					date: { type: 'string', description: 'Date cible au format YYYY-MM-DD (optionnel, défaut aujourd\'hui).' },
-					calendarId: { type: 'string', description: 'ID d\'un calendrier spécifique ou "primary" (optionnel, défaut agendas personnels).' },
-					tag: { type: 'string', description: 'Tag à ajouter aux tâches (optionnel, défaut "#rdv").' },
-					includeOtherCalendars: { type: 'boolean', description: 'Inclure ou non les calendriers tiers partagés d\'autres personnes (défaut false).' }
-				},
-				required: []
-			}
-		}
+		tool('propose_create_note', 'Propose une nouvelle note, à partir d\'un modèle si besoin.', {
+			folder: text('dossier existant du coffre'), fileName: text('sans .md'), content: text('Markdown complet'), templateName: text('nom ou chemin du modèle'),
+			variables: { type: 'object', description: 'valeurs pour les variables du modèle' }, tags: list()
+		}, ['folder', 'fileName', 'content']),
+		tool('propose_append_to_note', 'Propose d\'ajouter du texte à une note existante ou à la note quotidienne.', {
+			filePath: text(), entryText: text('texte à ajouter'), section: text('titre sous lequel insérer')
+		}, ['filePath', 'entryText']),
+		tool('propose_edit_note', 'Propose de modifier le contenu existant d\'une note. Donne "section" pour remplacer tout ce qui est sous un titre, "find" pour un passage précis, ni l\'un ni l\'autre pour tout le corps (propriétés conservées).', {
+			filePath: text(), section: text('titre sans les #, conservé'), find: text('passage exact recopié de la note, prioritaire sur section'), replacement: text('nouveau texte complet')
+		}, ['filePath', 'replacement']),
+		tool('propose_create_task', 'Propose une nouvelle tâche.', {
+			filePath: text('note qui la reçoit'), taskTitle: text('intitulé seul'), dueDate: text('échéance, AAAA-MM-JJ'), startDate: text('AAAA-MM-JJ'), priority: text('', PRIORITIES),
+			energy: num('1 à 10'), pieces: num('récompense, calculée par défaut'), matrixQuadrant: text('', QUADRANTS), domainTags: list('ex: ["#travail"]'), linkedNotes: list('noms de notes à lier')
+		}, ['filePath', 'taskTitle']),
+		tool('propose_update_task', 'Propose de modifier une tâche existante. Jamais pour en créer une.', {
+			filePath: text(), lineNumber: num('ligne donnée par search_tasks'), taskTitle: text('nouvel intitulé'), newStatus: text('', ['todo', 'in-progress', 'done', 'cancelled']),
+			newDueDate: text('AAAA-MM-JJ, ou "null" pour la retirer'), newPriority: text('', PRIORITIES), newEnergy: num('1 à 10'), newMatrixQuadrant: text('', QUADRANTS)
+		}, ['filePath', 'lineNumber']),
+		tool('propose_decompose_task', 'Propose de découper une tâche existante en sous-tâches ordonnées.', {
+			filePath: text(), parentLineNumber: num('ligne de la tâche'), subtasks: list('intitulés seuls')
+		}, ['filePath', 'parentLineNumber', 'subtasks']),
+		tool('propose_link_notes', 'Propose de relier deux notes.', {
+			sourceFilePath: text('note à compléter'), targetNoteName: text('note à lier'), contextExplanation: text('raison du lien')
+		}, ['sourceFilePath', 'targetNoteName']),
+		tool('propose_move_note', 'Propose de ranger une note dans un autre dossier.', {
+			sourceFilePath: text(), destinationFolder: text('dossier existant du coffre')
+		}, ['sourceFilePath', 'destinationFolder']),
+		tool('propose_create_calendar_event', 'Propose un nouvel événement Google Calendar.', {
+			title: text(), startDate: text('AAAA-MM-JJ'), startTime: text('HH:mm, absent pour toute la journée'), endDate: text('AAAA-MM-JJ'), endTime: text('HH:mm'),
+			description: text(), location: text('lieu ou lien de visio'), calendarId: text()
+		}, ['title', 'startDate']),
+		tool('propose_update_calendar_event', 'Propose de modifier un événement Google Calendar. Ne donne que ce qui change.', {
+			eventId: text(), title: text(), startDate: text('AAAA-MM-JJ'), startTime: text('HH:mm'), endDate: text('AAAA-MM-JJ'), endTime: text('HH:mm'),
+			description: text(), location: text(), calendarId: text()
+		}, ['eventId']),
+		tool('propose_open_note', 'Propose d\'ouvrir une note.', { filePath: text('chemin ou nom'), newLeaf: bool('nouvel onglet'), lineNumber: num() }, ['filePath']),
+		tool('propose_execute_command', 'Propose d\'exécuter une commande Obsidian.', { commandId: text() }, ['commandId']),
+		tool('import_calendar_events_as_tasks', 'Inscrit les rendez-vous d\'un jour comme tâches dans la note quotidienne, sans doublon.', {
+			date: text('AAAA-MM-JJ, aujourd\'hui par défaut'), calendarId: text('agendas personnels par défaut'), tag: text('"#rdv" par défaut'), includeOtherCalendars: bool('agendas partagés par d\'autres')
+		})
 	];
 
 	private settings?: SecondBrainSettings;
@@ -438,7 +148,6 @@ export class ToolRegistry {
 			matrixParams.forEach(k => delete props[k]);
 			return {
 				...t,
-				description: t.description.replace(/,?\s*quadrant/gi, ''),
 				parameters: { ...t.parameters, properties: props } as ToolDefinition['parameters']
 			};
 		});
@@ -479,15 +188,21 @@ export class ToolRegistry {
 	}
 
 	/**
-	 * Génère une documentation compacte pour les modèles locaux sans Function Calling natif.
+	 * Outils présentés à l'IA, une ligne chacun : un modèle local relit tout ce texte avant de répondre.
+	 * Un astérisque marque les paramètres obligatoires.
 	 */
-	public static getSystemPromptToolDocumentation(): string {
-		let doc = '### OUTILS DISPONIBLES :\n';
-		this.activeTools().forEach(t => {
-			doc += `- **${t.name}**: ${t.description}\n  Paramètres: ${JSON.stringify(t.parameters.properties)}\n`;
-		});
-		doc += '\nPour appeler un outil, utilisez le format JSON : ```json\n{"tool": "nom_outil", "arguments": { ... }}\n```\n';
-		return doc;
+	public static getSystemPromptToolDocumentation(withCalendar = true): string {
+		const TYPES: Record<string, string> = { number: 'nombre', boolean: 'true/false', array: 'liste', object: 'objet' };
+		return this.activeTools()
+			.filter(t => !UNLISTED_TOOLS.has(t.name) && (withCalendar || !CALENDAR_TOOLS.has(t.name)))
+			.map(t => {
+				const params = Object.entries(t.parameters.properties).map(([name, p]) => {
+					const hint = [p.enum?.join('|') ?? TYPES[p.type] ?? '', p.description].filter(Boolean).join(', ');
+					return `${name}${t.parameters.required.includes(name) ? '*' : ''}${hint ? ` (${hint})` : ''}`;
+				});
+				return `- ${t.name} : ${t.description}${params.length ? ` Paramètres : ${params.join(' ; ')}.` : ''}`;
+			})
+			.join('\n');
 	}
 
 	/**
@@ -518,7 +233,7 @@ export class ToolRegistry {
 				const tags = optStr(args.tags);
 				const limit = typeof args.limit === 'number' ? args.limit : 5;
 				const res = await this.vaultContext.searchNotes(query, limit, folder, tags);
-				return { output: JSON.stringify(res, null, 2) };
+				return { output: JSON.stringify(res) };
 			}
 
 			case 'search_tasks': {
@@ -544,7 +259,7 @@ export class ToolRegistry {
 					pieces: t.pieces,
 					matrixTag: t.matrixTag,
 					domainTags: t.domainTags
-				})), null, 2) };
+				}))) };
 			}
 
 			case 'read_note': {
@@ -563,13 +278,13 @@ export class ToolRegistry {
 				const filePath = str(args.filePath);
 				const res = await this.vaultContext.getNoteConnections(filePath);
 				if (!res) return { output: `Erreur: Note introuvable ou protégée par vos règles de confidentialité pour "${filePath}".` };
-				return { output: JSON.stringify(res, null, 2) };
+				return { output: JSON.stringify(res) };
 			}
 
 			case 'get_daily_note': {
 				const date = optStr(args.date);
 				const res = await this.vaultContext.getDailyNote(date);
-				return { output: JSON.stringify(res, null, 2) };
+				return { output: JSON.stringify(res) };
 			}
 
 			case 'get_vault_structure': {
@@ -598,7 +313,7 @@ export class ToolRegistry {
 					path: tpl.path,
 					placeholders: tpl.placeholders,
 					content: tpl.content
-				}, null, 2) };
+				}) };
 			}
 
 			case 'list_calendars': {

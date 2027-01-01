@@ -3,7 +3,7 @@ import { TFile } from 'obsidian';
 import { DayPlanRecord, dayMinutes, mentionedDay, mergeDayPlan, mergeDayPlanStores, normalizeDayPlanRecord, parseWeekNote } from '../../src/models/dayPlanner';
 import { DEFAULT_DAILY_ENTRIES_SETTINGS, DailyEntryParser } from '../../src/services/dailyEntriesService';
 import { insertPlanLine, readNote, writePlan } from '../../src/services/dayPlannerNote';
-import { PLAN_TOOL, PlanningContext, applyOps, claimsPlanChange, isPlanningCommand, planningInstructions, wantsRestart } from '../../src/services/dayPlannerPrompt';
+import { PLAN_TOOL, PlanningContext, applyOps, claimsPlanChange, isPlanningCommand, planningContext, planningInstructions, wantsRestart } from '../../src/services/dayPlannerPrompt';
 import { AgentOrchestrator } from '../../src/services/agentOrchestrator';
 import { DayPlannerService, eventsBusy, planDiff, withTasks } from '../../src/services/dayPlannerService';
 import { planDay } from '../../src/services/dayPlannerEngine';
@@ -99,16 +99,16 @@ describe('« /planning » dans le chat', () => {
 	});
 
 	it('n’envoie ni intitulé privé ni titres de l’agenda ou de la note', () => {
-		const sent = planningInstructions(context({ busy: [{ start: at('15:00'), end: at('16:00'), label: 'rendez-vous secret' }], instructions: 'Demande si j’ai mangé' }));
+		const sent = planningContext(context({ busy: [{ start: at('15:00'), end: at('16:00'), label: 'rendez-vous secret' }] }));
 		expect(sent).toContain('bloc privé');
 		expect(sent).toContain('15:00-16:00');
-		expect(sent).toContain('Demande si j’ai mangé');
+		expect(planningInstructions(undefined, 'Demande si j’ai mangé')).toContain('Demande si j’ai mangé');
 		expect(sent).not.toMatch(/intime|secret/i);
 	});
 
 	it('désigne une activité liée par son identifiant neutre', () => {
 		const linked = parseWeekNote('## Lundi\n- 18:00 Séance secrète (60 min, privé)\n- 20:00 Dîner (45 min, sans séance secrète)', 1).blocks;
-		const sent = planningInstructions(context({ blocks: linked }));
+		const sent = planningContext(context({ blocks: linked }));
 		expect(sent).toContain('| Dîner | seulement sans b1');
 		expect(sent).not.toMatch(/secr[eè]te/i);
 	});
@@ -242,6 +242,7 @@ describe('DayPlannerService.run', () => {
 		});
 		const agent = Object.create(AgentOrchestrator.prototype);
 		agent.buildSystemPrompt = () => 'système';
+		agent.buildContext = () => '';
 		agent.toolRegistry = { executeTool: vi.fn(async () => ({ output: 'texte' })) };
 		const history: any[] = [];
 		const say = async (text: string, fresh = false) => {

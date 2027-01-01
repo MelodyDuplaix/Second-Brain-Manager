@@ -9,7 +9,7 @@ import { DailyEntryParser } from './dailyEntriesService';
 import { ADD, BusyItem, activeWeek, constrainedBlocks, hasId, isMeal, labelWords, mealsToAsk, planDay, sameActivity, sameThing } from './dayPlannerEngine';
 import { PlanEdit, editPlan } from './dayPlannerEdit';
 import { asksChange, isPrecise, momentFor } from './dayPlannerAsk';
-import { AskContext, CLAIM_FEEDBACK, DURATIONS_TOOL, OtherDayContext, PLAN_TOOL, PlanningContext, applyOps, asksPlan, claimsPlanChange, dropImitations, isPlanningCommand, PRIVATE_LABEL, maskLabels, maskPrivate, otherDaySection, planLines, planRefs, planningInstructions, roomFor, wantsRestart } from './dayPlannerPrompt';
+import { AskContext, CLAIM_FEEDBACK, DURATIONS_TOOL, OtherDayContext, PLAN_TOOL, PlanningContext, applyOps, asksPlan, claimsPlanChange, dropImitations, isPlanningCommand, PRIVATE_LABEL, maskLabels, maskPrivate, otherDaySection, planLines, planRefs, planningContext, planningInstructions, roomFor, wantsRestart } from './dayPlannerPrompt';
 import type { ChatMessage } from '../models/llm';
 import type { AgentMode, AgentToolResult } from './agentOrchestrator';
 import { atTime, closeLine, foldMoves, insertPlanLine, isWritable, lateBusy, planLine, readNote, writePlan } from './dayPlannerNote';
@@ -398,7 +398,7 @@ export class DayPlannerService {
 		const today = this.currentDate();
 		await this.syncNote(plugin);
 		const { context, pending } = await this.dayContext(plugin, today, fresh);
-		context.week = await this.weekText(plugin);
+		const week = await this.weekText(plugin);
 		const catalog = await this.readCatalog(plugin);
 		const days = new Map<string, LoadedDay>([[today, { date: today, fresh: fresh && !pending, asked: true, prefix: '', blocks: context.blocks, busy: context.busy }]]);
 		const second = other && other.date > today ? await this.loadDay(plugin, other, 'x') : undefined;
@@ -410,7 +410,8 @@ export class DayPlannerService {
 			day: today,
 			tidy: dropImitations,
 			undone: t('planner.notDone'),
-			instructions: planningInstructions(context, second?.other),
+			instructions: planningInstructions(week, context.instructions),
+			context: planningContext(context, second?.other),
 			tools: {
 				[PLAN_TOOL]: { label: t('planner.building'), run: args => this.runCall(plugin, args, days, batch, dates, { ...ask, catalog }) },
 				[DURATIONS_TOOL]: { label: t('durations.reading'), run: args => this.durations(plugin, args) }
