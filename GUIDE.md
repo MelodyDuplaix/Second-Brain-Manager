@@ -162,12 +162,19 @@ Click inside the calendar first so it has focus.
 | `W` (or `S`) | Week view |
 | `M` | Month view |
 | `A` | Agenda (continuous list) |
-| `F` | Open the filters |
-| `/` | Jump to the filter box |
+| `F` | Open the filter panel |
+| `/` | Search the calendar |
 | `+` `-` or `Ctrl` + mouse wheel | Zoom the time grid in and out |
-| `Esc` | Leave the filter box, cancel a drag |
+| `Esc` | Leave the search, cancel a drag |
 
-In a narrow sidebar, the calendar switches to a compact layout: a week strip, the **Overdue** and **No date** trays, and the agenda. Tap a day in the strip to jump to it.
+In a narrow sidebar and on phones, the calendar switches to a compact layout. From top to bottom:
+
+- the **day**, with its energy gauge. Click it to unfold the whole month, which takes the place of the week strip; its own arrows browse the months without changing the day. The arrows on the right (and `←` `→`) move one day at a time.
+- the **week strip**. Tap a day to jump to it, scroll to see further days.
+- the **toolbar**: current filter, **time grid** or **list**, search, refresh and options (`⋯`).
+- the **Overdue** and **No date** trays, on one line. Tap one to open its list.
+
+Today's grid shows the current time in the margin, and how long the current item still has to run. In the list, the moments of today that are already over are folded into one line; click it to see them.
 
 ### Creating
 
@@ -203,10 +210,10 @@ If your day ends after midnight (*Settings → Calendar*, last hour of the grid)
 
 ### Filters and presets
 
-Open the panel with the filter button or `F`.
+The filter button shows the preset in use. **Click** it to switch preset, or press its **×** to show everything again. **Edit filters…** in that menu, a **right-click** on the button or `F` opens the full panel:
 
 - **Show**: tasks, completed (or cancelled) items, daily-note entries, Google events.
-- **Description**: text searched in task titles, entries, and event titles, locations and notes. Tags: type `#tag` and press Enter to keep only that tag, or `-tag` to exclude it. A parent tag includes its subtags. Your vault's tags are listed as chips: **click** a chip to keep only that tag, **Alt+click** or **right-click** it to exclude it.
+- **Text and tags**: one field for both. Text is searched in task titles, entries, and event titles, locations and notes. Type `#tag` and press Enter to keep only that tag, or `-tag` to exclude it. A parent tag includes its subtags. Your vault's tags are listed as chips: **click** a chip to keep only that tag, **Alt+click** or **right-click** it to exclude it.
 - **Google calendars**: hide them by role in one click (main, secondary, other people's), or one by one with *Only* to keep a single calendar.
 - **Quadrants** (or **priorities** when quadrants are off).
 - **People** (when people in tasks is on): mine, the ones given to others, or a specific person.
@@ -215,14 +222,14 @@ Active filters are summed up in the button's tooltip, and **Show all** resets ev
 
 **Presets** save a combination of filters:
 
-- **Right-click the filter button** to switch preset directly, without opening the panel.
+- **Click the filter button** to switch preset directly, without opening the panel.
 - **Save…** stores the current filters as a new preset.
 - **Edit** (or **right-click a preset**) to rename, update with the current filters, move left or right, delete, or set it to **apply when the calendar opens**.
 - Built-in presets (*All*, *My calendar*, *Tasks*, *Appointments*, *To do*) can be modified, and restored from *Settings → Calendar* if you delete them.
 
 ### Trays, colors and more
 
-- **Overdue** and **No date** trays stay pinned at the top of the sidebar calendar, and can be collapsed.
+- **Overdue** and **No date** trays stay pinned at the top of the sidebar calendar, and can be collapsed. While you drag a task, their line becomes a drop area that **removes its date**.
 - **Colors** (*Settings → Calendar*): tasks by quadrant or priority, uncategorised tasks, daily-note entries, today, your main calendar, other people's calendars, and a color per Google calendar (or Google's own colors).
 - **Display rules** move items up, down or hide them in the lists (all-day strip, no date, overdue, month cells and agenda). The time grid always stays chronological.
 - The **energy gauge** under each day compares its load (tasks by ⚡, events and entries by duration; a task without ⚡ counts as 3) with your daily capacity. The solid part is done, the light part is still ahead, and it turns orange around 80% and red past capacity. Toggle it from the calendar's ⋯ menu. With **Adjust today to my energy level**, today's capacity follows the energy you set (5/10 = normal, 10/10 = double).

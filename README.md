@@ -32,13 +32,13 @@ Day, week, month and agenda views for your tasks, with timed entries from your d
 
 ![Month view](docs/images/calendar-month.png)
 
-In a narrow sidebar, the calendar switches to a compact layout with a week strip and the agenda. Double-click a day (or use its **+**) to add a task: the window suggests your notes and tags as you type and has one-click dates.
+In a narrow sidebar and on phones, the calendar switches to a compact layout: a week strip that unfolds into the month, then the day's time grid or a list. Double-click a day (or use its **+**) to add a task: the window suggests your notes and tags as you type and has one-click dates.
 
 | Sidebar | New task |
 | --- | --- |
 | ![Calendar in the sidebar](docs/images/calendar-sidebar.png) | ![New task window](docs/images/new-task.png) |
 
-The filter panel (`F`) narrows the calendar down to what you need right now:
+Click the filter button to switch preset. The filter panel (`F`) narrows the calendar down to what you need right now:
 
 - **what to show**: tasks, completed or cancelled items, daily-note entries, calendar events;
 - **text**: searched in task titles, entries, and event titles, locations and notes;
@@ -47,7 +47,7 @@ The filter panel (`F`) narrows the calendar down to what you need right now:
 - **quadrants**, or **priorities** when quadrants are off;
 - **people**: your tasks, the ones you handed to someone, or a given person (when people in tasks is on).
 
-Any combination can be saved as a preset ("Tasks", "To do", "My calendar"…). Presets can be renamed, updated, reordered or restored, and one can be applied every time the calendar opens. Active filters are summed up on a line under the toolbar, and colors are configurable too.
+Any combination can be saved as a preset ("Tasks", "To do", "My calendar"…). Presets can be renamed, updated, reordered or restored, and one can be applied every time the calendar opens. The filter button always shows what is applied, and colors are configurable too.
 
 ![Filters and presets](docs/images/calendar-filters.png)
 
