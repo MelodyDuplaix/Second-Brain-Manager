@@ -135,6 +135,8 @@ Also supported, all optional:
    - **Ollama** or **LM Studio** to keep everything on your machine, no key needed;
    - **Unsloth** (Unsloth Studio), also local: create an API key in Unsloth under *Settings → API* and load a model there.
 
+   Step-by-step instructions for each of them, and for a model running **on another device of your network**: [Connecting an AI provider](docs/ai-providers.md).
+
    API keys are kept in Obsidian's secret storage, not in the plugin's settings file.
 
    ![AI settings](docs/images/settings-ai.png)
@@ -153,7 +155,7 @@ The plugin has no telemetry and no account of its own. It only connects to the i
 | Service | When | What is sent |
 | --- | --- | --- |
 | Your AI provider (Gemini, OpenAI, OpenRouter or Infomaniak) | When you use the chat, a briefing, a review or an AI action | Your request and the parts of your vault needed to answer it (the tasks and notes it reads) |
-| Ollama / LM Studio / Unsloth | Same as above | Nothing leaves your computer: these run locally (unless you pick a remote model you connected to Unsloth yourself) |
+| Ollama / LM Studio / Unsloth | Same as above | Nothing leaves your computer, or your network if the model runs on another device (unless you pick a remote model you connected to Unsloth yourself) |
 | Google Calendar (`googleapis.com`) | Only if you connect a calendar | Reading your events, and creating or editing the ones you ask for |
 | `cdn.jsdelivr.net` | The first time you use local Whisper dictation | Download of the speech recognition engine (transformers.js 3.3.3), then cached |
 | Hugging Face (`huggingface.co`) | The first time you use local Whisper dictation | Download of the Whisper model, then cached. Your audio is transcribed on your device and never uploaded |
@@ -174,7 +176,7 @@ Copy `main.js`, `styles.css` and `manifest.json` into `<your vault>/.obsidian/pl
 
 ## Full guide
 
-Shortcuts, gestures, every setting and how each view works: see [GUIDE.md](GUIDE.md).
+Shortcuts, gestures, every setting and how each view works: see [GUIDE.md](GUIDE.md). To connect Gemini, OpenAI, OpenRouter, Infomaniak, Unsloth, Ollama or LM Studio: see [docs/ai-providers.md](docs/ai-providers.md).
 
 ## License
 
