@@ -81,6 +81,27 @@ const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$
 /** Caractères d'un nom simple : lettres (accents compris), chiffres, tiret, point, apostrophe, souligné. */
 const NAME_CHARS = "[\\p{L}\\p{N}_'’.-]";
 
+/** Liens d'une ligne : [[note]], [texte](adresse), <adresse> et adresse seule. */
+const LINKS = /\[\[[^\]\n]*\]\]|\[[^\]\n]*\]\([^)\n]*\)|<[a-z][a-z\d+.-]*:[^>\n]*>|(?:[a-z][a-z\d+.-]*:\/\/|www\.)\S+/giu;
+
+/**
+ * Dit si une position tombe à l'intérieur d'un lien. Un « @ » d'adresse (youtube.com/@chaine) n'est
+ * pas une personne ; celui de `@[[Antoine]]`, placé avant le lien, en reste une.
+ */
+function linkChecker(text: string): (index: number) => boolean {
+	const spans = [...text.matchAll(LINKS)].map(m => [m.index ?? 0, (m.index ?? 0) + m[0].length]);
+	return (index) => spans.some(([start, end]) => index >= start && index < end);
+}
+
+/** Retire les mentions trouvées par `re`, sans toucher aux liens. */
+function removeMentions(text: string, re: RegExp): string {
+	const inLink = linkChecker(text);
+	return text.replace(re, (match: string, before: string, ...rest: unknown[]) => {
+		const offset = rest.find((r): r is number => typeof r === 'number') ?? 0;
+		return inLink(offset + before.length) ? match : before;
+	});
+}
+
 /**
  * Lecture et écriture du jeton « donnée par ». Configuré une fois par le plugin,
  * comme les quadrants : le parseur n'a pas accès aux réglages complets.
@@ -201,7 +222,9 @@ export class DelegationFeature {
 		re.lastIndex = 0;
 		const out: string[] = [];
 		const keys = new Set<string>();
+		const inLink = linkChecker(text);
 		for (const m of text.matchAll(re)) {
+			if (inLink((m.index ?? 0) + m[1].length)) continue;
 			const name = this.cleanName(m[2] || m[3] || m[4] || '');
 			const key = this.personKey(name);
 			if (name && !keys.has(key)) {
@@ -216,7 +239,7 @@ export class DelegationFeature {
 	public static strip(text: string, token?: string): string {
 		if (!this.enabled && token === undefined) return text;
 		const re = token === undefined ? this.buildRegex() : this.buildRegex(token);
-		return text.replace(re, '$1').replace(/\s{2,}/g, ' ').trim();
+		return removeMentions(text, re).replace(/\s{2,}/g, ' ').trim();
 	}
 
 	/** Écriture du nom tel qu'il sera lu : lien si demandé, guillemets si le nom contient une espace. */
@@ -239,7 +262,7 @@ export class DelegationFeature {
 		const re = this.buildRegex(token);
 		// L'indentation (sous-tâches) est conservée telle quelle
 		const indent = /^[ \t]*/.exec(line)?.[0] ?? '';
-		let next = indent + line.slice(indent.length).replace(re, '$1').replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+$/, '');
+		let next = indent + removeMentions(line.slice(indent.length), re).replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+$/, '');
 		const clean = names.map(n => this.cleanName(n)).filter(Boolean);
 		if (!clean.length) return next;
 		const mention = clean.map(n => this.formatMention(n, token)).join(' ');

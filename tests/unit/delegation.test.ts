@@ -17,6 +17,23 @@ describe('Personnes dans les tâches (DelegationFeature)', () => {
 	beforeEach(() => DelegationFeature.configure(true, '@'));
 	afterEach(() => DelegationFeature.configure(false, '@'));
 
+	it('ignores an @ that belongs to a link', () => {
+		const line = '- [x] Finir de regarder les coiffures de https://www.youtube.com/@anniesforgetmeknots/videos #perso 🔽 ✅ 2026-07-30';
+		expect(DelegationFeature.extractAll(line)).toEqual([]);
+		expect(DelegationFeature.strip(line)).toBe(line);
+		for (const link of ['[sa chaîne](https://youtube.com/@annie)', '[@annie](https://youtube.com)', '<https://x.org/@annie>', 'www.tiktok.com/@annie', '[[Chaîne @annie]]']) {
+			expect(DelegationFeature.extractAll(`Regarder ${link}`)).toEqual([]);
+		}
+	});
+
+	it('still reads and replaces a real mention next to a link', () => {
+		const line = '- [ ] Regarder https://youtube.com/@annie @Antoine';
+		expect(DelegationFeature.extractAll(line)).toEqual(['Antoine']);
+		expect(DelegationFeature.setDelegator(line, 'Léa')).toBe('- [ ] Regarder https://youtube.com/@annie @Léa');
+		expect(DelegationFeature.setDelegator(line, null)).toBe('- [ ] Regarder https://youtube.com/@annie');
+		expect(DelegationFeature.extractAll('Voir https://youtube.com/@annie avec @[[Claire Dupont]]')).toEqual(['Claire Dupont']);
+	});
+
 	it('lit un nom simple, un lien et un nom entre guillemets', () => {
 		expect(DelegationFeature.extract('Relire le devis @Antoine')).toBe('Antoine');
 		expect(DelegationFeature.extract('Appeler la banque @[[Claire Dupont]]')).toBe('Claire Dupont');
