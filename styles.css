@@ -7340,6 +7340,8 @@ textarea.sbm-prompt-input-field {
 	outline: none;
 	font-size: var(--font-ui-small);
 	color: var(--text-normal);
+	/* Certains thèmes justifient le texte : illisible dans des blocs étroits */
+	text-align: start;
 	background: var(--tcal-bg);
 	user-select: none;
 	-webkit-user-select: none;
@@ -7464,22 +7466,26 @@ textarea.sbm-prompt-input-field {
 /* Jauge désactivée : titre et distance partagent la ligne, le titre passe en premier */
 .sbm-tcal-title-box.is-one-line {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: baseline;
-	gap: 8px;
+	column-gap: 8px;
+	/* Faute de place, la distance passe à la ligne suivante, hors de vue */
+	max-height: 1.8em;
+	overflow: hidden;
+}
+
+.sbm-tcal-header:has(> .is-one-line) {
+	align-items: center;
 }
 
 .is-one-line > .sbm-tcal-title {
-	flex: 0 0 auto;
+	flex: 0 1 auto;
 }
 
 .is-one-line > .sbm-tcal-day-summary {
-	display: block;
-	flex: 0 1 auto;
-	min-width: 0;
+	flex: 0 0 auto;
 	min-height: 0;
 	margin: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
@@ -7553,6 +7559,14 @@ textarea.sbm-prompt-input-field {
 
 .sbm-tcal button.sbm-tcal-today-btn.is-away:hover {
 	background: var(--tcal-surface-strong);
+}
+
+.sbm-tcal.is-compact.is-touch-ui .sbm-tcal-nav {
+	gap: 0;
+}
+
+.sbm-tcal.is-compact.is-touch-ui button.sbm-tcal-today-btn {
+	padding: 0 8px;
 }
 
 .sbm-tcal-toolbar {
@@ -7759,6 +7773,15 @@ textarea.sbm-prompt-input-field {
 .sbm-tcal.is-compact .sbm-tcal-segmented button {
 	width: calc(var(--tcal-control) + 4px);
 	padding: 0;
+}
+
+/* Au doigt, les boutons sont déjà larges : sans jeu entre eux, le nom du filtre tient en entier */
+.sbm-tcal.is-compact.is-touch-ui .sbm-tcal-segmented button {
+	width: var(--tcal-control);
+}
+
+.sbm-tcal.is-compact.is-touch-ui .sbm-tcal-tools {
+	gap: 0;
 }
 
 .sbm-tcal-segmented .svg-icon {
@@ -9185,9 +9208,43 @@ body.sbm-tasks-by-priority .sbm-tcal-chip.prio-lowest { --chip-accent: var(--tca
 	padding-left: 0;
 }
 
+/* En barre latérale et au téléphone, la place va à la grille : lignes serrées, tâches faites sur
+   une seule ligne, et une liste qui défile au-delà de trois ou quatre tâches */
+.sbm-tcal.is-compact .sbm-tcal-tg-allday {
+	max-height: min(34%, 104px);
+}
+
+.sbm-tcal.is-compact .sbm-tcal-tg.is-single .sbm-tcal-tg-allday-cell {
+	gap: 0;
+	min-height: 34px;
+	padding-top: 4px;
+	padding-bottom: 4px;
+	justify-content: center;
+}
+
+.sbm-tcal.is-compact .sbm-tcal-tg.is-single .sbm-tcal-chip.is-done .sbm-tcal-chip-title {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sbm-tcal.is-compact .sbm-tcal-tg.is-single button.sbm-tcal-add {
+	top: 4px;
+}
+
+.sbm-tcal.is-compact.is-touch-ui .sbm-tcal-tg.is-single button.sbm-tcal-add {
+	top: 0;
+}
+
 .sbm-tcal.is-touch-ui .sbm-tcal-tg.is-single .sbm-tcal-chip.variant-mini {
-	padding-top: 6px;
-	padding-bottom: 6px;
+	padding-top: 3px;
+	padding-bottom: 3px;
+}
+
+/* Lignes serrées : la zone d'appui des cases ne déborde pas sur la tâche voisine */
+.sbm-tcal.is-touch-ui .sbm-tcal-tg.is-single .sbm-tcal-check::before {
+	inset: -5px -10px;
 }
 
 .sbm-tcal .sbm-tcal-tg.is-single .variant-mini .sbm-tcal-check.sbm-tcal-check {

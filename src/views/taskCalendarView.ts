@@ -2168,6 +2168,9 @@ export class TaskCalendarView extends ItemView {
 		todayBtn.addEventListener('click', () => this.goTo(this.today));
 		const next = this.iconButton(nav, 'chevron-right', oneDay ? t('cal.nextDay') : t('cal.next'), () => this.shift(1));
 		next.dataset.dropNav = '1';
+		if (compact) this.viewWin().requestAnimationFrame(() => this.whenLaidOut(header, () => {
+			if (header.isConnected && !this.rootEl.hasClass('is-strip-away')) this.fitDayTitle();
+		}));
 	}
 
 	/** Sous le titre d'un jour : sa jauge d'énergie, ou sa distance à aujourd'hui quand il est passé ou vide. */
@@ -2276,6 +2279,23 @@ export class TaskCalendarView extends ItemView {
 			? { weekday: 'long', day: 'numeric', month: 'long' }
 			: { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 		return text.charAt(0).toUpperCase() + text.slice(1);
+	}
+
+	/** Jour choisi en titre de la barre latérale, abrégé plutôt que coupé quand la place manque. */
+	private fitDayTitle(): void {
+		const el = this.titleTextEl;
+		if (!el || this.layout !== 'compact') return;
+		const day = this.state.anchor;
+		// Rappelé à chaque défilement du ruban : rien à remesurer tant que le jour et la largeur sont les mêmes
+		const key = `${day}|${this.rootEl.clientWidth}`;
+		if (el.dataset.fit === key) return;
+		el.setText(this.dayTitle(day));
+		for (const month of ['long', 'short'] as const) {
+			if (el.scrollWidth <= el.clientWidth) break;
+			const text = CalendarDate.format(day, { weekday: 'short', day: 'numeric', month });
+			el.setText(text.charAt(0).toUpperCase() + text.slice(1));
+		}
+		if (el.clientWidth > 0) el.dataset.fit = key;
 	}
 
 	private periodTitle(): string {
@@ -5504,7 +5524,7 @@ export class TaskCalendarView extends ItemView {
 		const away = this.state.anchor < first || this.state.anchor > last;
 		this.rootEl.toggleClass('is-strip-away', away);
 		if (!away) {
-			this.titleTextEl.setText(this.dayTitle(this.state.anchor));
+			this.fitDayTitle();
 			return;
 		}
 		const text = first.slice(0, 7) === last.slice(0, 7)
@@ -5513,6 +5533,7 @@ export class TaskCalendarView extends ItemView {
 				? `${CalendarDate.format(first, { month: 'short' })} – ${CalendarDate.format(last, { month: 'short', year: 'numeric' })}`
 				: `${CalendarDate.format(first, { month: 'short', year: 'numeric' })} – ${CalendarDate.format(last, { month: 'short', year: 'numeric' })}`;
 		this.titleTextEl.setText(text.charAt(0).toUpperCase() + text.slice(1));
+		delete this.titleTextEl.dataset.fit;
 	}
 }
 
