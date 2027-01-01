@@ -12,7 +12,7 @@ The plugin works with seven providers. Four are online services that need an API
 | [Ollama](#ollama) | Your hardware | No | `http://localhost:11434` |
 | [LM Studio](#lm-studio) | Your hardware | No | `http://localhost:1234` |
 
-**On this page:** [the three steps](#the-three-steps) · [online providers](#online-providers) · [local providers](#local-providers) · [a model on another device](#a-model-on-another-device) · [changing model](#changing-model) · [when it does not work](#when-it-does-not-work)
+**On this page:** [the three steps](#the-three-steps) · [online providers](#online-providers) · [local providers](#local-providers) · [a model on another device](#a-model-on-another-device) · [several computers](#several-computers-at-home) · [changing model](#changing-model) · [when it does not work](#when-it-does-not-work)
 
 ## The three steps
 
@@ -101,9 +101,24 @@ Good to know:
 
 - **Unsloth** needs a key created on the device that runs it, not on this one.
 - **On a phone**, `localhost` means the phone itself. If your settings are synced between devices, use the IP address everywhere, the computer running the model included.
-- Each provider has one address at a time. It is remembered when you switch to another provider.
+- The address of each server is remembered when you switch to another provider.
 - Some routers give a device a new IP address from time to time. Reserve one in the router's settings to avoid changing it here.
 - Only do this on a network you trust. Ollama and LM Studio answer anyone on the network by default.
+
+## Several computers at home
+
+Two computers can each run their own model, with Unsloth or any other local provider, and you can go from one to the other whenever you like.
+
+1. In the chat, open the model window and pick **Unsloth**.
+2. Click *Add another Unsloth*, give it a name ("Living room PC") and its IP address, then *Save*.
+3. Add the API key created **on that computer**: *Set up the key* appears under its name, and each server has its own line in *Manage API keys…*.
+4. Click the pencil of the first one to give it a name too.
+
+Each computer now has its own button at the top of the model window, with its own models, address and key. The one you used before stays first in *Recent*: open the window and press `Enter` to go back to it. The name of the computer is shown on the button under the chat.
+
+The same can be done in the settings, under *Server name*. A briefing, a review or an AI action uses the computer that is active at that moment.
+
+*Context window (tokens)* applies to every provider. If the two models were loaded with different lengths, enter the smaller one.
 
 ## Changing model
 

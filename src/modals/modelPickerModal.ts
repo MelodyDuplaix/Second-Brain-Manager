@@ -1,11 +1,11 @@
 import { t } from '../i18n';
 import { App, Modal, Platform, setIcon } from 'obsidian';
 import type SecondBrainPlugin from '../main';
-import type { LLMProvider } from '../models/llm';
+import { LLMProvider, providerKind } from '../models/llm';
 import { ModelDiscoveryService, ModelOption } from '../services/modelDiscoveryService';
 import {
-	ModelCatalog, ModelChoice, PROVIDERS, PickerRow, PickerSection, ProviderInfo,
-	applyModelChoice, canonicalProvider, endpointFor, modelLabel, pickerSections, providerInfo, rememberModels, sameChoice, setEndpoint
+	ModelCatalog, ModelChoice, PickerRow, PickerSection, ProviderInfo,
+	addServer, applyModelChoice, canonicalProvider, endpointFor, modelLabel, pickerSections, providerInfo, providersOf, rememberModels, removeServer, renameServer, sameChoice, setEndpoint
 } from '../services/modelChoice';
 import { SecretsManagementModal } from './secretsManagementModal';
 
@@ -38,7 +38,8 @@ export class ModelPickerModal extends Modal {
 	private rows: Array<{ row: PickerRow; el: HTMLElement }> = [];
 	private cursor = 0;
 	private closed = false;
-	private editingAddress = false;
+	/** Formulaire du serveur affiché ; « new » : il vient d'être ajouté, annuler le retire */
+	private editing: false | 'edit' | 'new' = false;
 
 	private inputEl!: HTMLInputElement;
 	private providersEl!: HTMLElement;
@@ -64,6 +65,12 @@ export class ModelPickerModal extends Modal {
 		});
 		this.inputEl.addEventListener('input', () => {
 			this.query = this.inputEl.value;
+			if (this.editing === 'new') {
+				this.discardServer();
+				this.provider = providerKind(this.provider);
+				this.renderProviders();
+			}
+			this.editing = false;
 			this.cursor = 0;
 			this.renderList();
 			this.listEl.scrollTop = 0;
@@ -86,24 +93,33 @@ export class ModelPickerModal extends Modal {
 
 	onClose(): void {
 		this.closed = true;
+		if (this.editing === 'new') this.discardServer();
 		this.contentEl.empty();
 	}
 
 	/** Lit les clés, puis demande leurs modèles au fournisseur affiché et à tous ceux dont la clé est liée. */
 	private async loadAll(): Promise<void> {
-		await Promise.all(PROVIDERS.filter(p => p.key !== 'none').map(async p => {
+		await Promise.all(this.providers().filter(p => p.key !== 'none').map(async p => {
 			const key = await this.plugin.getSecretApiKey(p.id);
 			if (key) this.keys.set(p.id, key);
 			else this.keys.delete(p.id);
 		}));
 		this.keysRead = true;
 		if (this.closed) return;
-		for (const p of PROVIDERS) {
+		for (const p of this.providers()) {
 			if (this.keys.has(p.id) || p.id === this.provider) void this.load(p.id);
 			// Clé retirée depuis : ses modèles ne doivent plus sortir dans la recherche
 			else if (p.key === 'required') catalogs.delete(p.id);
 		}
 		this.render();
+	}
+
+	private providers(): ProviderInfo[] {
+		return providersOf(this.plugin.settings);
+	}
+
+	private info(id: LLMProvider): ProviderInfo {
+		return providerInfo(id, this.plugin.settings);
 	}
 
 	private missingKey(p: ProviderInfo): boolean {
@@ -130,13 +146,14 @@ export class ModelPickerModal extends Modal {
 		const live = found.some(m => m.isLive);
 		catalogs.set(provider, { status: live ? 'live' : 'offline', models: live || !providerInfo(provider).local ? found : [] });
 		// Une adresse en cours de saisie ne doit pas être effacée par une liste qui arrive
-		if (!this.closed && !this.editingAddress) this.renderList();
+		if (!this.closed && !this.editing) this.renderList();
 	}
 
 	private selectProvider(provider: LLMProvider): void {
 		this.provider = provider;
 		this.showRecent = false;
-		this.editingAddress = false;
+		if (this.editing === 'new') this.discardServer();
+		this.editing = false;
 		this.cursor = 0;
 		this.render();
 		this.listEl.scrollTop = 0;
@@ -163,9 +180,10 @@ export class ModelPickerModal extends Modal {
 		} else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !this.query) {
 			// Champ vide : les flèches n'ont pas de texte à parcourir, elles passent d'un fournisseur à l'autre
 			e.preventDefault();
-			const index = PROVIDERS.findIndex(p => p.id === this.provider);
+			const providers = this.providers();
+			const index = providers.findIndex(p => p.id === this.provider);
 			const step = e.key === 'ArrowRight' ? 1 : -1;
-			this.selectProvider(PROVIDERS[(index + step + PROVIDERS.length) % PROVIDERS.length].id);
+			this.selectProvider(providers[(index + step + providers.length) % providers.length].id);
 		}
 	}
 
@@ -185,7 +203,7 @@ export class ModelPickerModal extends Modal {
 	private renderProviders(): void {
 		const scroll = this.providersEl.scrollLeft;
 		this.providersEl.empty();
-		for (const p of PROVIDERS) {
+		for (const p of this.providers()) {
 			const active = p.id === this.provider;
 			const missing = this.missingKey(p);
 			const chip = this.providersEl.createEl('button', {
@@ -214,7 +232,8 @@ export class ModelPickerModal extends Modal {
 			current: this.current,
 			recent: this.plugin.settings.recentModels ?? [],
 			showRecent: this.showRecent,
-			catalogs
+			catalogs,
+			providers: this.providers()
 		});
 		for (const section of sections) this.renderSection(section);
 		this.listEl.scrollTop = scroll;
@@ -225,7 +244,7 @@ export class ModelPickerModal extends Modal {
 	}
 
 	private renderSection(section: PickerSection): void {
-		const info = section.provider ? providerInfo(section.provider) : null;
+		const info = section.provider ? this.info(section.provider) : null;
 		const selected = section.provider === this.provider;
 		if (section.kind !== 'custom') {
 			const head = this.listEl.createDiv({ cls: 'sbm-model-picker-section' });
@@ -241,7 +260,10 @@ export class ModelPickerModal extends Modal {
 				});
 			}
 		}
-		if (info?.local && selected && !this.query) this.renderAddress(info);
+		if (info?.local && selected && !this.query) {
+			this.renderAddress(info);
+			if (this.editing) return;
+		}
 		for (const row of section.rows) this.renderRow(row, section.kind);
 		if (section.hidden > 0) {
 			this.listEl.createDiv({ cls: 'sbm-model-picker-note', text: t('model.more', { count: section.hidden }) });
@@ -249,45 +271,101 @@ export class ModelPickerModal extends Modal {
 		if (info && selected) this.renderProviderNote(info, section.rows.length);
 	}
 
-	/** Adresse du serveur local, modifiable sur place : cet ordinateur ou un autre appareil du réseau. */
+	/** Adresse du serveur local, modifiable sur place, et de quoi en ajouter un autre (un second ordinateur). */
 	private renderAddress(info: ProviderInfo): void {
-		const url = endpointFor(this.plugin.settings, info.id);
 		const line = this.listEl.createDiv({ cls: 'sbm-model-picker-address' });
-		if (!this.editingAddress) {
-			const btn = line.createEl('button', { cls: 'sbm-model-picker-link', text: url, attr: { type: 'button', 'aria-label': t('model.address', { provider: info.name }) } });
-			setIcon(btn.createSpan({ cls: 'sbm-model-provider-icon' }), 'pencil');
-			btn.addEventListener('click', () => {
-				this.editingAddress = true;
-				this.renderList();
-			});
+		if (this.editing) {
+			this.renderServerForm(line, info);
 			return;
 		}
-		const input = line.createEl('input', { type: 'text', value: url, attr: { 'aria-label': t('model.address', { provider: info.name }), placeholder: url, spellcheck: 'false' } });
-		line.createDiv({ cls: 'sbm-model-picker-row-desc', text: t('model.addressHint') });
-		const finish = (save: boolean) => {
-			if (!this.editingAddress) return;
-			this.editingAddress = false;
-			if (save && input.value.trim() !== url) {
-				setEndpoint(this.plugin.settings, info.id, input.value);
-				void this.plugin.saveSettings();
+		const edit = line.createEl('button', { cls: 'sbm-model-picker-link', attr: { type: 'button', 'aria-label': t('model.address', { provider: info.name }) } });
+		setIcon(edit.createSpan({ cls: 'sbm-model-provider-icon' }), 'pencil');
+		edit.createSpan({ text: endpointFor(this.plugin.settings, info.id) });
+		edit.addEventListener('click', () => this.edit('edit'));
+		const add = line.createEl('button', { cls: 'sbm-model-picker-link', attr: { type: 'button' } });
+		setIcon(add.createSpan({ cls: 'sbm-model-provider-icon' }), 'plus');
+		add.createSpan({ text: t('model.addServer', { provider: providerInfo(providerKind(info.id)).name }) });
+		add.addEventListener('click', () => {
+			// Pas encore d'adresse : ses modèles seront demandés à l'enregistrement
+			this.provider = addServer(this.plugin.settings, info.id);
+			this.showRecent = false;
+			this.edit('new');
+		});
+	}
+
+	private edit(mode: 'edit' | 'new'): void {
+		this.editing = mode;
+		this.render();
+	}
+
+	/** Ajout annulé : rien n'en reste dans les réglages. */
+	private discardServer(): void {
+		removeServer(this.plugin.settings, this.provider);
+		catalogs.delete(this.provider);
+	}
+
+	private renderServerForm(parent: HTMLElement, info: ProviderInfo): void {
+		const { settings } = this.plugin;
+		const isNew = this.editing === 'new';
+		const url = isNew ? '' : endpointFor(settings, info.id);
+		const field = (label: string, value: string, placeholder: string): HTMLInputElement => {
+			const row = parent.createEl('label', { cls: 'sbm-model-picker-field' });
+			row.createSpan({ text: label });
+			return row.createEl('input', { type: 'text', value, attr: { placeholder, spellcheck: 'false' } });
+		};
+		const name = field(t('model.serverName'), settings.serverNames?.[info.id] ?? '', t('model.serverNamePh'));
+		const address = field(t('model.serverAddress'), url, '192.168.1.20');
+		parent.createDiv({ cls: 'sbm-model-picker-row-desc', text: t('model.addressHint') });
+
+		const done = () => {
+			this.editing = false;
+			this.render();
+			if (!Platform.isMobile) this.inputEl.focus();
+		};
+		const save = () => {
+			renameServer(settings, info.id, name.value);
+			if (address.value.trim() !== url || isNew) {
+				setEndpoint(settings, info.id, address.value);
 				catalogs.delete(info.id);
 				// Une demande encore en cours vise l'ancienne adresse : sa réponse ne compte plus
 				this.loading.delete(info.id);
 				void this.load(info.id);
 			}
-			this.renderList();
-			if (!Platform.isMobile) this.inputEl.focus();
+			void this.plugin.saveSettings();
+			done();
 		};
-		input.addEventListener('keydown', e => {
-			if (e.key !== 'Enter' && e.key !== 'Escape') return;
-			e.preventDefault();
-			// Échap annule la saisie sans fermer la fenêtre
-			e.stopPropagation();
-			finish(e.key === 'Enter');
-		});
-		input.addEventListener('blur', () => finish(true));
-		input.focus();
-		input.select();
+		const cancel = () => {
+			this.editing = false;
+			if (isNew) {
+				this.discardServer();
+				this.provider = providerKind(info.id);
+			}
+			done();
+		};
+		for (const input of [name, address]) {
+			input.addEventListener('keydown', e => {
+				if (e.key !== 'Enter' && e.key !== 'Escape') return;
+				e.preventDefault();
+				// Échap annule la saisie sans fermer la fenêtre
+				e.stopPropagation();
+				if (e.key === 'Enter') save();
+				else cancel();
+			});
+		}
+
+		const actions = parent.createDiv({ cls: 'sbm-model-picker-note-actions' });
+		actions.createEl('button', { cls: 'mod-cta', text: t('common.save') }).addEventListener('click', save);
+		actions.createEl('button', { text: t('common.cancel') }).addEventListener('click', cancel);
+		if (!isNew && info.id !== providerKind(info.id)) {
+			actions.createEl('button', { cls: 'mod-warning', text: t('model.removeServer') }).addEventListener('click', () => {
+				this.editing = false;
+				this.discardServer();
+				this.keys.delete(info.id);
+				void this.plugin.saveSettings();
+				this.selectProvider(providerKind(info.id));
+			});
+		}
+		(isNew ? name : address).focus();
 	}
 
 	private renderRow(row: PickerRow, kind: PickerSection['kind']): void {
@@ -295,7 +373,7 @@ export class ModelPickerModal extends Modal {
 		const el = this.listEl.createDiv({ cls: `sbm-model-picker-row${active ? ' is-current' : ''}`, attr: { role: 'option', 'aria-selected': String(active) } });
 		setIcon(el.createSpan({ cls: 'sbm-model-picker-row-icon' }), row.custom ? 'pencil' : kind === 'recent' ? 'history' : providerInfo(row.provider).icon);
 		const text = el.createDiv({ cls: 'sbm-model-picker-row-text' });
-		const name = row.custom ? t('model.useCustom', { name: row.model, provider: providerInfo(row.provider).name }) : modelLabel(row);
+		const name = row.custom ? t('model.useCustom', { name: row.model, provider: this.info(row.provider).name }) : modelLabel(row);
 		text.createDiv({ cls: 'sbm-model-picker-row-name', text: name });
 		// Nom complet quand il est raccourci, utile pour distinguer deux éditeurs
 		const desc = [row.custom || name === row.model || row.model.indexOf('/') < 0 ? '' : row.model, row.desc].filter(Boolean).join(' · ');
@@ -319,7 +397,8 @@ export class ModelPickerModal extends Modal {
 		if (this.missingKey(info)) text = t('model.needsKey', { provider: info.name });
 		else if (!status || status === 'loading') text = t('model.loading');
 		else if (status === 'offline') {
-			text = t(info.local ? 'model.localOffline' : 'model.offline', { provider: info.name, url: endpointFor(this.plugin.settings, info.id) });
+			const noKey = info.key === 'optional' && !this.keys.has(info.id);
+			text = t(noKey ? 'model.localNoKey' : info.local ? 'model.localOffline' : 'model.offline', { provider: info.name, url: endpointFor(this.plugin.settings, info.id) });
 			canRetry = true;
 		} else if (shown === 0) text = t('model.noMatch', { provider: info.name });
 		if (!text) return;

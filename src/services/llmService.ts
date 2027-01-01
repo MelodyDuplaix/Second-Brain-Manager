@@ -1,6 +1,6 @@
 import { t, locale, languageName } from '../i18n';
 import { requestUrl } from 'obsidian';
-import { ChatMessage, LLMConfig, UNSLOTH_LOADED_MODEL, unslothUrl } from '../models/llm';
+import { ChatMessage, LLMConfig, UNSLOTH_LOADED_MODEL, providerKind, unslothUrl } from '../models/llm';
 import { InfomaniakService } from './infomaniakService';
 import { HttpStreamService } from './httpStreamService';
 import { isBlockedStop, isLengthStop, parseGeminiPayload, parseOllamaLine, parseOpenAIPayload, readLines, sseData } from './streamParsing';
@@ -86,7 +86,7 @@ export class LLMService {
 		onChunk: (chunk: string, fullText: string) => void
 	): Promise<string> {
 		messages = withLanguageDirective(messages);
-		switch (config.provider) {
+		switch (providerKind(config.provider)) {
 			case 'gemini':
 				return this.streamGemini(messages, config, onChunk);
 			case 'openai':

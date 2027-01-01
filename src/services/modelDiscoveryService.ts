@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import { requestUrl } from 'obsidian';
-import { LLMProvider, UNSLOTH_LOADED_MODEL, unslothUrl } from '../models/llm';
+import { LLMProvider, UNSLOTH_LOADED_MODEL, providerKind, unslothUrl } from '../models/llm';
 import { InfomaniakService } from './infomaniakService';
 
 export interface ModelOption {
@@ -282,7 +282,7 @@ export class ModelDiscoveryService {
 		productId?: string
 	): Promise<ModelOption[]> {
 		try {
-			switch (provider) {
+			switch (providerKind(provider)) {
 				case 'gemini': {
 					if (!apiKey) return this.getFallbackForProvider('gemini');
 					const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`;
@@ -446,7 +446,7 @@ export class ModelDiscoveryService {
 	}
 
 	public static getFallbackForProvider(provider: LLMProvider): ModelOption[] {
-		return FALLBACK_MODELS.filter(m => m.provider === provider);
+		return FALLBACK_MODELS.filter(m => m.provider === providerKind(provider));
 	}
 
 	public static getAllFallbackModels(): ModelOption[] {

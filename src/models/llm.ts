@@ -1,10 +1,25 @@
 import { ObsidianTask } from './task';
 import { ActionProposal } from './actions';
 
-export type LLMProvider = 'gemini' | 'openai' | 'openrouter' | 'infomaniak' | 'ollama' | 'lmstudio' | 'lm-studio' | 'unsloth';
+export type ProviderKind = 'gemini' | 'openai' | 'openrouter' | 'infomaniak' | 'ollama' | 'lmstudio' | 'lm-studio' | 'unsloth';
+export type LocalKind = 'ollama' | 'lmstudio' | 'unsloth';
+/** Serveur local supplémentaire (« unsloth:2 ») : un second ordinateur, avec son adresse et sa clé. */
+export type LocalServerId = `${LocalKind}:${string}`;
+export type LLMProvider = ProviderKind | LocalServerId;
+
+/** Serveur local ajouté à celui d'origine ; son adresse est dans llmEndpoints. */
+export interface LocalServer {
+	id: LocalServerId;
+	secretId?: string;
+}
+
+/** Façon de parler à un fournisseur : « unsloth » pour tous les serveurs Unsloth. */
+export function providerKind(id: LLMProvider): ProviderKind {
+	return id.split(':')[0] as ProviderKind;
+}
 
 /** Adresse de départ de chaque fournisseur, reprise quand on passe de l'un à l'autre. */
-export const PROVIDER_ENDPOINTS: Record<LLMProvider, string> = {
+export const PROVIDER_ENDPOINTS: Record<ProviderKind, string> = {
 	openai: 'https://api.openai.com/v1',
 	gemini: 'https://generativelanguage.googleapis.com',
 	openrouter: 'https://openrouter.ai/api/v1',

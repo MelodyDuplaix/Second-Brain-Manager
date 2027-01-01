@@ -13,7 +13,7 @@ import { DayPlannerService } from './services/dayPlannerService';
 import { DurationsModal } from './modals/durationsModal';
 import { DashboardView, VIEW_TYPE_DASHBOARD } from './views/dashboardView';
 import { GamificationHistoryView, VIEW_TYPE_GAMIFICATION_HISTORY } from './views/gamificationHistoryView';
-import type { LLMProvider } from './models/llm';
+import type { LLMProvider, LocalServer } from './models/llm';
 import type { ModelChoice } from './services/modelChoice';
 import { ChatView, VIEW_TYPE_CHAT } from './views/chatView';
 import { BriefingView, VIEW_TYPE_BRIEFING } from './views/briefingView';
@@ -162,11 +162,15 @@ export interface SecondBrainSettings extends TaskSyntaxConfig, GoogleCalendarSet
 	sttLanguage: 'auto' | 'fr' | 'en';
 	sttAutoSend: boolean;
 
-	llmProvider: 'gemini' | 'openai' | 'openrouter' | 'infomaniak' | 'ollama' | 'lm-studio' | 'lmstudio' | 'unsloth';
+	llmProvider: LLMProvider;
 	llmEndpoint: string;
 	llmModel: string;
 	/** Adresses des serveurs locaux, retenues pendant qu'un autre fournisseur est actif */
 	llmEndpoints?: Partial<Record<LLMProvider, string>>;
+	/** Autres ordinateurs qui font tourner un modèle, en plus du premier de chaque sorte */
+	localServers?: LocalServer[];
+	/** Noms donnés aux serveurs locaux */
+	serverNames?: Partial<Record<LLMProvider, string>>;
 	/** Derniers modèles utilisés, le plus récent d'abord */
 	recentModels?: ModelChoice[];
 	/** Fenêtre de contexte du modèle (tokens), 0 = selon le fournisseur : fixe aussi la part des notes envoyées. */
@@ -1572,6 +1576,8 @@ export default class SecondBrainPlugin extends Plugin {
 			secretId = this.settings.infomaniakSecretId;
 		} else if (provider === 'unsloth') {
 			secretId = this.settings.unslothSecretId;
+		} else {
+			secretId = this.settings.localServers?.find(s => s.id === provider)?.secretId;
 		}
 
 		if (!secretId) {

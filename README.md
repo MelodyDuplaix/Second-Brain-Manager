@@ -135,7 +135,7 @@ Also supported, all optional:
    - **Ollama** or **LM Studio** to keep everything on your machine, no key needed;
    - **Unsloth** (Unsloth Studio), also local: create an API key in Unsloth under *Settings → API* and load a model there.
 
-   Step-by-step instructions for each of them, and for a model running **on another device of your network**: [Connecting an AI provider](docs/ai-providers.md).
+   Step-by-step instructions for each of them, and for models running **on one or several other computers of your network**: [Connecting an AI provider](docs/ai-providers.md).
 
    API keys are kept in Obsidian's secret storage, not in the plugin's settings file.
 

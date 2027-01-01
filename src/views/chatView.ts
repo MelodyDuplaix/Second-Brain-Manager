@@ -13,7 +13,7 @@ import { VaultContextService } from '../services/vaultContextService';
 import { ContextPickerModal, ContextItem } from '../modals/contextPickerModal';
 import { IncludeExcludedFolderModal } from '../modals/includeExcludedFolderModal';
 import { addModelButton } from './modelButton';
-import { SecretsManagementModal } from '../modals/secretsManagementModal';
+import { SecretsManagementModal, secretProviders } from '../modals/secretsManagementModal';
 import { AudioRecorderService } from '../services/audioRecorderService';
 import { SpeechToTextService } from '../services/speechToTextService';
 import SecondBrainPlugin from '../main';
@@ -1458,9 +1458,7 @@ export class ChatView extends ItemView {
 				secretsBtn.title = t('chat.manageKeysTooltip');
 				secretsBtn.addEventListener('click', () => {
 					const curProv = this.plugin.settings.llmProvider;
-					const target = (curProv === 'gemini' || curProv === 'openai' || curProv === 'openrouter' || curProv === 'infomaniak' || curProv === 'unsloth')
-						? curProv
-						: undefined;
+					const target = secretProviders(this.plugin).some(p => p.id === curProv) ? curProv : undefined;
 					new SecretsManagementModal(this.app, this.plugin, () => {}, target).open();
 				});
 

@@ -2,14 +2,14 @@ import { t } from '../i18n';
 import { Events, ItemView, setIcon } from 'obsidian';
 import type SecondBrainPlugin from '../main';
 import { ModelPickerModal } from '../modals/modelPickerModal';
-import { ModelChoice, modelLabel, providerInfo } from '../services/modelChoice';
+import { ModelChoice, buttonLabel, providerInfo } from '../services/modelChoice';
 
 /** Icône du fournisseur, nom du modèle et chevron. */
-export function renderModelButton(btn: HTMLElement, choice: ModelChoice): void {
-	const info = providerInfo(choice.provider);
+export function renderModelButton(btn: HTMLElement, choice: ModelChoice, settings: SecondBrainPlugin['settings']): void {
+	const info = providerInfo(choice.provider, settings);
 	btn.empty();
 	setIcon(btn.createSpan({ cls: 'sbm-model-btn-icon' }), info.icon);
-	btn.createSpan({ cls: 'sbm-model-btn-name', text: choice.model ? modelLabel(choice) : info.name });
+	btn.createSpan({ cls: 'sbm-model-btn-name', text: buttonLabel(choice, settings) });
 	setIcon(btn.createSpan({ cls: 'sbm-model-btn-chevron' }), 'chevron-down');
 	btn.title = t('model.buttonTooltip', { provider: info.name, model: choice.model || '—' });
 }
@@ -17,7 +17,7 @@ export function renderModelButton(btn: HTMLElement, choice: ModelChoice): void {
 /** Bouton du modèle actif sous une zone de saisie ; il suit les changements faits ailleurs (réglages, autre vue). */
 export function addModelButton(view: ItemView, parent: HTMLElement, plugin: SecondBrainPlugin, onPicked?: () => void): void {
 	const btn = parent.createEl('button', { cls: 'sbm-input-model-btn' });
-	const update = () => renderModelButton(btn, { provider: plugin.settings.llmProvider, model: plugin.settings.llmModel });
+	const update = () => renderModelButton(btn, { provider: plugin.settings.llmProvider, model: plugin.settings.llmModel }, plugin.settings);
 	update();
 	btn.addEventListener('click', () => new ModelPickerModal(view.app, plugin, () => {
 		update();

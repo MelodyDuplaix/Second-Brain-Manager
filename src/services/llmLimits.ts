@@ -55,7 +55,7 @@ interface LimitSettings {
 }
 
 function providerDefaults(settings?: LimitSettings | null): ProviderDefaults {
-	return PROVIDER_DEFAULTS[settings?.llmProvider ?? ''] ?? FALLBACK_DEFAULTS;
+	return PROVIDER_DEFAULTS[(settings?.llmProvider ?? '').split(':')[0]] ?? FALLBACK_DEFAULTS;
 }
 
 /** Valeur fixée par l'utilisateur, bornée ; undefined pour « auto » (vide, 0 ou invalide). */
@@ -84,7 +84,7 @@ export function llmLimits(settings?: LimitSettings | null): LLMLimits {
 
 /** Valeurs « auto » du fournisseur, pour les afficher dans les réglages. */
 export function autoLimits(provider: string): { contextWindow: number; maxOutputTokens: number } {
-	const d = PROVIDER_DEFAULTS[provider] ?? FALLBACK_DEFAULTS;
+	const d = PROVIDER_DEFAULTS[provider.split(':')[0]] ?? FALLBACK_DEFAULTS;
 	return { contextWindow: d.contextWindow, maxOutputTokens: d.maxOutputTokens };
 }
 

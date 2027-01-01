@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import { LLMProvider, PROVIDER_ENDPOINTS, UNSLOTH_LOADED_MODEL } from '../models/llm';
+import { LLMProvider, LocalKind, LocalServer, LocalServerId, PROVIDER_ENDPOINTS, UNSLOTH_LOADED_MODEL, providerKind } from '../models/llm';
 import type { ModelOption } from './modelDiscoveryService';
 
 export interface ProviderInfo {
@@ -11,7 +11,7 @@ export interface ProviderInfo {
 	key: 'required' | 'optional' | 'none';
 }
 
-/** Fournisseurs proposés dans le sélecteur de modèle, dans l'ordre d'affichage. */
+/** Fournisseurs d'origine, dans l'ordre d'affichage. */
 export const PROVIDERS: ProviderInfo[] = [
 	{ id: 'gemini', name: 'Gemini', icon: 'sparkles', local: false, key: 'required' },
 	{ id: 'openai', name: 'OpenAI', icon: 'bot', local: false, key: 'required' },
@@ -27,9 +27,51 @@ export function canonicalProvider(id: LLMProvider): LLMProvider {
 	return id === 'lm-studio' ? 'lmstudio' : id;
 }
 
-export function providerInfo(id: LLMProvider): ProviderInfo {
+type ServerSettings = Pick<ModelSettings, 'localServers' | 'serverNames'>;
+
+/** Fournisseur ou serveur local, sous le nom que l'utilisateur lui a donné. */
+export function providerInfo(id: LLMProvider, settings?: ServerSettings): ProviderInfo {
 	const canonical = canonicalProvider(id);
-	return PROVIDERS.find(p => p.id === canonical) ?? { id, name: id, icon: 'bot', local: false, key: 'required' };
+	const base = PROVIDERS.find(p => p.id === canonicalProvider(providerKind(canonical)));
+	if (!base) return { id, name: id, icon: 'bot', local: false, key: 'required' };
+	return { ...base, id: canonical, name: settings?.serverNames?.[canonical] || (canonical === base.id ? base.name : `${base.name} ${canonical.split(':')[1]}`) };
+}
+
+/** Tout ce qu'on peut choisir : chaque fournisseur, suivi de ses serveurs supplémentaires. */
+export function providersOf(settings: ServerSettings): ProviderInfo[] {
+	return PROVIDERS.flatMap(p => [p.id, ...serversOf(settings, p.id).map(s => s.id)]).map(id => providerInfo(id, settings));
+}
+
+function serversOf(settings: ServerSettings, id: LLMProvider): LocalServer[] {
+	const kind = canonicalProvider(providerKind(id));
+	return (settings.localServers ?? []).filter(s => providerKind(s.id) === kind);
+}
+
+/** Ajoute un serveur de la même sorte (un second ordinateur avec Unsloth) et rend son identifiant. */
+export function addServer(settings: ModelSettings, like: LLMProvider): LocalServerId {
+	const kind = canonicalProvider(providerKind(like)) as LocalKind;
+	const used = new Set(serversOf(settings, kind).map(s => s.id));
+	let n = 2;
+	while (used.has(`${kind}:${n}`)) n++;
+	const id: LocalServerId = `${kind}:${n}`;
+	settings.localServers = [...(settings.localServers ?? []), { id }];
+	return id;
+}
+
+/** Retire un serveur ajouté ; s'il était actif, le premier de la même sorte prend sa place. */
+export function removeServer(settings: ModelSettings, id: LLMProvider): void {
+	if (id === canonicalProvider(settings.llmProvider)) {
+		switchProvider(settings, providerKind(id));
+		if (providerKind(id) === 'unsloth') settings.llmModel = UNSLOTH_LOADED_MODEL;
+	}
+	settings.localServers = settings.localServers?.filter(s => s.id !== id);
+	settings.recentModels = settings.recentModels?.filter(c => c.provider !== id);
+	for (const map of [settings.llmEndpoints, settings.serverNames]) if (map) delete map[id];
+}
+
+/** Donne un nom à un serveur ; vide, il reprend son nom d'origine. */
+export function renameServer(settings: ModelSettings, id: LLMProvider, name: string): void {
+	settings.serverNames = { ...settings.serverNames, [canonicalProvider(id)]: name.trim().slice(0, 40) || undefined };
 }
 
 export interface ModelChoice {
@@ -44,6 +86,9 @@ export interface ModelSettings {
 	llmModel: string;
 	/** Adresses des serveurs locaux, retenues pendant qu'un autre fournisseur est actif */
 	llmEndpoints?: Partial<Record<LLMProvider, string>>;
+	/** Autres ordinateurs qui font tourner un modèle, en plus du premier de chaque sorte */
+	localServers?: LocalServer[];
+	serverNames?: Partial<Record<LLMProvider, string>>;
 	/** Derniers modèles utilisés, le plus récent d'abord */
 	recentModels?: ModelChoice[];
 }
@@ -59,7 +104,7 @@ export function sameChoice(a: ModelChoice, b: ModelChoice): boolean {
 export function endpointFor(settings: ModelSettings, provider: LLMProvider): string {
 	const id = canonicalProvider(provider);
 	if (id === canonicalProvider(settings.llmProvider) && settings.llmEndpoint) return settings.llmEndpoint;
-	return settings.llmEndpoints?.[id] || PROVIDER_ENDPOINTS[id];
+	return settings.llmEndpoints?.[id] || PROVIDER_ENDPOINTS[providerKind(id)];
 }
 
 /**
@@ -67,7 +112,7 @@ export function endpointFor(settings: ModelSettings, provider: LLMProvider): str
  * habituel du fournisseur ; la fin recopiée d'une documentation (/v1, /v1/chat/completions) est retirée.
  */
 export function normalizeEndpoint(provider: LLMProvider, input: string): string {
-	const fallback = PROVIDER_ENDPOINTS[canonicalProvider(provider)];
+	const fallback = PROVIDER_ENDPOINTS[providerKind(provider)];
 	const text = input.trim();
 	if (!text) return fallback;
 	const full = /^https?:\/\//i.test(text) ? text : `http://${text}`;
@@ -117,8 +162,16 @@ export function applyModelChoice(settings: ModelSettings, choice: ModelChoice): 
 
 /** Nom court d'un modèle : sans l'éditeur (« anthropic/ »), et en clair pour « le modèle chargé » d'Unsloth. */
 export function modelLabel(choice: ModelChoice): string {
-	if (choice.provider === 'unsloth' && choice.model === UNSLOTH_LOADED_MODEL) return t('model.loaded');
+	if (providerKind(choice.provider) === 'unsloth' && choice.model === UNSLOTH_LOADED_MODEL) return t('model.loaded');
 	return choice.model.slice(choice.model.lastIndexOf('/') + 1) || choice.model;
+}
+
+/** Nom sur le bouton : précédé de l'ordinateur quand il y en a plusieurs, « modèle chargé » valant pour chacun. */
+export function buttonLabel(choice: ModelChoice, settings: ServerSettings): string {
+	const { name } = providerInfo(choice.provider, settings);
+	if (!choice.model) return name;
+	if (serversOf(settings, choice.provider).length === 0) return modelLabel(choice);
+	return choice.model === UNSLOTH_LOADED_MODEL ? name : `${name} · ${modelLabel(choice)}`;
 }
 
 /** Modèles contenant tous les mots cherchés ; ceux dont le nom commence par la recherche viennent d'abord. */
@@ -170,6 +223,8 @@ export interface PickerState {
 	/** Faux dès qu'on a choisi un fournisseur : on ne veut alors voir que ses modèles */
 	showRecent: boolean;
 	catalogs: Map<LLMProvider, ModelCatalog>;
+	/** Fournisseurs et serveurs affichés ; ceux d'origine par défaut */
+	providers?: ProviderInfo[];
 }
 
 /** Au-delà, mieux vaut préciser la recherche que dérouler la liste (OpenRouter en a des centaines). */
@@ -180,11 +235,12 @@ const MAX_ROWS_OTHERS = 6;
 export function pickerSections(state: PickerState): PickerSection[] {
 	const query = state.query.trim();
 	const sections: PickerSection[] = [];
+	const providers = state.providers ?? PROVIDERS;
 
 	if (!query && state.showRecent) {
 		const rows = state.recent
 			.filter(c => !sameChoice(c, state.current))
-			.map(c => ({ ...c, desc: providerInfo(c.provider).name }));
+			.map(c => ({ ...c, desc: providers.find(p => p.id === canonicalProvider(c.provider))?.name ?? providerInfo(c.provider).name }));
 		if (rows.length > 0) sections.push({ kind: 'recent', rows, hidden: 0 });
 	}
 
@@ -202,7 +258,7 @@ export function pickerSections(state: PickerState): PickerSection[] {
 
 	sections.push(section(state.provider, MAX_ROWS));
 	if (query) {
-		for (const { id } of PROVIDERS) {
+		for (const { id } of providers) {
 			if (id === state.provider) continue;
 			const other = section(id, MAX_ROWS_OTHERS);
 			if (other.rows.length > 0) sections.push(other);

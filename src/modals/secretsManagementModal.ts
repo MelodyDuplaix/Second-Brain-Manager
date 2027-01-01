@@ -2,10 +2,12 @@ import { t } from '../i18n';
 import { App, Modal, Notice, setIcon } from 'obsidian';
 import SecondBrainPlugin from '../main';
 import { InfomaniakService } from '../services/infomaniakService';
+import { LLMProvider, providerKind } from '../models/llm';
+import { providerInfo } from '../services/modelChoice';
 
 import { asyncHandler } from '../utils/asyncHandler';
 export interface ProviderSecretDef {
-	id: 'gemini' | 'openai' | 'openrouter' | 'infomaniak' | 'unsloth';
+	id: LLMProvider;
 	name: string;
 	desc: string;
 	icon: string;
@@ -14,7 +16,7 @@ export interface ProviderSecretDef {
 	setSecretId: (plugin: SecondBrainPlugin, id: string | undefined) => void;
 }
 
-export const SUPPORTED_PROVIDERS: ProviderSecretDef[] = [
+const SUPPORTED_PROVIDERS: ProviderSecretDef[] = [
 	{
 		id: 'gemini',
 		name: 'Google Gemini',
@@ -62,6 +64,27 @@ export const SUPPORTED_PROVIDERS: ProviderSecretDef[] = [
 	}
 ];
 
+/** Fournisseurs à clé, avec une clé par serveur Unsloth quand il y en a plusieurs. */
+export function secretProviders(plugin: SecondBrainPlugin): ProviderSecretDef[] {
+	const { settings } = plugin;
+	const unsloth = SUPPORTED_PROVIDERS.find(p => p.id === 'unsloth') as ProviderSecretDef;
+	const servers = (settings.localServers ?? []).filter(s => providerKind(s.id) === 'unsloth');
+	if (servers.length === 0 && !settings.serverNames?.unsloth) return SUPPORTED_PROVIDERS;
+	return [
+		...SUPPORTED_PROVIDERS.map(p => p === unsloth ? { ...p, name: providerInfo('unsloth', settings).name } : p),
+		...servers.map((server): ProviderSecretDef => ({
+			...unsloth,
+			id: server.id,
+			name: providerInfo(server.id, settings).name,
+			defaultSecretId: `unsloth-api-key-${server.id.split(':')[1]}`,
+			getSecretId: p => p.settings.localServers?.find(s => s.id === server.id)?.secretId,
+			setSecretId: (p, id) => {
+				p.settings.localServers = p.settings.localServers?.map(s => s.id === server.id ? { ...s, secretId: id } : s);
+			}
+		}))
+	];
+}
+
 export class SecretsManagementModal extends Modal {
 	private plugin: SecondBrainPlugin;
 	private onCloseCallback?: () => void;
@@ -100,8 +123,8 @@ export class SecretsManagementModal extends Modal {
 		const listContainer = contentEl.createDiv({ cls: 'sbm-secrets-providers-list' });
 
 		const providersToShow = this.targetProviderId
-			? SUPPORTED_PROVIDERS.filter(p => p.id === this.targetProviderId)
-			: SUPPORTED_PROVIDERS;
+			? secretProviders(this.plugin).filter(p => p.id === this.targetProviderId)
+			: secretProviders(this.plugin);
 
 		for (const provider of providersToShow) {
 			const currentSecretId = provider.getSecretId(this.plugin);

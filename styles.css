@@ -2481,12 +2481,23 @@ textarea.sbm-chat-textarea.sbm-chat-textarea:focus {
 }
 
 .sbm-model-picker-address {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 16px;
 	padding: 0 8px 4px;
 }
 
-.sbm-model-picker-address input {
+.sbm-model-picker-field {
+	display: grid;
+	grid-template-columns: 70px 1fr;
+	align-items: center;
 	width: 100%;
-	margin-bottom: 4px;
+	font-size: var(--font-ui-small);
+}
+
+.sbm-model-picker-address .sbm-model-picker-row-desc,
+.sbm-model-picker-address .sbm-model-picker-note-actions {
+	width: 100%;
 }
 
 .sbm-model-picker .sbm-model-picker-address button.sbm-model-picker-link {

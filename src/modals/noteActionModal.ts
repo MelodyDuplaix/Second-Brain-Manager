@@ -3,7 +3,7 @@ import { App, Menu, Modal, Platform, setIcon } from 'obsidian';
 import type SecondBrainPlugin from '../main';
 import { ModelPickerModal } from './modelPickerModal';
 import { renderModelButton } from '../views/modelButton';
-import { modelLabel } from '../services/modelChoice';
+import { buttonLabel } from '../services/modelChoice';
 import type { LLMProvider } from '../models/llm';
 import { REFERENCE_ICONS, REFERENCE_LABELS, ReferenceKind } from '../models/prompt';
 import type { DestinationChoice, PromptSessionUI } from '../services/prompts/promptRunner';
@@ -529,12 +529,12 @@ export class NoteActionModal extends Modal {
 
 	private updateModelBtn(): void {
 		if (!this.modelBtnEl) return;
-		renderModelButton(this.modelBtnEl, { provider: this.currentProvider, model: this.currentModel });
+		renderModelButton(this.modelBtnEl, { provider: this.currentProvider, model: this.currentModel }, this.plugin.settings);
 	}
 
 	private updateHeaderModelBadge(): void {
 		if (!this.headerModelBadgeEl) return;
-		this.headerModelBadgeEl.textContent = `⚡ ${modelLabel({ provider: this.currentProvider, model: this.currentModel })}`;
+		this.headerModelBadgeEl.textContent = `⚡ ${buttonLabel({ provider: this.currentProvider, model: this.currentModel }, this.plugin.settings)}`;
 	}
 
 	private openModelPicker(): void {

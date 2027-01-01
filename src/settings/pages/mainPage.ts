@@ -4,12 +4,12 @@ import { BaseSettingsPage } from '../baseSettingsPage';
 import { SettingGroup, SectionOptions } from '../settingGroup';
 import { FolderSuggest } from '../../suggesters/folderSuggest';
 import { FileSuggest } from '../../suggesters/fileSuggest';
-import { SecretsManagementModal, SUPPORTED_PROVIDERS } from '../../modals/secretsManagementModal';
+import { SecretsManagementModal, secretProviders } from '../../modals/secretsManagementModal';
 import { ModelDiscoveryService, ModelOption } from '../../services/modelDiscoveryService';
 import { GoogleCalendarService } from '../../services/googleCalendarService';
 import { GoogleCalendarListEntry, CalendarRole } from '../../models/googleCalendar';
-import { LLMProvider, UNSLOTH_LOADED_MODEL } from '../../models/llm';
-import { setEndpoint, switchProvider } from '../../services/modelChoice';
+import { LLMProvider, UNSLOTH_LOADED_MODEL, providerKind } from '../../models/llm';
+import { addServer, endpointFor, providerInfo, providersOf, removeServer, renameServer, setEndpoint, switchProvider } from '../../services/modelChoice';
 import { STARTUP_SIDEBAR_VIEWS, UiDensity } from '../../main';
 import type { SecondBrainSettings } from '../../main';
 import { TaskStatusRegistry, TasksStatusType } from '../../models/taskStatusRegistry';
@@ -996,7 +996,7 @@ export class MainPage extends BaseSettingsPage {
 			// Badges récapitulatifs des fournisseurs configurés
 			const badgesEl = createDiv({ cls: 'sbm-configured-providers-badges' });
 
-			SUPPORTED_PROVIDERS.forEach(p => {
+			secretProviders(this.plugin).forEach(p => {
 				const isConfigured = !!p.getSecretId(this.plugin);
 				const badge = badgesEl.createSpan({
 					cls: `sbm-provider-status-pill ${isConfigured ? 'active' : 'inactive'}`,
@@ -1021,11 +1021,17 @@ export class MainPage extends BaseSettingsPage {
 						.addOption('infomaniak', t('settings.ai.provider.infomaniak'))
 						.addOption('ollama', t('settings.ai.provider.ollama'))
 						.addOption('lmstudio', t('settings.ai.provider.lmstudio'))
-						.addOption('unsloth', t('settings.ai.provider.unsloth'))
+						.addOption('unsloth', t('settings.ai.provider.unsloth'));
+					const { localServers = [], serverNames = {} } = this.plugin.settings;
+					// Serveurs nommés ou ajoutés : sous leur nom, avec leur adresse pour les distinguer
+					for (const p of providersOf(this.plugin.settings)) {
+						if (serverNames[p.id] || localServers.some(s => s.id === p.id)) dropdown.addOption(p.id, `${p.name} (${endpointFor(this.plugin.settings, p.id)})`);
+					}
+					dropdown
 						.setValue(this.plugin.settings.llmProvider)
 						.onChange(async (raw) => {
-							const value = raw as LLMProvider;
-							switchProvider(this.plugin.settings, value);
+							switchProvider(this.plugin.settings, raw as LLMProvider);
+							const value = providerKind(raw as LLMProvider);
 							if (value === 'gemini') {
 								this.plugin.settings.llmModel = 'gemini-2.5-flash';
 							} else if (value === 'openai') {
@@ -1109,7 +1115,7 @@ export class MainPage extends BaseSettingsPage {
 									return;
 								}
 								this.detectedModels = { provider, models };
-								new Notice(t('settings.ai.detected', { count, provider: provider.toUpperCase() }));
+								new Notice(t('settings.ai.detected', { count, provider: providerInfo(provider, this.plugin.settings).name }));
 								this.rerender();
 							} catch {
 								btn.setDisabled(false);
@@ -1138,7 +1144,44 @@ export class MainPage extends BaseSettingsPage {
 			});
 		}
 
-		if (this.plugin.settings.llmProvider === 'ollama' || this.plugin.settings.llmProvider === 'lm-studio' || this.plugin.settings.llmProvider === 'lmstudio' || this.plugin.settings.llmProvider === 'unsloth') {
+		const server = providerInfo(currentProvider, this.plugin.settings);
+		if (server.local) {
+			aiGroup.addSetting((setting: Setting) => {
+				setting
+					.setName(t('settings.ai.serverName'))
+					.setDesc(t('settings.ai.serverNameDesc'))
+					.addText((text) => {
+						text
+							.setPlaceholder(t('model.serverNamePh'))
+							.setValue(this.plugin.settings.serverNames?.[server.id] ?? '')
+							.onChange(async (value) => {
+								renameServer(this.plugin.settings, server.id, value);
+								await this.plugin.saveSettings();
+							});
+						text.inputEl.addEventListener('blur', () => this.rerender());
+					})
+					.addButton((btn) => {
+						btn
+							.setButtonText(t('model.addServer', { provider: providerInfo(providerKind(server.id)).name }))
+							.onClick(async () => {
+								switchProvider(this.plugin.settings, addServer(this.plugin.settings, server.id));
+								await this.plugin.saveSettings();
+								this.rerender();
+							});
+					});
+				if (server.id !== providerKind(server.id)) {
+					setting.addExtraButton((btn) => {
+						btn
+							.setIcon('trash-2')
+							.setTooltip(t('model.removeServer'))
+							.onClick(async () => {
+								removeServer(this.plugin.settings, server.id);
+								await this.plugin.saveSettings();
+								this.rerender();
+							});
+					});
+				}
+			});
 			aiGroup.addSetting((setting: Setting) => {
 				setting
 					.setName(t('settings.ai.localUrl'))
@@ -1209,7 +1252,7 @@ export class MainPage extends BaseSettingsPage {
 
 	/** Fenêtre de contexte et longueur des réponses : champ vide = valeur adaptée au fournisseur. */
 	private renderLlmLimitSettings(aiGroup: SettingGroup): void {
-		const provider = this.plugin.settings.llmProvider;
+		const provider = providerKind(this.plugin.settings.llmProvider);
 		const auto = autoLimits(provider);
 		const fmt = (n: number) => n.toLocaleString(dateLocale());
 		const isOllama = provider === 'ollama';
