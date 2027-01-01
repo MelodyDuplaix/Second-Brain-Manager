@@ -73,12 +73,12 @@ describe('withLanguageDirective', () => {
 	});
 	it('picks the singular or plural form for the count', () => {
 		setLocale('en');
-		expect(t('cal.countEntries', { count: 1 })).toBe('1 entry');
-		expect(t('cal.countEntries', { count: 5 })).toBe('5 entries');
-		expect(t('cal.countEntries', { count: 0 })).toBe('0 entries');
+		expect(t('cal.filterCount', { count: 1 })).toBe('1 filter');
+		expect(t('cal.filterCount', { count: 5 })).toBe('5 filters');
+		expect(t('cal.filterCount', { count: 0 })).toBe('0 filters');
 		setLocale('fr');
-		expect(t('cal.countEntries', { count: 0 })).toBe('0 entrée');
-		expect(t('cal.countEntries', { count: 2 })).toBe('2 entrées');
+		expect(t('cal.filterCount', { count: 0 })).toBe('0 filtre');
+		expect(t('cal.filterCount', { count: 2 })).toBe('2 filtres');
 	});
 
 	it('leaves no "(s)" style plural behind a count', () => {
