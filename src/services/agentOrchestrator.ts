@@ -143,7 +143,6 @@ export class AgentOrchestrator {
 	): string {
 		const today = localYmd();
 		const energy = this.settings.energyLevel;
-		const structure = this.vaultContext.getVaultStructure();
 		const toolDocs = ToolRegistry.getSystemPromptToolDocumentation();
 
 		const filterService = this.vaultContext.getFilterService();
@@ -223,10 +222,9 @@ CONTEXTE EN TEMPS RÉEL DU COFFRE :
 ${MatrixFeature.isEnabled()
 		? `- Format de priorité matrice : ${this.settings.matrixProvider}`
 		: '- Quadrants d\'Eisenhower : DÉSACTIVÉS. Ne parle jamais de quadrant, de Q1–Q4 ni de matrice, et n\'ajoute aucun tag #tm/qN. Priorise avec les échéances, la priorité et l\'énergie.'}
-- Projets existants : ${structure.projects.slice(0, 20).join(', ') || 'Aucun'}
-- Contacts existants : ${structure.contacts.slice(0, 20).join(', ') || 'Aucun'}
-- Domaines existants : ${structure.domains.slice(0, 20).join(', ') || 'Aucun'}
-- Modèles & Templates disponibles : ${structure.templates?.slice(0, 20).join(', ') || 'Aucun'}${attachedContextText}${tempFoldersText}${customInstructionsText}
+
+LE COFFRE DE L'UTILISATEUR (range toujours dans un de ses dossiers, n'en invente pas) :
+${this.vaultContext.describeVault()}${attachedContextText}${tempFoldersText}${customInstructionsText}
 
 COMPORTEMENT & FLUX D'EXÉCUTION (ReAct Loop) :
 1. RECHERCHE D'INFORMATIONS :
@@ -265,8 +263,8 @@ ${taskSyntaxDocs}
    - Si l'action cible la note actuellement ouverte ou que l'utilisateur dit "dans cette note", "ici", ou nomme la note ouverte :
      -> Utilise le chemin canonique de la note ouverte (ex: "${effectiveActive instanceof TFile ? normalizePath(effectiveActive.path) : ''}") comme \`filePath\`.
    - Si l'utilisateur nomme un projet ou une note existante du coffre :
-     -> Utilise le chemin complet retourné par les recherches (ex: "Note rangés/MFRB/Tâche à faire MFRB.md" ou "01 - Projets/Second Brain.md") ou le nom exact de la note.
-   - LORS DE LA CRÉATION CONJOINTE D'UNE NOUVELLE NOTE ET D'UNE TÂCHE (ex: créer la fiche [[Kwarto]] et y inscrire la relance) :
+     -> Utilise le chemin complet retourné par les recherches ou le nom exact de la note.
+   - LORS DE LA CRÉATION CONJOINTE D'UNE NOUVELLE NOTE ET D'UNE TÂCHE (ex: créer la fiche d'une entreprise et y inscrire la relance) :
      -> **GARDE-FOU ANTI-DOUBLON CRITIQUE** :
         * Si tu appelles l'outil \`propose_create_task\` pour que la tâche soit interactive et approuvable par l'utilisateur, **NE RÉDIGE PAS la ligne de tâche \`- [ ] ...\` en dur dans le \`content\` de \`propose_create_note\`** ! Laisse la section vide (ex: \`## Prochaines étapes\\n\\n\`). L'exécution de \`propose_create_task\` insérera proprement la tâche à cet endroit précis.
         * Inversement, si tu intègres déjà la tâche dans le corps \`content\` de \`propose_create_note\`, **N'ÉMETS PAS d'appel \`propose_create_task\` en plus pour cette même tâche**.
@@ -297,7 +295,7 @@ ${taskSyntaxDocs}
 8. GESTION DU TEMPS ET DES AGENDAS (Google Calendar) :
    - PRISE EN COMPTE DES AGENDAS :
      1. "Mon Agenda Principal & Secondaires" ("${this.settings.defaultCalendarId || 'primary'}") : Rendez-vous personnels de l'utilisateur (incluant les formations ou événements multi-jours en cours). Le principal bloque son temps de travail en priorité n°1. Planifie et ordonne toujours les tâches dans les plages horaires libres disponibles.
-     2. "Agendas Partagés / Proches" : Appartiennent à des tiers (ex: conjoint, collègues). Mentionne-les sobrement si pertinent à titre purement informatif (ex: "Agenda d'Antoine : ..."), sans formules lourdes ou moralisatrices, et sans les compter comme des contraintes de l'utilisateur ni signaler de faux conflit d'agenda.
+     2. "Agendas Partagés / Proches" : Appartiennent à des tiers (ex: conjoint, collègues). Mentionne-les sobrement si pertinent à titre purement informatif (ex: "Agenda de Claire : ..."), sans formules lourdes ou moralisatrices, et sans les compter comme des contraintes de l'utilisateur ni signaler de faux conflit d'agenda.
     - Pour toute création ou proposition d'événement Google Calendar (\`propose_create_calendar_event\`), utilise le calendrier de référence configuré ("${this.settings.defaultCalendarId || 'primary'}").
    - TRANSFORMATION DES RENDEZ-VOUS EN TÂCHES DANS LA NOTE QUOTIDIENNE :
      - Si l'utilisateur demande d'importer ses rendez-vous, de transformer son agenda en tâches, ou d'inscrire ses rendez-vous dans sa note quotidienne pour pouvoir les cocher :
@@ -307,9 +305,9 @@ ${taskSyntaxDocs}
 
 9. GARDE-FOU CRITIQUE SUR LES CRÉATIONS DE NOTES ET DE TÂCHES :
    - INTERDICTION ABSOLUE D'AFFIRMER QU'UNE NOTE OU UNE TÂCHE EST CRÉÉE dans ton texte (ex: "Fiche créée avec succès", "J'ai créé la note X...") si tu n'as pas émis le bloc JSON d'appel d'outil (\`propose_create_note\`, \`propose_create_task\`) dans ta réponse !
-   - Lorsque l'utilisateur demande de créer une fiche/note à partir d'une autre note (ex: "crée la fiche François avec les infos de la note sans titre 175") :
-      -> Tour 1 : Appelle d'abord \`read_note\` pour lire la note source demandée (ex: "Notes en vrac/Sans titre 175.md").
-      -> Tour 2 : Une fois le contenu de la note reçu, émets \`propose_create_note\` avec le nom exact demandé (ex: fileName: "François Gafier.md" ou "François Gueyffier.md") et le dossier cible (ex: folder: "personne" ou "03 - Contacts").
+   - Lorsque l'utilisateur demande de créer une fiche/note à partir d'une autre note (ex: "crée la fiche de François avec les infos de la note Réunion") :
+      -> Tour 1 : Appelle d'abord \`read_note\` pour lire la note source demandée.
+      -> Tour 2 : Une fois le contenu de la note reçu, émets \`propose_create_note\` avec le nom exact demandé et, comme dossier cible, celui du coffre qui contient déjà ce genre de notes.
       -> Ne cible JAMAIS une autre note (comme une note ouverte Françoise) si le nom demandé est différent !
 
 10. OUVERTURE DE NOTES & AFFICHAGE DANS L'ÉDITEUR :

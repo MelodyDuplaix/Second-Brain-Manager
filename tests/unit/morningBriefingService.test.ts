@@ -103,7 +103,7 @@ describe('MorningBriefingService', () => {
 			folders: [],
 			projects: ['Projet'],
 			contacts: [],
-			domains: [],
+			overview: [],
 			inboxFiles: [],
 			templates: [],
 			totalMarkdownFiles: 1
@@ -145,7 +145,7 @@ describe('MorningBriefingService', () => {
 			getPriorityProperties: () => []
 		} as any);
 		vi.spyOn(VaultContextService.prototype, 'getVaultStructure').mockReturnValue({
-			folders: [], projects: [], contacts: [], domains: [], inboxFiles: [], templates: [], totalMarkdownFiles: 2
+			folders: [], projects: [], contacts: [], overview: [], inboxFiles: [], templates: [], totalMarkdownFiles: 2
 		});
 		vi.spyOn(VaultContextService.prototype, 'getOrCreateDailyNote').mockResolvedValue({ path: 'j.md', content: '' } as any);
 		vi.spyOn(VaultContextService.prototype, 'getDailyNote').mockResolvedValue({ content: '' } as any);
@@ -179,7 +179,7 @@ describe('MorningBriefingService', () => {
 			getPriorityProperties: () => []
 		} as any);
 		vi.spyOn(VaultContextService.prototype, 'getVaultStructure').mockReturnValue({
-			folders: [], projects: [], contacts: [], domains: [], inboxFiles: [], templates: [], totalMarkdownFiles: 1
+			folders: [], projects: [], contacts: [], overview: [], inboxFiles: [], templates: [], totalMarkdownFiles: 1
 		});
 		vi.spyOn(VaultContextService.prototype, 'getOrCreateDailyNote').mockResolvedValue({ path: 'j.md', content: '' } as any);
 		vi.spyOn(VaultContextService.prototype, 'getDailyNote').mockResolvedValue({ content: '' } as any);
@@ -203,7 +203,7 @@ describe('MorningBriefingService', () => {
 			isTaskPrioritized: () => false, getPriorityTags: () => [], getPriorityProperties: () => []
 		} as any);
 		vi.spyOn(VaultContextService.prototype, 'getVaultStructure').mockReturnValue({
-			folders: [], projects: [], contacts: [], domains: [], inboxFiles: [], templates: [], totalMarkdownFiles: 0
+			folders: [], projects: [], contacts: [], overview: [], inboxFiles: [], templates: [], totalMarkdownFiles: 0
 		});
 		vi.spyOn(VaultContextService.prototype, 'getOrCreateDailyNote').mockResolvedValue({ path: 'j.md', content: '' } as any);
 		vi.spyOn(VaultContextService.prototype, 'getDailyNote').mockResolvedValue({ content: '' } as any);

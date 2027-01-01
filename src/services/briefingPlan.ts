@@ -4,6 +4,7 @@ import { TaskMutator } from '../mutators/taskMutator';
 import { TaskSyntaxConfig, DEFAULT_SYNTAX_CONFIG } from '../models/syntaxConfig';
 import { BriefingPreferences, DEFAULT_BRIEFING_PREFERENCES, goalList } from '../models/briefingPreferences';
 import { CalendarDate } from './taskCalendarService';
+import { landmarkKind } from './vaultLandmarks';
 import {
 	compareUrgency,
 	dayCapacityFactor,
@@ -174,7 +175,7 @@ export function selectAdvanceTasks(input: {
 	for (const [path, list] of byFile) {
 		list.sort((a, b) => a.lineNumber - b.lineNumber);
 		const source = path.split('/').pop()?.replace(/\.md$/, '') || path;
-		const isProject = projects.has(source.toLowerCase()) || /(^|\/)[^/]*projet/i.test(path);
+		const isProject = projects.has(source.toLowerCase()) || landmarkKind(path, undefined, { projects: [], people: [] }) === 'project';
 		// La prochaine action : la première tâche choisie, sinon prioritaire, sinon la première de la note
 		const task = list.find(t => prioritized.has(keyOf(t))) ?? list.find(isHigh) ?? list[0];
 		const goal = matchGoal(task, input.goals);

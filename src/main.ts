@@ -79,6 +79,9 @@ export interface SecondBrainSettings extends TaskSyntaxConfig, GoogleCalendarSet
 	customMatrixMapping: CustomMatrixTagMapping;
 	inboxFolder: string;
 	templatesFolder: string;
+	/** Dossiers des notes de projet et des fiches de personnes, séparés par des virgules ; vide : détection */
+	projectFolders?: string;
+	peopleFolders?: string;
 	dailyNotesFolder: string;
 	dailyNoteTemplatePath: string;
 	autoOpenDailyNoteOnBriefing: boolean;
@@ -218,6 +221,8 @@ export const DEFAULT_SETTINGS: SecondBrainSettings = {
 	},
 	inboxFolder: '00 - Inbox',
 	templatesFolder: 'Templates',
+	projectFolders: '',
+	peopleFolders: '',
 	dailyNotesFolder: '04 - Journal',
 	dailyNoteTemplatePath: '',
 	autoOpenDailyNoteOnBriefing: true,

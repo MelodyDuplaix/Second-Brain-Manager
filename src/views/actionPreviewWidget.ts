@@ -1443,7 +1443,7 @@ export class ActionPreviewWidget {
 
 
 	private static getVaultTopFolders(app?: App): string[] {
-		if (!app) return ['01 - Projets', '02 - Domaines', '03 - Contacts', '04 - Journal', '00 - Boîte de réception'];
+		if (!app) return [];
 		const folders: string[] = [];
 		const all = app.vault.getAllLoadedFiles();
 		all.forEach(f => {

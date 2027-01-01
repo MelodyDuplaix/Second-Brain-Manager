@@ -1375,6 +1375,27 @@ export class MainPage extends BaseSettingsPage {
 				});
 		});
 
+		for (const [key, name, desc] of [
+			['projectFolders', t('settings.vault.projects'), t('settings.vault.projectsDesc')],
+			['peopleFolders', t('settings.vault.people'), t('settings.vault.peopleDesc')]
+		] as const) {
+			foldersGroup.addSetting((setting: Setting) => {
+				setting
+					.setName(name)
+					.setDesc(desc)
+					.addText((text) => {
+						text
+							.setPlaceholder(t('settings.vault.auto'))
+							.setValue(this.plugin.settings[key] ?? '')
+							.onChange(async (value) => {
+								this.plugin.settings[key] = value.trim();
+								await this.plugin.saveSettings();
+							});
+						new FolderSuggest(this.plugin.app, text.inputEl);
+					});
+			});
+		}
+
 		foldersGroup.addSetting((setting: Setting) => {
 			setting
 				.setName(t('settings.vault.templates'))

@@ -156,7 +156,7 @@ export class BriefingView extends ItemView {
 
 		const vaultContext = new VaultContextService(this.app, this.plugin.settings);
 		const vaultStructure = vaultContext.getVaultStructure();
-		vaultStructure.projects.forEach(p => {
+		[...vaultStructure.projects].sort((a, b) => a.localeCompare(b)).forEach(p => {
 			const opt = this.projectSelectEl?.createEl('option', { value: p, text: `📁 ${p}` });
 			if (opt && this.selectedProject === p) opt.selected = true;
 		});

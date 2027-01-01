@@ -321,7 +321,7 @@ The microphone in the chat and the briefing turns speech into text. In *Settings
 
 - **Search settings** finds any setting, sub-pages included.
 - **Features**: turn whole parts of the plugin on or off (calendar, AI, briefings, gamification, people in tasks, day planner). A feature that is off disappears from the ribbon, the command palette, the settings and the AI's instructions. Nothing is deleted.
-- **General**: density (*Comfortable*, *Compact*, *Very compact*) for every view, views opened at startup, folders (journal, inbox, templates…), daily note template, new tasks section.
+- **General**: density (*Comfortable*, *Compact*, *Very compact*) for every view, views opened at startup, folders (journal, inbox, projects, people, templates…), daily note template, new tasks section.
 - **Tasks**: syntax and prefixes, priorities, statuses, pausing, Eisenhower matrix, exclusions, people.
 - **Calendar**: time grid, daily-note entries, colors, display rules, filter presets.
 - **Google Calendar**: connection, calendars read, role and color of each one.
@@ -330,6 +330,8 @@ The microphone in the chat and the briefing turns speech into text. In *Settings
 - **Briefings & reviews**: your profile and goals, working days, tone and sections of the briefing and the review.
 - **Day planner** (when the feature is on): typical week note, see-through blocks or lines in the daily note, instructions for the AI.
 - **Voice dictation** and **Gamification & shop**.
+
+**Any vault layout works.** The assistant is told the folders you actually have. Project notes and notes about people are recognized by the name of their folder (*Projects*, *People*, *Contacts*…, in several languages) or by a property such as `type: project` or `type: person`, never by their title. If yours are elsewhere, choose *Project folders* and *People folders* in the settings.
 
 The interface follows Obsidian's language (English or French). Built-in names you haven't changed (actions, presets) follow it too.
 

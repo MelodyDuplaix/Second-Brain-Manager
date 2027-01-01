@@ -107,7 +107,7 @@ export class ToolRegistry {
 		},
 		{
 			name: 'get_vault_structure',
-			description: 'Renvoie l\'arborescence globale du coffre (liste des projets, contacts, domaines et dossiers).',
+			description: 'Décrit le coffre : dossiers, notes de projet, fiches de personnes et modèles.',
 			parameters: {
 				type: 'object',
 				properties: {},
@@ -573,8 +573,7 @@ export class ToolRegistry {
 			}
 
 			case 'get_vault_structure': {
-				const res = this.vaultContext.getVaultStructure();
-				return { output: JSON.stringify(res, null, 2) };
+				return { output: this.vaultContext.describeVault(60) || 'Le coffre est vide.' };
 			}
 
 			case 'list_templates': {

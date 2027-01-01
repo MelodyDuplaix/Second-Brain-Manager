@@ -11,6 +11,7 @@ import { ObsidianTask } from '../models/task';
 import { MatrixAdapterFactory } from '../adapters/matrixAdapter';
 import { SecondBrainSettings } from '../main';
 import { VaultFilterService } from './vaultFilterService';
+import { folderOverview, isInboxNote, landmarkKind } from './vaultLandmarks';
 
 export interface NoteSearchResult {
 	path: string;
@@ -36,11 +37,20 @@ import { localYmd } from '../utils/date';
 /** Part du budget de notes pour une page lue par l'outil read_note (plusieurs lectures par tour sont courantes). */
 const READ_NOTE_SHARE = 0.35;
 
+/** Noms de notes sans doublon, la plus récemment modifiée d'abord : ce sont celles dont on parle. */
+function recentNames(files: TFile[]): string[] {
+	const sorted = [...files].sort((a, b) => (b.stat?.mtime ?? 0) - (a.stat?.mtime ?? 0) || a.basename.localeCompare(b.basename));
+	return [...new Set(sorted.map(f => f.basename))];
+}
+
 export interface VaultStructureSummary {
 	folders: string[];
+	/** Dossiers du premier niveau et leurs principaux sous-dossiers, avec leur nombre de notes */
+	overview: string[];
+	/** Notes de projet, la plus récemment modifiée d'abord */
 	projects: string[];
+	/** Fiches de personnes, la plus récemment modifiée d'abord */
 	contacts: string[];
-	domains: string[];
 	inboxFiles: string[];
 	templates: string[];
 	totalMarkdownFiles: number;
@@ -850,18 +860,22 @@ export class VaultContextService {
 	}
 
 	/**
-	 * Synthèse globale de la structure du coffre pour l'agent (projets, contacts, domaines, inbox).
+	 * Synthèse de la structure du coffre pour l'agent (dossiers, projets, personnes, inbox).
 	 */
 	public getVaultStructure(): VaultStructureSummary {
 		const allFiles = (typeof this.app.vault.getAllLoadedFiles === 'function') ? this.app.vault.getAllLoadedFiles() : [];
 		const folders: string[] = [];
-		const projects: string[] = [];
-		const contacts: string[] = [];
-		const domains: string[] = [];
+		const projects: TFile[] = [];
+		const contacts: TFile[] = [];
+		const notePaths: string[] = [];
+		const landmarks = {
+			projects: VaultFilterService.parseList(this.settings.projectFolders),
+			people: VaultFilterService.parseList(this.settings.peopleFolders)
+		};
 		const inboxFiles: string[] = [];
 		let totalMarkdownFiles = 0;
 
-		const inboxFolder = normalizePath(this.settings.inboxFolder || '00 - Inbox').toLowerCase();
+		const inboxFolder = normalizePath(this.settings.inboxFolder || '00 - Inbox');
 
 		for (const f of allFiles) {
 			if (f instanceof TFolder) {
@@ -876,21 +890,12 @@ export class VaultContextService {
 				}
 
 				totalMarkdownFiles++;
-				const lowerPath = normPath.toLowerCase();
+				notePaths.push(normPath);
+				const kind = landmarkKind(normPath, this.app.metadataCache?.getFileCache?.(f)?.frontmatter, landmarks);
+				if (kind === 'project') projects.push(f);
+				else if (kind === 'person') contacts.push(f);
 
-				if (lowerPath.includes('projet') || lowerPath.includes('01 - projets')) {
-					projects.push(f.basename);
-				} else if (lowerPath.includes('contact') || lowerPath.includes('personne') || lowerPath.includes('03 - contacts')) {
-					contacts.push(f.basename);
-				} else if (lowerPath.includes('domaine') || lowerPath.includes('ressource') || lowerPath.includes('note rangé') || lowerPath.includes('02 - domaines')) {
-					domains.push(f.basename);
-				}
-
-				const isRootFile = !normPath.includes('/');
-				const isInInboxFolder = lowerPath.startsWith(inboxFolder) || lowerPath.includes('notes en vrac') || lowerPath.includes('vrac') || lowerPath.includes('sans titre');
-				if (isInInboxFolder || isRootFile) {
-					inboxFiles.push(normPath);
-				}
+				if (isInboxNote(normPath, inboxFolder)) inboxFiles.push(normPath);
 			}
 		}
 
@@ -898,13 +903,25 @@ export class VaultContextService {
 
 		return {
 			folders: folders.sort(),
-			projects: Array.from(new Set(projects)).sort(),
-			contacts: Array.from(new Set(contacts)).sort(),
-			domains: Array.from(new Set(domains)).sort(),
+			overview: folderOverview(notePaths),
+			projects: recentNames(projects),
+			contacts: recentNames(contacts),
 			inboxFiles: Array.from(new Set(inboxFiles)).sort(),
 			templates: Array.from(new Set(templates)).sort(),
 			totalMarkdownFiles
 		};
+	}
+
+	/** Le coffre décrit à l'IA en quelques lignes ; une ligne sans contenu n'est pas écrite. */
+	public describeVault(limit = 20): string {
+		const s = this.getVaultStructure();
+		const list = (items: string[] | undefined): string => `${(items ?? []).slice(0, limit).join(', ')}${(items?.length ?? 0) > limit ? '…' : ''}`;
+		return [
+			s.overview?.length ? `Dossiers du coffre (nombre de notes) :\n${s.overview.map(l => `- ${l}`).join('\n')}` : '',
+			s.projects.length ? `Notes de projet, les plus récentes : ${list(s.projects)}` : '',
+			s.contacts.length ? `Fiches de personnes, les plus récentes : ${list(s.contacts)}` : '',
+			s.templates?.length ? `Modèles de note : ${list(s.templates)}` : ''
+		].filter(Boolean).join('\n');
 	}
 
 	/**

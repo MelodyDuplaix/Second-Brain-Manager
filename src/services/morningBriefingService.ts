@@ -16,6 +16,7 @@ import { GoogleCalendarService } from './googleCalendarService';
 import SecondBrainPlugin from '../main';
 import { extractActionBlocks } from '../utils/actionBlocks';
 import { BriefingFocusRecord, activeDismissals, dismissUntil, lastFocusBefore, normalizeBriefingMemory, noteKey, pruneDismissals, recordFocus } from '../models/briefingMemory';
+import { isInboxNote } from './vaultLandmarks';
 import { DayPlan, buildDayPlan, goalsWithoutTask, groupUpcoming, lastCompletionByFile, planSlots } from './briefingPlan';
 import { TimeSlot, slotText } from './briefingSlots';
 import { DailyEntryParser } from './dailyEntriesService';
@@ -491,13 +492,8 @@ export class MorningBriefingService {
 			(t.scheduledDate && t.scheduledDate <= sevenDaysAgo)
 		);
 
-		const inboxFolderSetting = plugin.settings.inboxFolder || '00 - Inbox';
-		const inboxFolder = normalizePath(inboxFolderSetting).toLowerCase();
-		const inboxTasks = activeOpenTasks.filter(t => {
-			const norm = normalizePath(t.filePath).toLowerCase();
-			const isRoot = !norm.includes('/');
-			return norm.startsWith(inboxFolder) || norm.includes('notes en vrac') || norm.includes('vrac') || isRoot;
-		});
+		const inboxFolder = normalizePath(plugin.settings.inboxFolder || '00 - Inbox');
+		const inboxTasks = activeOpenTasks.filter(t => isInboxNote(normalizePath(t.filePath), inboxFolder));
 
 		const { priorityTasks, quickWinTasks, oneThingTask, upcomingTasks } = this.selectKeyTasks({
 			activeOpenTasks,
@@ -690,7 +686,7 @@ export class MorningBriefingService {
 			delegatedTasks: activeOpenTasks.filter(t => t.person),
 			rhythm: computeUserRhythm(plugin.pluginData?.completionEvents, dateStr),
 			previousEveningReview,
-			inboxFolder: inboxFolderSetting,
+			inboxFolder: plugin.settings.inboxFolder || '00 - Inbox',
 			googleConnected,
 			gamificationEnabled: plugin.isFeatureEnabled?.('gamification') !== false
 		};
