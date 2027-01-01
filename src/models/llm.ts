@@ -1,7 +1,28 @@
 import { ObsidianTask } from './task';
 import { ActionProposal } from './actions';
 
-export type LLMProvider = 'gemini' | 'openai' | 'openrouter' | 'infomaniak' | 'ollama' | 'lmstudio' | 'lm-studio';
+export type LLMProvider = 'gemini' | 'openai' | 'openrouter' | 'infomaniak' | 'ollama' | 'lmstudio' | 'lm-studio' | 'unsloth';
+
+/** Adresse de départ de chaque fournisseur, reprise quand on passe de l'un à l'autre. */
+export const PROVIDER_ENDPOINTS: Record<LLMProvider, string> = {
+	openai: 'https://api.openai.com/v1',
+	gemini: 'https://generativelanguage.googleapis.com',
+	openrouter: 'https://openrouter.ai/api/v1',
+	infomaniak: 'https://api.infomaniak.com',
+	ollama: 'http://localhost:11434',
+	lmstudio: 'http://localhost:1234',
+	'lm-studio': 'http://localhost:1234',
+	unsloth: 'http://localhost:8888'
+};
+
+/** Nom accepté par Unsloth pour « le modèle déjà chargé », quel qu'il soit. */
+export const UNSLOTH_LOADED_MODEL = 'default';
+
+/** Adresse d'une route de l'API Unsloth ; l'URL saisie peut déjà finir par /v1, comme Unsloth l'affiche. */
+export function unslothUrl(endpoint: string | undefined, route: string): string {
+	const base = (endpoint || PROVIDER_ENDPOINTS.unsloth).replace(/\/+$/, '').replace(/\/v1$/, '');
+	return `${base}/v1/${route}`;
+}
 
 /** Rendu au modèle avec l'historique : sans lui, il imite le résultat au lieu d'appeler l'outil. */
 export interface ToolTrace {

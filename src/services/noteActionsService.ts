@@ -7,16 +7,8 @@ import { stripCodeFence } from './prompts/promptText';
 import type SecondBrainPlugin from '../main';
 import type { SecondBrainSettings } from '../main';
 import { llmLimits } from './llmLimits';
+import { endpointFor } from './modelChoice';
 import { localYmd } from '../utils/date';
-
-const PROVIDER_ENDPOINTS: Partial<Record<LLMProvider, string>> = {
-	openai: 'https://api.openai.com/v1',
-	gemini: 'https://generativelanguage.googleapis.com',
-	openrouter: 'https://openrouter.ai/api/v1',
-	infomaniak: 'https://api.infomaniak.com',
-	ollama: 'http://localhost:11434',
-	lmstudio: 'http://localhost:1234'
-};
 
 export const NO_TASK_FOUND = 'Aucune action concrète identifiée.';
 
@@ -32,16 +24,13 @@ export class NoteActionsService {
 		const provider = providerOverride || plugin.settings.llmProvider;
 		const apiKey = await plugin.getSecretApiKey(provider);
 		const chosenModel = (modelOverride && modelOverride.trim()) ? modelOverride.trim() : plugin.settings.llmModel;
-		let endpoint = plugin.settings.llmEndpoint;
-		if (providerOverride && providerOverride !== plugin.settings.llmProvider) {
-			endpoint = PROVIDER_ENDPOINTS[provider] ?? endpoint;
-		}
 		return {
 			provider,
-			endpoint,
+			endpoint: endpointFor(plugin.settings, provider),
 			model: chosenModel,
 			productId: plugin.settings.infomaniakProductId,
-			...llmLimits(plugin.settings),
+			// Limites du fournisseur utilisé : celles d'un modèle en ligne déborderaient un modèle local
+			...llmLimits({ ...plugin.settings, llmProvider: provider }),
 			apiKey,
 			signal
 		};

@@ -270,7 +270,7 @@ export class HttpStreamService {
 		});
 
 		if (response.status < 200 || response.status >= 300) {
-			throw new Error(t('http.apiError2', { status: response.status, detail: response.text }));
+			throw Object.assign(new Error(t('http.apiError2', { status: response.status, detail: response.text })), { isHttpError: true, statusCode: response.status });
 		}
 
 		let extractedText = '';

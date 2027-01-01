@@ -1,0 +1,188 @@
+import { t } from '../i18n';
+import { LLMProvider, PROVIDER_ENDPOINTS, UNSLOTH_LOADED_MODEL } from '../models/llm';
+import type { ModelOption } from './modelDiscoveryService';
+
+export interface ProviderInfo {
+	id: LLMProvider;
+	name: string;
+	icon: string;
+	/** Tourne sur la machine : son adresse est réglable, et retenue quand on en change */
+	local: boolean;
+	key: 'required' | 'optional' | 'none';
+}
+
+/** Fournisseurs proposés dans le sélecteur de modèle, dans l'ordre d'affichage. */
+export const PROVIDERS: ProviderInfo[] = [
+	{ id: 'gemini', name: 'Gemini', icon: 'sparkles', local: false, key: 'required' },
+	{ id: 'openai', name: 'OpenAI', icon: 'bot', local: false, key: 'required' },
+	{ id: 'openrouter', name: 'OpenRouter', icon: 'cpu', local: false, key: 'required' },
+	{ id: 'infomaniak', name: 'Infomaniak', icon: 'shield-check', local: false, key: 'required' },
+	{ id: 'unsloth', name: 'Unsloth', icon: 'hard-drive', local: true, key: 'optional' },
+	{ id: 'ollama', name: 'Ollama', icon: 'hard-drive', local: true, key: 'none' },
+	{ id: 'lmstudio', name: 'LM Studio', icon: 'hard-drive', local: true, key: 'none' }
+];
+
+/** Anciens réglages : « lm-studio » désigne le même fournisseur que « lmstudio ». */
+export function canonicalProvider(id: LLMProvider): LLMProvider {
+	return id === 'lm-studio' ? 'lmstudio' : id;
+}
+
+export function providerInfo(id: LLMProvider): ProviderInfo {
+	const canonical = canonicalProvider(id);
+	return PROVIDERS.find(p => p.id === canonical) ?? { id, name: id, icon: 'bot', local: false, key: 'required' };
+}
+
+export interface ModelChoice {
+	provider: LLMProvider;
+	model: string;
+}
+
+/** Réglages lus et modifiés quand on change de fournisseur ou de modèle. */
+export interface ModelSettings {
+	llmProvider: LLMProvider;
+	llmEndpoint: string;
+	llmModel: string;
+	/** Adresses des serveurs locaux, retenues pendant qu'un autre fournisseur est actif */
+	llmEndpoints?: Partial<Record<LLMProvider, string>>;
+	/** Derniers modèles utilisés, le plus récent d'abord */
+	recentModels?: ModelChoice[];
+}
+
+/** Nombre de modèles récents retenus, actif compris. */
+const MAX_RECENT = 4;
+
+export function sameChoice(a: ModelChoice, b: ModelChoice): boolean {
+	return a.model === b.model && canonicalProvider(a.provider) === canonicalProvider(b.provider);
+}
+
+/** Adresse à utiliser pour un fournisseur : llmEndpoint n'est celle que du fournisseur actif. */
+export function endpointFor(settings: ModelSettings, provider: LLMProvider): string {
+	const id = canonicalProvider(provider);
+	if (id === canonicalProvider(settings.llmProvider) && settings.llmEndpoint) return settings.llmEndpoint;
+	return settings.llmEndpoints?.[id] || PROVIDER_ENDPOINTS[id];
+}
+
+/** Rend un fournisseur actif avec son adresse, en retenant celle du serveur local que l'on quitte. */
+export function switchProvider(settings: ModelSettings, provider: LLMProvider): void {
+	const endpoint = endpointFor(settings, provider);
+	const previous = providerInfo(settings.llmProvider);
+	if (previous.local && settings.llmEndpoint) {
+		settings.llmEndpoints = { ...settings.llmEndpoints, [previous.id]: settings.llmEndpoint };
+	}
+	settings.llmProvider = provider;
+	settings.llmEndpoint = endpoint;
+}
+
+/** Ajoute des modèles en tête des récents, sans doublon. */
+export function rememberModels(recent: ModelChoice[] | undefined, ...latest: ModelChoice[]): ModelChoice[] {
+	const all = [...latest, ...(Array.isArray(recent) ? recent : [])].filter(c => c?.model && c.provider);
+	return all.filter((c, i) => all.findIndex(other => sameChoice(c, other)) === i).slice(0, MAX_RECENT);
+}
+
+/** Applique un choix aux réglages ; le modèle quitté reste à portée de clic dans les récents. */
+export function applyModelChoice(settings: ModelSettings, choice: ModelChoice): void {
+	const previous = { provider: settings.llmProvider, model: settings.llmModel };
+	settings.recentModels = rememberModels(settings.recentModels, choice, previous);
+	switchProvider(settings, choice.provider);
+	settings.llmModel = choice.model;
+}
+
+/** Nom court d'un modèle : sans l'éditeur (« anthropic/ »), et en clair pour « le modèle chargé » d'Unsloth. */
+export function modelLabel(choice: ModelChoice): string {
+	if (choice.provider === 'unsloth' && choice.model === UNSLOTH_LOADED_MODEL) return t('model.loaded');
+	return choice.model.slice(choice.model.lastIndexOf('/') + 1) || choice.model;
+}
+
+/** Modèles contenant tous les mots cherchés ; ceux dont le nom commence par la recherche viennent d'abord. */
+export function filterModels(models: ModelOption[], query: string): ModelOption[] {
+	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+	if (words.length === 0) return models;
+	const rank = (m: ModelOption): number => {
+		const name = m.name.toLowerCase();
+		const label = modelLabel({ provider: m.provider, model: m.name }).toLowerCase();
+		if (name.startsWith(words[0]) || label.startsWith(words[0])) return 0;
+		return words.every(w => name.includes(w)) ? 1 : 2;
+	};
+	return models
+		.filter(m => {
+			const text = `${m.name} ${modelLabel({ provider: m.provider, model: m.name })} ${m.providerName}`.toLowerCase();
+			return words.every(w => text.includes(w));
+		})
+		.map(m => ({ m, r: rank(m) }))
+		.sort((a, b) => a.r - b.r)
+		.map(x => x.m);
+}
+
+/** Ce qu'on sait des modèles d'un fournisseur. `offline` : il n'a pas répondu, ou a refusé la demande. */
+export interface ModelCatalog {
+	status: 'loading' | 'live' | 'offline';
+	models: ModelOption[];
+}
+
+export interface PickerRow extends ModelChoice {
+	desc: string;
+	/** Nom saisi à la main, absent des listes */
+	custom?: boolean;
+}
+
+export interface PickerSection {
+	kind: 'recent' | 'provider' | 'custom';
+	provider?: LLMProvider;
+	rows: PickerRow[];
+	/** Modèles trouvés mais non affichés */
+	hidden: number;
+}
+
+export interface PickerState {
+	query: string;
+	/** Fournisseur dont on parcourt les modèles */
+	provider: LLMProvider;
+	current: ModelChoice;
+	recent: ModelChoice[];
+	/** Faux dès qu'on a choisi un fournisseur : on ne veut alors voir que ses modèles */
+	showRecent: boolean;
+	catalogs: Map<LLMProvider, ModelCatalog>;
+}
+
+/** Au-delà, mieux vaut préciser la recherche que dérouler la liste (OpenRouter en a des centaines). */
+const MAX_ROWS = 80;
+const MAX_ROWS_OTHERS = 6;
+
+/** Contenu de la liste, de haut en bas. La recherche porte sur tous les fournisseurs déjà chargés. */
+export function pickerSections(state: PickerState): PickerSection[] {
+	const query = state.query.trim();
+	const sections: PickerSection[] = [];
+
+	if (!query && state.showRecent) {
+		const rows = state.recent
+			.filter(c => !sameChoice(c, state.current))
+			.map(c => ({ ...c, desc: providerInfo(c.provider).name }));
+		if (rows.length > 0) sections.push({ kind: 'recent', rows, hidden: 0 });
+	}
+
+	const section = (provider: LLMProvider, max: number): PickerSection => {
+		const rows: PickerRow[] = filterModels(state.catalogs.get(provider)?.models ?? [], query)
+			.map(m => ({ provider, model: m.name, desc: m.desc }));
+		if (!query && provider === canonicalProvider(state.current.provider) && state.current.model) {
+			// Modèle utilisé en tête, même s'il a été saisi à la main ou n'est plus dans la liste
+			const index = rows.findIndex(r => sameChoice(r, state.current));
+			const active = index >= 0 ? rows.splice(index, 1)[0] : { ...state.current, provider, desc: '' };
+			rows.unshift(active);
+		}
+		return { kind: 'provider', provider, rows: rows.slice(0, max), hidden: Math.max(0, rows.length - max) };
+	};
+
+	sections.push(section(state.provider, MAX_ROWS));
+	if (query) {
+		for (const { id } of PROVIDERS) {
+			if (id === state.provider) continue;
+			const other = section(id, MAX_ROWS_OTHERS);
+			if (other.rows.length > 0) sections.push(other);
+		}
+		const known = (state.catalogs.get(state.provider)?.models ?? []).some(m => m.name.toLowerCase() === query.toLowerCase());
+		if (!known) {
+			sections.push({ kind: 'custom', rows: [{ provider: state.provider, model: query, desc: '', custom: true }], hidden: 0 });
+		}
+	}
+	return sections;
+}

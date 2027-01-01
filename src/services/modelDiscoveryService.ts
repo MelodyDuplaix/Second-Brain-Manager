@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import { requestUrl } from 'obsidian';
-import { LLMProvider } from '../models/llm';
+import { LLMProvider, UNSLOTH_LOADED_MODEL, unslothUrl } from '../models/llm';
 import { InfomaniakService } from './infomaniakService';
 
 export interface ModelOption {
@@ -121,6 +121,14 @@ export const FALLBACK_MODELS: ModelOption[] = [
 		provider: 'lmstudio',
 		providerName: 'LM Studio (Local)',
 		desc: t('md.lmLoaded')
+	},
+	// Unsloth (Local)
+	{
+		id: UNSLOTH_LOADED_MODEL,
+		name: UNSLOTH_LOADED_MODEL,
+		provider: 'unsloth',
+		providerName: 'Unsloth (Local)',
+		desc: t('md.unslothDefault')
 	},
 	// Infomaniak AI Services (Souverain Suisse)
 	{
@@ -252,6 +260,17 @@ export const FALLBACK_MODELS: ModelOption[] = [
 	}
 ];
 
+/** GET authentifié d'une liste JSON ; requestUrl d'abord, pour les serveurs qui refusent l'origine d'Obsidian. */
+async function getJson(url: string, apiKey?: string): Promise<unknown> {
+	const headers: Record<string, string> = apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
+	if (typeof requestUrl === 'function') {
+		const response = await requestUrl({ url, method: 'GET', headers, throw: false });
+		return response.status === 200 ? response.json : null;
+	}
+	const res = await window.fetch(url, { headers });
+	return res.ok ? await res.json() : null;
+}
+
 export class ModelDiscoveryService {
 	/**
 	 * Récupère dynamiquement en temps réel la liste des modèles disponibles auprès de l'API du fournisseur.
@@ -325,7 +344,6 @@ export class ModelDiscoveryService {
 					if (!data.data || !Array.isArray(data.data)) return this.getFallbackForProvider('openrouter');
 
 					return data.data
-						.slice(0, 50)
 						.map(m => ({
 							id: m.id,
 							name: m.id,
@@ -346,27 +364,7 @@ export class ModelDiscoveryService {
 					if (!resolvedProductId) return this.getFallbackForProvider('infomaniak');
 
 					const url = `${baseUrl.replace(/\/+$/, '')}/2/ai/${resolvedProductId}/openai/v1/models`;
-					let data: unknown = null;
-
-					if (typeof requestUrl === 'function') {
-						const response = await requestUrl({
-							url,
-							method: 'GET',
-							headers: { Authorization: `Bearer ${apiKey}` },
-							throw: false
-						});
-						if (response.status === 200) {
-							data = response.json;
-						}
-					} else {
-						const res = await window.fetch(url, {
-							headers: { Authorization: `Bearer ${apiKey}` }
-						});
-						if (res.ok) {
-							data = await res.json();
-						}
-					}
-
+					const data = await getJson(url, apiKey);
 					if (!data) return this.getFallbackForProvider('infomaniak');
 					const json = data as { data?: Array<{ id: string; owned_by?: string }> | { id: string; owned_by?: string } };
 					if (!json.data) return this.getFallbackForProvider('infomaniak');
@@ -415,6 +413,28 @@ export class ModelDiscoveryService {
 						desc: t('md.lmLoaded2'),
 						isLive: true
 					}));
+				}
+
+				case 'unsloth': {
+					const data = await getJson(unslothUrl(endpoint, 'models'), apiKey) as { data?: Array<{ id: string; loaded?: boolean; task?: string }> } | null;
+					if (!Array.isArray(data?.data)) return this.getFallbackForProvider('unsloth');
+
+					const chatModels = data.data
+						// `task` ne figure que sur les modèles d'image, de voix ou de transcription
+						.filter(m => !m.task && m.id !== UNSLOTH_LOADED_MODEL)
+						.sort((a, b) => Number(!!b.loaded) - Number(!!a.loaded));
+					return [
+						...this.getFallbackForProvider('unsloth'),
+						...chatModels.map(m => ({
+							id: m.id,
+							name: m.id,
+							provider: 'unsloth' as const,
+							providerName: 'Unsloth (Local)',
+							// Sans indication de chargement : modèle distant relié à Unsloth, pas un modèle local
+							desc: m.loaded === undefined ? t('md.unslothConnected') : m.loaded ? t('md.unslothLoaded') : t('md.unslothUnloaded'),
+							isLive: true
+						}))
+					];
 				}
 
 				default:

@@ -132,7 +132,8 @@ Also supported, all optional:
 1. Install **Second Brain Manager** from *Settings → Community plugins*, then enable it.
 2. Open *Settings → Second Brain Manager → Artificial intelligence* and choose a provider:
    - **Google Gemini**, **OpenAI**, **OpenRouter** or **Infomaniak AI Services** with your own API key;
-   - **Ollama** or **LM Studio** to keep everything on your machine, no key needed.
+   - **Ollama** or **LM Studio** to keep everything on your machine, no key needed;
+   - **Unsloth** (Unsloth Studio), also local: create an API key in Unsloth under *Settings → API* and load a model there.
 
    API keys are kept in Obsidian's secret storage, not in the plugin's settings file.
 
@@ -152,7 +153,7 @@ The plugin has no telemetry and no account of its own. It only connects to the i
 | Service | When | What is sent |
 | --- | --- | --- |
 | Your AI provider (Gemini, OpenAI, OpenRouter or Infomaniak) | When you use the chat, a briefing, a review or an AI action | Your request and the parts of your vault needed to answer it (the tasks and notes it reads) |
-| Ollama / LM Studio | Same as above | Nothing leaves your computer: these run locally |
+| Ollama / LM Studio / Unsloth | Same as above | Nothing leaves your computer: these run locally (unless you pick a remote model you connected to Unsloth yourself) |
 | Google Calendar (`googleapis.com`) | Only if you connect a calendar | Reading your events, and creating or editing the ones you ask for |
 | `cdn.jsdelivr.net` | The first time you use local Whisper dictation | Download of the speech recognition engine (transformers.js 3.3.3), then cached |
 | Hugging Face (`huggingface.co`) | The first time you use local Whisper dictation | Download of the Whisper model, then cached. Your audio is transcribed on your device and never uploaded |

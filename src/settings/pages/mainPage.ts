@@ -5,9 +5,11 @@ import { SettingGroup, SectionOptions } from '../settingGroup';
 import { FolderSuggest } from '../../suggesters/folderSuggest';
 import { FileSuggest } from '../../suggesters/fileSuggest';
 import { SecretsManagementModal, SUPPORTED_PROVIDERS } from '../../modals/secretsManagementModal';
-import { ModelDiscoveryService } from '../../services/modelDiscoveryService';
+import { ModelDiscoveryService, ModelOption } from '../../services/modelDiscoveryService';
 import { GoogleCalendarService } from '../../services/googleCalendarService';
 import { GoogleCalendarListEntry, CalendarRole } from '../../models/googleCalendar';
+import { LLMProvider, UNSLOTH_LOADED_MODEL } from '../../models/llm';
+import { switchProvider } from '../../services/modelChoice';
 import { STARTUP_SIDEBAR_VIEWS, UiDensity } from '../../main';
 import type { SecondBrainSettings } from '../../main';
 import { TaskStatusRegistry, TasksStatusType } from '../../models/taskStatusRegistry';
@@ -44,6 +46,8 @@ import { AUTO_LIMIT, MAX_CONTEXT_WINDOW, MAX_MAX_OUTPUT_TOKENS, MIN_CONTEXT_WIND
 import { asyncHandler } from '../../utils/asyncHandler';
 export class MainPage extends BaseSettingsPage {
 	private discoveredCalendars: GoogleCalendarListEntry[] | null = null;
+	/** Modèles trouvés par « Détecter », proposés dans la liste à la place des préréglages. */
+	private detectedModels: { provider: LLMProvider; models: ModelOption[] } | null = null;
 	private entrySample = t('settings.entries.sample');
 	private refreshCalendarViews = debounce(() => this.plugin.refreshTaskViews(), 600, true);
 
@@ -1017,26 +1021,25 @@ export class MainPage extends BaseSettingsPage {
 						.addOption('infomaniak', t('settings.ai.provider.infomaniak'))
 						.addOption('ollama', t('settings.ai.provider.ollama'))
 						.addOption('lmstudio', t('settings.ai.provider.lmstudio'))
+						.addOption('unsloth', t('settings.ai.provider.unsloth'))
 						.setValue(this.plugin.settings.llmProvider)
 						.onChange(async (raw) => {
-							const value = raw as 'gemini' | 'openai' | 'openrouter' | 'infomaniak' | 'ollama' | 'lmstudio';
-							this.plugin.settings.llmProvider = value;
+							const value = raw as LLMProvider;
+							switchProvider(this.plugin.settings, value);
 							if (value === 'gemini') {
 								this.plugin.settings.llmModel = 'gemini-2.5-flash';
 							} else if (value === 'openai') {
 								this.plugin.settings.llmModel = 'gpt-4o-mini';
 							} else if (value === 'openrouter') {
-								this.plugin.settings.llmEndpoint = 'https://openrouter.ai/api/v1';
 								this.plugin.settings.llmModel = 'anthropic/claude-3.5-sonnet';
 							} else if (value === 'infomaniak') {
-								this.plugin.settings.llmEndpoint = 'https://api.infomaniak.com';
 								this.plugin.settings.llmModel = 'qwen3';
 							} else if (value === 'ollama') {
-								this.plugin.settings.llmEndpoint = 'http://localhost:11434';
 								this.plugin.settings.llmModel = 'llama3.2';
 							} else if (value === 'lmstudio') {
-								this.plugin.settings.llmEndpoint = 'http://localhost:1234';
 								this.plugin.settings.llmModel = 'local-model';
+							} else if (value === 'unsloth') {
+								this.plugin.settings.llmModel = UNSLOTH_LOADED_MODEL;
 							}
 							await this.plugin.saveSettings();
 							this.rerender();
@@ -1045,7 +1048,9 @@ export class MainPage extends BaseSettingsPage {
 		});
 
 		const currentProvider = this.plugin.settings.llmProvider;
-		const knownModels = ModelDiscoveryService.getFallbackForProvider(currentProvider);
+		const knownModels = this.detectedModels?.provider === currentProvider
+			? this.detectedModels.models
+			: ModelDiscoveryService.getFallbackForProvider(currentProvider);
 
 		// 1.3 Modèle par défaut avec détection live
 		aiGroup.addSetting((setting: Setting) => {
@@ -1087,16 +1092,24 @@ export class MainPage extends BaseSettingsPage {
 							try {
 								btn.setDisabled(true);
 								btn.setButtonText(t('settings.ai.detecting'));
-								const apiKey = await this.plugin.getSecretApiKey(this.plugin.settings.llmProvider);
-								const live = await ModelDiscoveryService.fetchLiveModels(
-									this.plugin.settings.llmProvider,
+								const provider = this.plugin.settings.llmProvider;
+								const apiKey = await this.plugin.getSecretApiKey(provider);
+								const models = await ModelDiscoveryService.fetchLiveModels(
+									provider,
 									apiKey,
 									this.plugin.settings.llmEndpoint,
 									this.plugin.settings.infomaniakProductId
 								);
 								btn.setDisabled(false);
 								btn.setButtonText(t('settings.ai.detect'));
-								new Notice(t('settings.ai.detected', { count: live.length, provider: this.plugin.settings.llmProvider.toUpperCase() }));
+								// Sans réponse du fournisseur, la liste rendue n'est que celle des préréglages
+								const count = models.filter(m => m.isLive).length;
+								if (count === 0) {
+									new Notice(t('settings.ai.detectFailed'));
+									return;
+								}
+								this.detectedModels = { provider, models };
+								new Notice(t('settings.ai.detected', { count, provider: provider.toUpperCase() }));
 								this.rerender();
 							} catch {
 								btn.setDisabled(false);
@@ -1125,7 +1138,7 @@ export class MainPage extends BaseSettingsPage {
 			});
 		}
 
-		if (this.plugin.settings.llmProvider === 'ollama' || this.plugin.settings.llmProvider === 'lm-studio' || this.plugin.settings.llmProvider === 'lmstudio') {
+		if (this.plugin.settings.llmProvider === 'ollama' || this.plugin.settings.llmProvider === 'lm-studio' || this.plugin.settings.llmProvider === 'lmstudio' || this.plugin.settings.llmProvider === 'unsloth') {
 			aiGroup.addSetting((setting: Setting) => {
 				setting
 					.setName(t('settings.ai.localUrl'))
@@ -1199,7 +1212,9 @@ export class MainPage extends BaseSettingsPage {
 			? t('settings.ai.ollamaHint')
 			: isLmStudio
 				? t('settings.ai.lmstudioHint')
-				: '';
+				: provider === 'unsloth'
+					? t('settings.ai.unslothHint')
+					: '';
 
 		const numberSetting = (
 			name: string,

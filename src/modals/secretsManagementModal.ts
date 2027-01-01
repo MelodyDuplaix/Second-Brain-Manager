@@ -5,7 +5,7 @@ import { InfomaniakService } from '../services/infomaniakService';
 
 import { asyncHandler } from '../utils/asyncHandler';
 export interface ProviderSecretDef {
-	id: 'gemini' | 'openai' | 'openrouter' | 'infomaniak';
+	id: 'gemini' | 'openai' | 'openrouter' | 'infomaniak' | 'unsloth';
 	name: string;
 	desc: string;
 	icon: string;
@@ -50,6 +50,15 @@ export const SUPPORTED_PROVIDERS: ProviderSecretDef[] = [
 		defaultSecretId: 'infomaniak-api-key',
 		getSecretId: (p) => p.settings.infomaniakSecretId,
 		setSecretId: (p, id) => { p.settings.infomaniakSecretId = id; }
+	},
+	{
+		id: 'unsloth',
+		name: 'Unsloth (Local)',
+		desc: t('secrets.unslothDesc'),
+		icon: 'hard-drive',
+		defaultSecretId: 'unsloth-api-key',
+		getSecretId: (p) => p.settings.unslothSecretId,
+		setSecretId: (p, id) => { p.settings.unslothSecretId = id; }
 	}
 ];
 
@@ -193,7 +202,7 @@ export class SecretsManagementModal extends Modal {
 					if (provider.id === 'infomaniak') {
 						saveBtn.disabled = true;
 						saveBtn.setText(t('secrets.testing'));
-						const check = await InfomaniakService.testConnection(keyValue, this.plugin.settings.llmEndpoint);
+						const check = await InfomaniakService.testConnection(keyValue, this.plugin.settings.llmProvider === 'infomaniak' ? this.plugin.settings.llmEndpoint : undefined);
 						if (check.success && check.productId) {
 							this.plugin.settings.infomaniakProductId = check.productId;
 							new Notice(t('secrets.infomaniakOk', { id: check.productId ?? '' }));

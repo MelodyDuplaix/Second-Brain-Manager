@@ -1,6 +1,6 @@
 import { t, locale, languageName } from '../i18n';
 import { requestUrl } from 'obsidian';
-import { ChatMessage, LLMConfig } from '../models/llm';
+import { ChatMessage, LLMConfig, UNSLOTH_LOADED_MODEL, unslothUrl } from '../models/llm';
 import { InfomaniakService } from './infomaniakService';
 import { HttpStreamService } from './httpStreamService';
 import { isBlockedStop, isLengthStop, parseGeminiPayload, parseOllamaLine, parseOpenAIPayload, readLines, sseData } from './streamParsing';
@@ -100,6 +100,8 @@ export class LLMService {
 			case 'lmstudio':
 			case 'lm-studio':
 				return this.streamLMStudio(messages, config, onChunk);
+			case 'unsloth':
+				return this.streamUnsloth(messages, config, onChunk);
 			default:
 				throw new Error(t('llm.unsupported', { provider: String(config.provider) }));
 		}
@@ -263,6 +265,47 @@ export class LLMService {
 
 		if (!response.ok || !response.body) throw await failure(response, 'LM Studio', t('llm.lmHint'));
 		return this.readOpenAIStream(response, config, 'LM Studio', onChunk);
+	}
+
+	/**
+	 * Unsloth Studio refuse l'origine d'Obsidian (CORS) et ne permet pas de l'autoriser :
+	 * la requête passe par HttpStreamService (Node sur ordinateur, requestUrl sur mobile), jamais par fetch seul.
+	 */
+	private static async streamUnsloth(
+		messages: ChatMessage[],
+		config: LLMConfig,
+		onChunk: (chunk: string, fullText: string) => void
+	): Promise<string> {
+		try {
+			return await HttpStreamService.streamSSE({
+				url: unslothUrl(config.endpoint, 'chat/completions'),
+				headers: {
+					'Content-Type': 'application/json',
+					// La clé reste facultative : Unsloth peut être réglé pour s'en passer
+					...(config.apiKey ? { 'Authorization': `Bearer ${config.apiKey}` } : {})
+				},
+				body: JSON.stringify({
+					model: config.model || UNSLOTH_LOADED_MODEL,
+					messages: messages.map(m => ({ role: m.role, content: m.content })),
+					temperature: config.temperature ?? DEFAULT_TEMPERATURE,
+					...maxTokensField(config),
+					// Le plugin a ses propres outils : ceux d'Unsloth (web, code) ne doivent pas s'y mêler
+					enable_tools: false,
+					stream: true
+				}),
+				signal: config.signal,
+				onChunk,
+				onFinish: reason => reportStop(config, 'Unsloth', reason)
+			});
+		} catch (err: unknown) {
+			if (config.signal?.aborted || !(err instanceof Error) || err.name === 'AbortError' || err.name === 'StreamError') throw err;
+			const status = (err as Error & { statusCode?: number }).statusCode;
+			if (status === 401) throw new Error(t(config.apiKey ? 'llm.unslothBadKey' : 'llm.noUnslothKey'));
+			if (status !== undefined) throw err;
+			// Une erreur de connexion Node n'a parfois qu'un code (ECONNREFUSED) et pas de message
+			const detail = err.message || (err as Error & { code?: string }).code || '';
+			throw new Error(t('llm.unslothUnreachable', { url: unslothUrl(config.endpoint, ''), detail }));
+		}
 	}
 
 	private static async streamInfomaniak(

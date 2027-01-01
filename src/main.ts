@@ -13,6 +13,8 @@ import { DayPlannerService } from './services/dayPlannerService';
 import { DurationsModal } from './modals/durationsModal';
 import { DashboardView, VIEW_TYPE_DASHBOARD } from './views/dashboardView';
 import { GamificationHistoryView, VIEW_TYPE_GAMIFICATION_HISTORY } from './views/gamificationHistoryView';
+import type { LLMProvider } from './models/llm';
+import type { ModelChoice } from './services/modelChoice';
 import { ChatView, VIEW_TYPE_CHAT } from './views/chatView';
 import { BriefingView, VIEW_TYPE_BRIEFING } from './views/briefingView';
 import { EveningReviewView, VIEW_TYPE_EVENING_REVIEW } from './views/eveningReviewView';
@@ -157,9 +159,13 @@ export interface SecondBrainSettings extends TaskSyntaxConfig, GoogleCalendarSet
 	sttLanguage: 'auto' | 'fr' | 'en';
 	sttAutoSend: boolean;
 
-	llmProvider: 'gemini' | 'openai' | 'openrouter' | 'infomaniak' | 'ollama' | 'lm-studio' | 'lmstudio';
+	llmProvider: 'gemini' | 'openai' | 'openrouter' | 'infomaniak' | 'ollama' | 'lm-studio' | 'lmstudio' | 'unsloth';
 	llmEndpoint: string;
 	llmModel: string;
+	/** Adresses des serveurs locaux, retenues pendant qu'un autre fournisseur est actif */
+	llmEndpoints?: Partial<Record<LLMProvider, string>>;
+	/** Derniers modèles utilisés, le plus récent d'abord */
+	recentModels?: ModelChoice[];
 	/** Fenêtre de contexte du modèle (tokens), 0 = selon le fournisseur : fixe aussi la part des notes envoyées. */
 	llmContextWindow: number;
 	/** Longueur maximale d'une réponse du modèle (tokens), 0 = selon le fournisseur. */
@@ -169,6 +175,7 @@ export interface SecondBrainSettings extends TaskSyntaxConfig, GoogleCalendarSet
 	openaiSecretId?: string;
 	openrouterSecretId?: string;
 	infomaniakSecretId?: string;
+	unslothSecretId?: string;
 	infomaniakProductId?: string;
 
 	configuredPrompts?: ConfiguredPrompt[];
@@ -276,6 +283,7 @@ export const DEFAULT_SETTINGS: SecondBrainSettings = {
 	openaiSecretId: undefined,
 	openrouterSecretId: undefined,
 	infomaniakSecretId: undefined,
+	unslothSecretId: undefined,
 	infomaniakProductId: undefined,
 	configuredPrompts: [],
 	actionChains: [],
@@ -1557,6 +1565,8 @@ export default class SecondBrainPlugin extends Plugin {
 			secretId = this.settings.openrouterSecretId;
 		} else if (provider === 'infomaniak') {
 			secretId = this.settings.infomaniakSecretId;
+		} else if (provider === 'unsloth') {
+			secretId = this.settings.unslothSecretId;
 		}
 
 		if (!secretId) {
@@ -1797,6 +1807,7 @@ export default class SecondBrainPlugin extends Plugin {
 		// avec ceux d'un autre appareil.
 		this.settingsUpdatedAt = new Date().toISOString();
 		await this.savePluginData();
+		this.app.workspace.trigger('sbm:settings-saved');
 	}
 }
 

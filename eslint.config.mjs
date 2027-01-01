@@ -8,7 +8,7 @@ const BRANDS = [
 	...DEFAULT_BRANDS,
 	"Google Calendar", "Google Cloud", "Second Brain", "Second Brain Manager", "Eisenhower",
 	"Whisper", "Whisper Base", "Whisper Tiny", "Whisper Small", "WebAssembly", "Web Speech API",
-	"LM Studio", "Ollama", "OpenRouter", "Infomaniak", "Infomaniak AI Services", "Qwen", "Mistral", "Apertus",
+	"LM Studio", "Ollama", "Unsloth", "Unsloth Studio", "OpenRouter", "Infomaniak", "Infomaniak AI Services", "Qwen", "Mistral", "Apertus",
 	"Templater", "Dataview", "QuickAdd", "DeepSeek", "TaskMatrix", "Focus First",
 ];
 

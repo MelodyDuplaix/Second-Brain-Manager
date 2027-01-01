@@ -37,7 +37,8 @@ const PROVIDER_DEFAULTS: Record<string, ProviderDefaults> = {
 	infomaniak: { contextWindow: 32768, maxOutputTokens: 8192, expectedOutputTokens: 8192 },
 	ollama: { contextWindow: 16384, maxOutputTokens: 0, expectedOutputTokens: 4096 },
 	lmstudio: { contextWindow: 16384, maxOutputTokens: 0, expectedOutputTokens: 4096 },
-	'lm-studio': { contextWindow: 16384, maxOutputTokens: 0, expectedOutputTokens: 4096 }
+	'lm-studio': { contextWindow: 16384, maxOutputTokens: 0, expectedOutputTokens: 4096 },
+	unsloth: { contextWindow: 16384, maxOutputTokens: 0, expectedOutputTokens: 4096 }
 };
 const FALLBACK_DEFAULTS: ProviderDefaults = { contextWindow: 32768, maxOutputTokens: 8192, expectedOutputTokens: 8192 };
 

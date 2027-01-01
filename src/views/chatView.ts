@@ -1467,7 +1467,7 @@ export class ChatView extends ItemView {
 				secretsBtn.title = t('chat.manageKeysTooltip');
 				secretsBtn.addEventListener('click', () => {
 					const curProv = this.plugin.settings.llmProvider;
-					const target = (curProv === 'gemini' || curProv === 'openai' || curProv === 'openrouter' || curProv === 'infomaniak')
+					const target = (curProv === 'gemini' || curProv === 'openai' || curProv === 'openrouter' || curProv === 'infomaniak' || curProv === 'unsloth')
 						? curProv
 						: undefined;
 					new SecretsManagementModal(this.app, this.plugin, () => {}, target).open();
