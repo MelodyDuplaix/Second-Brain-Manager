@@ -8,7 +8,6 @@ import {
 	GOOGLE_ONLY_PRESETS,
 	ROLE_LABELS,
 	copyFilter,
-	normalizeTag,
 	normalizeTagList,
 	isPresetModified,
 	restoreDefaultPreset,
@@ -21,7 +20,8 @@ import {
 	toggleCalendarInFilter,
 	toggleRoleInFilter,
 	DELEGATION_SELF,
-	DELEGATION_OTHERS
+	DELEGATION_OTHERS,
+	splitDescriptionInput
 } from '../services/calendarFilters';
 import { DelegationFeature } from '../models/delegation';
 
@@ -46,6 +46,12 @@ export interface FilterPopoverHost {
 	setStartupPresetId(id: string): Promise<void>;
 }
 
+/** Forme d'une priorité dans sa puce : la couleur seule ne suffirait pas à les distinguer. */
+const GROUP_ICONS: Record<string, string> = {
+	'prio:highest': 'chevrons-up', 'prio:high': 'chevron-up', 'prio:medium': 'minus',
+	'prio:low': 'chevron-down', 'prio:lowest': 'chevrons-down', none: 'circle'
+};
+
 /**
  * Panneau des filtres du calendrier : préréglages, types affichés, agendas et catégories de tâches.
  * Chaque clic s'applique tout de suite ; le panneau reste ouvert pour enchaîner les réglages.
@@ -60,13 +66,12 @@ export class CalendarFilterPopover {
 	private cleanup: Array<() => void> = [];
 	/** Texte en cours de saisie, pas encore appliqué (null : rien en attente) */
 	private textDraft: string | null = null;
-	/** Tag en cours de saisie */
-	private tagDraft = '';
-	/** Champ à refocaliser après un redessin du panneau */
-	private focusField: 'text' | 'tags' | null = null;
+	/** Rendre le focus au champ de texte après un redessin du panneau */
+	private focusText = false;
 	private commitText: ((value: string) => void) | null = null;
+	private applyText: ((value: string) => void) | null = null;
 	/** Le texte s'applique peu après la frappe, pour ne pas filtrer à chaque lettre */
-	private debouncedText = debounce((value: string) => this.commitText?.(value), 300, false);
+	private debouncedText = debounce((value: string) => this.applyText?.(value), 300, false);
 
 	constructor(private host: FilterPopoverHost) {}
 
@@ -85,7 +90,8 @@ export class CalendarFilterPopover {
 		const doc = anchor.ownerDocument;
 		this.el = doc.body.createDiv({ cls: 'sbm-tcal-filter-pop' });
 		this.el.setAttribute('role', 'dialog');
-		this.el.setAttribute('aria-label', t('filter.aria'));
+		// Nommé par son titre : un aria-label ferait surgir une info-bulle d'Obsidian sur tout le panneau
+		this.el.setAttribute('aria-labelledby', 'sbm-tcal-filter-title');
 		this.render();
 		this.position();
 
@@ -127,12 +133,13 @@ export class CalendarFilterPopover {
 		this.cleanup = [];
 		this.el?.remove();
 		this.el = null;
+		this.anchor?.removeClass('is-open');
 		this.naming = null;
 		this.editingPresets = false;
 		this.textDraft = null;
-		this.tagDraft = '';
-		this.focusField = null;
+		this.focusText = false;
 		this.commitText = null;
+		this.applyText = null;
 	}
 
 	/** Le calendrier a été redessiné : nouvelle ancre (bouton recréé) et contenu à jour. */
@@ -150,15 +157,24 @@ export class CalendarFilterPopover {
 
 	private position(): void {
 		if (!this.el || !this.anchor) return;
+		this.anchor.addClass('is-open');
 		const win = this.anchor.ownerDocument.defaultView || window;
 		const rect = this.anchor.getBoundingClientRect();
-		const width = Math.min(340, win.innerWidth - 16);
+		// En barre latérale et au téléphone, le panneau prend la largeur du calendrier
+		const view = this.anchor.closest<HTMLElement>('.sbm-tcal');
+		const area = view?.getBoundingClientRect();
+		const room = Math.min(area?.width ?? win.innerWidth, win.innerWidth) - 16;
+		const full = view?.hasClass('is-compact') ?? false;
+		const width = full ? room : Math.min(420, room);
 		this.el.style.width = `${width}px`;
-		const left = Math.max(8, Math.min(rect.right - width, win.innerWidth - width - 8));
+		const from = full && area ? area.left + 8 : rect.left;
+		const left = Math.max(8, Math.min(from, win.innerWidth - width - 8));
 		const top = rect.bottom + 6;
+		// Les barres d'Obsidian (état, navigation mobile) recouvrent le bas de la vue
+		const inset = parseFloat(view?.style.getPropertyValue('--sbm-tcal-bottom-inset') || '') || 0;
 		this.el.style.left = `${left}px`;
 		this.el.style.top = `${top}px`;
-		this.el.style.maxHeight = `${Math.max(200, win.innerHeight - top - 12)}px`;
+		this.el.style.maxHeight = `${Math.max(200, win.innerHeight - inset - top - 8)}px`;
 	}
 
 	/* ----- Rendu ----- */
@@ -171,10 +187,15 @@ export class CalendarFilterPopover {
 		const filter = this.host.getFilter();
 
 		const head = el.createDiv({ cls: 'sbm-tcal-filter-head' });
-		head.createSpan({ cls: 'sbm-tcal-filter-title', text: t('filter.title') });
+		head.createSpan({ cls: 'sbm-tcal-filter-title', text: t('filter.title'), attr: { id: 'sbm-tcal-filter-title' } });
 		const reset = head.createEl('button', { cls: 'sbm-tcal-filter-reset', text: t('filter.showAll') });
 		reset.disabled = sameFilter(filter, DEFAULT_CALENDAR_FILTER);
 		reset.addEventListener('click', () => this.apply({ ...DEFAULT_CALENDAR_FILTER }));
+		const close = head.createEl('button', { cls: 'sbm-tcal-filter-close clickable-icon' });
+		setIcon(close, 'x');
+		close.title = t('common.close');
+		close.setAttribute('aria-label', t('common.close'));
+		close.addEventListener('click', () => this.close());
 
 		this.renderPresets(el, filter);
 		this.renderTypes(el, filter);
@@ -193,11 +214,18 @@ export class CalendarFilterPopover {
 		return sec;
 	}
 
-	private chip(parent: HTMLElement, label: string, opts: { active: boolean; icon?: string; color?: string; title?: string; onClick: () => void }): HTMLButtonElement {
+	private chip(parent: HTMLElement, label: string, opts: { active: boolean; icon?: string; color?: string; title?: string; check?: boolean; onClick: () => void }): HTMLButtonElement {
 		const b = parent.createEl('button', { cls: 'sbm-tcal-filter-chip' });
 		b.toggleClass('is-active', opts.active);
 		b.setAttribute('aria-pressed', String(opts.active));
-		if (opts.color) {
+		if (opts.check) {
+			// Case à cocher en forme de puce : la coche dit « affiché »
+			if (opts.active) setIcon(b.createSpan({ cls: 'sbm-tcal-filter-chip-icon' }), 'check');
+		} else if (opts.color && opts.icon) {
+			const icon = b.createSpan({ cls: 'sbm-tcal-filter-chip-icon is-colored' });
+			icon.style.setProperty('--dot-color', opts.color);
+			setIcon(icon, opts.icon);
+		} else if (opts.color) {
 			const dot = b.createSpan({ cls: 'sbm-tcal-filter-dot' });
 			dot.style.setProperty('--dot-color', opts.color);
 		} else if (opts.icon) {
@@ -242,6 +270,7 @@ export class CalendarFilterPopover {
 			chip.addClass('is-preset');
 			if (preset.id === this.host.startupPresetId()) {
 				chip.addClass('is-startup');
+				setIcon(chip.createSpan({ cls: 'sbm-tcal-filter-chip-startup' }), 'power');
 				chip.title = `${chip.title ? `${chip.title} · ` : ''}${t('filter.startupSuffix')}`;
 			}
 			if (this.editingPresets) {
@@ -383,44 +412,68 @@ export class CalendarFilterPopover {
 	}
 
 	/**
-	 * Filtres de description : texte libre et tags. Le texte s'applique au fil de la saisie (court
-	 * délai) ; le champ garde le focus et le curseur malgré le redessin du panneau.
+	 * Filtres de description, dans un seul champ : le texte s'applique au fil de la saisie (court
+	 * délai), les `#tag` et `-tag` avec Entrée ou en quittant le champ. Il garde le focus et le
+	 * curseur malgré le redessin du panneau.
 	 */
 	private renderDescription(parent: HTMLElement, filter: CalendarFilter): void {
-		const sec = this.section(parent, t('filter.description'), t('filter.textAndTags'));
+		const sec = this.section(parent, t('filter.description'));
 
 		const textRow = sec.createDiv({ cls: 'sbm-tcal-filter-search' });
 		setIcon(textRow.createSpan({ cls: 'sbm-tcal-filter-search-icon' }), 'search');
 		const text = textRow.createEl('input', { type: 'text', cls: 'sbm-tcal-filter-search-input' });
 		text.placeholder = t('filter.contains');
 		text.value = this.textDraft ?? filter.searchText ?? '';
-		text.title = t('filter.containsHelp');
+		text.title = `${t('filter.containsHelp')}\n${t('filter.tagHelp')}`;
+		// En cours de frappe : seul le texte compte, un tag à moitié écrit viderait le calendrier
+		const applyText = (value: string) => {
+			const current = this.host.getFilter();
+			const typed = splitDescriptionInput(value).text;
+			if ((current.searchText || '') !== typed) this.apply({ ...copyFilter(current), searchText: typed });
+		};
 		const commitText = (value: string) => {
 			this.textDraft = null;
 			const current = this.host.getFilter();
-			if ((current.searchText || '') === value.trim()) return;
-			this.apply({ ...copyFilter(current), searchText: value.trim() });
+			const typed = splitDescriptionInput(value);
+			if (!typed.tags.length && !typed.excluded.length && (current.searchText || '') === typed.text) return;
+			this.apply({
+				...copyFilter(current),
+				searchText: typed.text,
+				tags: normalizeTagList([...(current.tags || []).filter(tag => !typed.excluded.includes(tag)), ...typed.tags]),
+				excludedTags: normalizeTagList([...(current.excludedTags || []).filter(tag => !typed.tags.includes(tag)), ...typed.excluded])
+			});
 		};
+		this.applyText = applyText;
+		this.commitText = commitText;
 		text.addEventListener('input', () => {
 			this.textDraft = text.value;
-			this.focusField = 'text';
+			this.focusText = true;
 			this.debouncedText(text.value);
 		});
 		text.addEventListener('blur', () => {
-			if (this.textDraft === null) return;
+			// Champ remplacé par un redessin : la saisie continue dans le nouveau
+			if (this.textDraft === null || !text.isConnected) return;
 			this.debouncedText.cancel();
-			commitText(text.value);
+			this.focusText = false;
+			const value = text.value;
+			// Après le clic qui a fait quitter le champ : un redessin immédiat le ferait perdre
+			window.setTimeout(() => {
+				if (this.el && this.textDraft === value) commitText(value);
+			}, 200);
 		});
 		text.addEventListener('keydown', (e) => {
 			if (e.key === 'Enter') {
 				e.preventDefault();
 				this.debouncedText.cancel();
+				this.focusText = true;
 				commitText(text.value);
-			} else if (e.key === 'Escape' && (this.textDraft ?? filter.searchText)) {
+			} else if (e.key === 'Escape' && text.value) {
 				// Échap vide le champ avant de fermer le panneau
 				e.preventDefault();
 				e.stopPropagation();
 				this.debouncedText.cancel();
+				this.focusText = true;
+				text.value = '';
 				commitText('');
 			}
 		});
@@ -428,126 +481,68 @@ export class CalendarFilterPopover {
 			const clear = textRow.createEl('button', { cls: 'sbm-tcal-filter-search-clear clickable-icon' });
 			setIcon(clear, 'x');
 			clear.title = t('filter.clearText');
+			clear.setAttribute('aria-label', t('filter.clearText'));
+			clear.addEventListener('pointerdown', (e) => e.preventDefault());
 			clear.addEventListener('click', () => {
 				this.debouncedText.cancel();
-				this.focusField = 'text';
+				this.focusText = true;
+				text.value = '';
 				commitText('');
 			});
 		}
-		this.commitText = commitText;
 
-		// Tags retenus et tags exclus, retirables d'un clic
-		const active = sec.createDiv({ cls: 'sbm-tcal-filter-chips' });
 		const setTags = (patch: Partial<Pick<CalendarFilter, 'tags' | 'excludedTags'>>) => {
 			this.apply({ ...copyFilter(this.host.getFilter()), ...patch });
 		};
 		const wanted = filter.tags || [];
 		const excluded = filter.excludedTags || [];
-		for (const tag of wanted) {
-			const chip = this.chip(active, `#${tag}`, {
-				active: true,
-				icon: 'tag',
-				title: t('filter.tagOnly'),
-				onClick: () => setTags({ tags: wanted.filter(t => t !== tag) })
-			});
+		const row = sec.createDiv({ cls: 'sbm-tcal-filter-chips' });
+		const tagChip = (tag: string, opts: { active: boolean; title: string; onClick: () => void }) => {
+			const chip = this.chip(row, `#${tag}`, opts);
 			chip.addClass('is-tag');
+			return chip;
+		};
+		// Tags retenus et tags exclus, retirables d'un clic
+		for (const tag of wanted) {
+			tagChip(tag, { active: true, title: t('filter.tagOnly'), onClick: () => setTags({ tags: wanted.filter(other => other !== tag) }) });
 		}
 		for (const tag of excluded) {
-			const chip = this.chip(active, `#${tag}`, {
-				active: true,
-				icon: 'tag',
-				title: t('filter.tagExcluded'),
-				onClick: () => setTags({ excludedTags: excluded.filter(t => t !== tag) })
-			});
-			chip.addClass('is-tag');
-			chip.addClass('is-excluded');
+			tagChip(tag, { active: true, title: t('filter.tagExcluded'), onClick: () => setTags({ excludedTags: excluded.filter(other => other !== tag) }) })
+				.addClass('is-excluded');
 		}
-
-		const tagRow = sec.createDiv({ cls: 'sbm-tcal-filter-tagform' });
-		const tagInput = tagRow.createEl('input', { type: 'text', cls: 'sbm-tcal-filter-tag-input' });
-		tagInput.placeholder = t('filter.tagPlaceholder');
-		tagInput.value = this.tagDraft;
-		tagInput.title = t('filter.tagHelp');
-		const addTags = (raw: string) => {
-			const include: string[] = [];
-			const exclude: string[] = [];
-			for (const piece of raw.split(/[\s,;]+/)) {
-				const negative = piece.startsWith('-') || piece.startsWith('!');
-				const tag = normalizeTag(negative ? piece.slice(1) : piece);
-				if (!tag) continue;
-				(negative ? exclude : include).push(tag);
-			}
-			if (!include.length && !exclude.length) return;
-			this.tagDraft = '';
-			this.focusField = 'tags';
-			setTags({
-				tags: normalizeTagList([...wanted.filter(t => !exclude.includes(t)), ...include]),
-				excludedTags: normalizeTagList([...excluded.filter(t => !include.includes(t)), ...exclude])
-			});
-		};
-		tagInput.addEventListener('input', () => {
-			this.tagDraft = tagInput.value;
-		});
-		tagInput.addEventListener('keydown', (e) => {
-			if (e.key === 'Enter') {
-				e.preventDefault();
-				addTags(tagInput.value);
-			} else if (e.key === 'Escape' && tagInput.value) {
-				e.preventDefault();
-				e.stopPropagation();
-				this.tagDraft = '';
-				this.focusField = 'tags';
-				this.render();
-			}
-		});
-
 		// Tags présents dans le calendrier : clic pour garder, Alt+clic (ou clic droit) pour exclure
 		const used = new Set([...wanted, ...excluded]);
-		const suggestions = this.host.knownTags().filter(t => !used.has(t)).slice(0, 12);
-		if (suggestions.length) {
-			const row = sec.createDiv({ cls: 'sbm-tcal-filter-chips is-suggestions' });
-			for (const tag of suggestions) {
-				const chip = this.chip(row, `#${tag}`, {
-					active: false,
-					icon: 'tag',
-					title: t('filter.tagChipHelp'),
-					onClick: () => {}
-				});
-				chip.addClass('is-tag');
-				chip.addEventListener('click', (e) => {
-					this.focusField = null;
-					if (e.altKey) setTags({ excludedTags: normalizeTagList([...excluded, tag]) });
-					else setTags({ tags: normalizeTagList([...wanted, tag]) });
-				});
-				chip.addEventListener('contextmenu', (e) => {
-					e.preventDefault();
-					this.focusField = null;
-					setTags({ excludedTags: normalizeTagList([...excluded, tag]) });
-				});
-			}
+		for (const tag of this.host.knownTags().filter(other => !used.has(other)).slice(0, 10)) {
+			const chip = tagChip(tag, { active: false, title: t('filter.tagChipHelp'), onClick: () => {} });
+			chip.addEventListener('click', (e) => {
+				if (e.altKey) setTags({ excludedTags: normalizeTagList([...excluded, tag]) });
+				else setTags({ tags: normalizeTagList([...wanted, tag]) });
+			});
+			chip.addEventListener('contextmenu', (e) => {
+				e.preventDefault();
+				setTags({ excludedTags: normalizeTagList([...excluded, tag]) });
+			});
 		}
 
-		// Focus rendu au champ en cours après le redessin du panneau
-		if (this.focusField === 'text') {
+		// Focus rendu au champ après le redessin du panneau
+		if (this.focusText) {
 			window.setTimeout(() => {
 				text.focus();
 				text.setSelectionRange(text.value.length, text.value.length);
 			}, 0);
-		} else if (this.focusField === 'tags') {
-			window.setTimeout(() => tagInput.focus(), 0);
 		}
 	}
 
 	private renderTypes(parent: HTMLElement, filter: CalendarFilter): void {
 		const sec = this.section(parent, t('filter.show'));
 		const row = sec.createDiv({ cls: 'sbm-tcal-filter-chips' });
-		this.chip(row, t('filter.tasks'), { active: filter.showTasks, icon: 'list-checks', onClick: () => this.apply({ ...filter, showTasks: !filter.showTasks }) });
-		this.chip(row, t('filter.completed'), { active: filter.showDone, icon: 'check-circle-2', title: t('filter.completedHelp'), onClick: () => this.apply({ ...filter, showDone: !filter.showDone }) });
+		this.chip(row, t('filter.tasks'), { active: filter.showTasks, check: true, onClick: () => this.apply({ ...filter, showTasks: !filter.showTasks }) });
+		this.chip(row, t('filter.completed'), { active: filter.showDone, check: true, title: t('filter.completedHelp'), onClick: () => this.apply({ ...filter, showDone: !filter.showDone }) });
 		if (this.host.entriesAvailable()) {
-			this.chip(row, t('filter.entries'), { active: filter.showEntries, icon: 'clock', title: t('filter.entriesHelp'), onClick: () => this.apply({ ...filter, showEntries: !filter.showEntries }) });
+			this.chip(row, t('filter.entries'), { active: filter.showEntries, check: true, title: t('filter.entriesHelp'), onClick: () => this.apply({ ...filter, showEntries: !filter.showEntries }) });
 		}
 		if (this.host.googleReady()) {
-			this.chip(row, t('filter.events'), { active: filter.showEvents, icon: 'calendar', title: t('filter.eventsHelp'), onClick: () => this.apply({ ...filter, showEvents: !filter.showEvents }) });
+			this.chip(row, t('filter.events'), { active: filter.showEvents, check: true, title: t('filter.eventsHelp'), onClick: () => this.apply({ ...filter, showEvents: !filter.showEvents }) });
 		}
 	}
 
@@ -565,7 +560,7 @@ export class CalendarFilterPopover {
 				const visible = filter.showEvents && members.some(l => isCalendarVisible(filter, l.id, l.role));
 				this.chip(row, ROLE_LABELS[role], {
 					active: visible,
-					color: members[0].color,
+					check: true,
 					title: visible ? t('filter.hideCalendars', { what: members.length > 1 ? t('filter.theCalendars', { count: members.length }) : t('filter.thisCalendar') }) : t('filter.show'),
 					onClick: () => this.apply(toggleRoleInFilter(filter, role, legend))
 				});
@@ -584,7 +579,7 @@ export class CalendarFilterPopover {
 			box.style.setProperty('--dot-color', cal.color);
 			if (visible) setIcon(box, 'check');
 			const name = item.createSpan({ cls: 'sbm-tcal-filter-cal-name', text: cal.name });
-			if (cal.role === 'other_person' && cal.ownerName) name.createSpan({ cls: 'sbm-tcal-filter-hint', text: ` · ${cal.ownerName}` });
+			if (cal.role === 'other_person' && cal.ownerName) name.createSpan({ cls: 'sbm-tcal-filter-owner', text: ` · ${cal.ownerName}` });
 			const toggle = () => this.apply(filter.showEvents ? toggleCalendarInFilter(filter, cal.id, legend) : soloCalendar(filter, cal.id, legend));
 			item.addEventListener('click', toggle);
 			item.addEventListener('keydown', (e) => {
@@ -593,6 +588,7 @@ export class CalendarFilterPopover {
 					toggle();
 				}
 			});
+			if (cal.role !== 'ignore') item.createSpan({ cls: 'sbm-tcal-filter-cal-role', text: t(`cf.one.${cal.role}`) });
 			if (legend.length > 1) {
 				const only = item.createEl('button', { cls: 'sbm-tcal-filter-only', text: t('filter.only') });
 				only.title = t('filter.onlyThis');
@@ -615,6 +611,7 @@ export class CalendarFilterPopover {
 			this.chip(row, opt.label, {
 				active,
 				color: opt.color,
+				icon: matrix ? undefined : GROUP_ICONS[opt.key],
 				onClick: () => {
 					const next = new Set(selected ?? []);
 					if (next.has(opt.key)) next.delete(opt.key);
