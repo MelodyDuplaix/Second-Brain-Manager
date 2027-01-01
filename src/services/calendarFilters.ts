@@ -244,6 +244,24 @@ export function parseTagInput(value: string): string[] {
 	return normalizeTagList(value.split(/[\s,;]+/));
 }
 
+/**
+ * Champ unique « texte et tags » : `#tag` garde un tag, `-tag` (ou `-#tag`, `!tag`) l'exclut, le
+ * reste est cherché tel quel. Un tiret dans un mot ou entre deux mots reste du texte.
+ */
+export function splitDescriptionInput(value: string): { text: string; tags: string[]; excluded: string[] } {
+	const text: string[] = [];
+	const tags: string[] = [];
+	const excluded: string[] = [];
+	for (const piece of value.split(/\s+/)) {
+		if (!piece) continue;
+		const tag = /^([-!]?)(#?)([^#\s!-].*)$/.exec(piece);
+		if (tag?.[1]) excluded.push(tag[3]);
+		else if (tag?.[2]) tags.push(tag[3]);
+		else text.push(piece);
+	}
+	return { text: text.join(' '), tags: normalizeTagList(tags), excluded: normalizeTagList(excluded) };
+}
+
 /** Le tag porté correspond-il au tag demandé (un tag parent garde ses sous-tags) ? */
 function tagMatches(carried: string, wanted: string): boolean {
 	return carried === wanted || carried.startsWith(`${wanted}/`);
