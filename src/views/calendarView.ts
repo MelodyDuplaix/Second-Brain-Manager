@@ -7,6 +7,7 @@ import { addMinutesToClock, resolveEventEnd } from '../services/calendarEventsSe
 import { CalendarDate } from '../services/taskCalendarService';
 import SecondBrainPlugin from '../main';
 
+import { addFormFooter, addFormSource } from './formParts';
 import { asyncHandler } from '../utils/asyncHandler';
 import { ConfirmModal } from '../modals/confirmModal';
 import { localYmd } from '../utils/date';
@@ -611,6 +612,17 @@ export class CalendarView extends ItemView {
 			contentWrap.createSpan({ cls: 'sbm-cal-source-badge', text: `📅 ${ev.calendarName}` });
 		}
 
+		const confirmDelete = () => new ConfirmModal(this.app, t('gcal.deleteConfirm', { title: ev.summary }), t('gcal.deleteDesc'), asyncHandler(async () => {
+			try {
+				await GoogleCalendarService.deleteEvent(this.plugin.settings, ev.id, ev.calendarId);
+				new Notice(t('gcal.deleted', { title: ev.summary }));
+				await this.refreshEvents();
+			} catch (err: unknown) {
+				const msg = err instanceof Error ? err.message : String(err);
+				new Notice(t('gcal.deleteError', { message: msg }));
+			}
+		})).open();
+
 		// Actions rapides
 		const actionsWrap = card.createDiv({ cls: 'sbm-cal-card-actions' });
 
@@ -620,23 +632,14 @@ export class CalendarView extends ItemView {
 			e.stopPropagation();
 			new CalendarEventModal(this.app, this.plugin, ev, undefined, async () => {
 				await this.refreshEvents();
-			}).open();
+			}, undefined, undefined, confirmDelete).open();
 		});
 
 		const deleteBtn = actionsWrap.createEl('button', { cls: 'sbm-cal-item-action-btn is-delete', title: t('common.delete') });
 		setIcon(deleteBtn, 'trash-2');
 		deleteBtn.addEventListener('click', (e) => {
 			e.stopPropagation();
-			new ConfirmModal(this.app, t('gcal.deleteConfirm', { title: ev.summary }), t('gcal.deleteDesc'), asyncHandler(async () => {
-			try {
-				await GoogleCalendarService.deleteEvent(this.plugin.settings, ev.id, ev.calendarId);
-				new Notice(t('gcal.deleted', { title: ev.summary }));
-				await this.refreshEvents();
-			} catch (err: unknown) {
-				const msg = err instanceof Error ? err.message : String(err);
-				new Notice(t('gcal.deleteError', { message: msg }));
-			}
-			})).open();
+			confirmDelete();
 		});
 
 		if (ev.htmlLink) {
@@ -671,10 +674,12 @@ export class CalendarEventModal extends Modal {
 		presetDate?: string,
 		onSaved?: () => Promise<void>,
 		presetTime?: string,
-		presetEndTime?: string
+		presetEndTime?: string,
+		/** Demande de suppression (avec sa confirmation) ; sans elle, pas de bouton « Supprimer » */
+		private onDelete?: () => void
 	) {
 		super(app);
-		this.modalEl.addClass('sbm-modal');
+		this.modalEl.addClass('sbm-modal', 'sbm-form-modal');
 		this.plugin = plugin;
 		this.existingEvent = existingEvent;
 		this.presetDate = presetDate;
@@ -719,12 +724,13 @@ export class CalendarEventModal extends Modal {
 		contentEl.addClass('sbm-cal-event-modal');
 
 		const isEdit = !!this.existingEvent;
-		contentEl.createEl('h2', { text: isEdit ? t('gcal.editTitle') : t('gcal.newTitle') });
+		this.titleEl.setText(isEdit ? t('gcal.editTitle') : t('gcal.newTitle'));
+		if (this.existingEvent?.calendarName) addFormSource(contentEl, { icon: 'calendar', text: this.existingEvent.calendarName });
 
-		const form = contentEl.createEl('form', { cls: 'sbm-cal-event-form' });
+		const form = contentEl.createEl('form', { cls: 'sbm-entry-form' });
 
 		// Titre
-		const titleGroup = form.createDiv({ cls: 'sbm-form-group' });
+		const titleGroup = form.createDiv({ cls: 'sbm-entry-field' });
 		titleGroup.createEl('label', { text: t('gcal.titleLabel') });
 		this.titleInput = titleGroup.createEl('input', { type: 'text', placeholder: t('gcal.titlePlaceholder'), value: this.existingEvent?.summary || '' });
 		this.titleInput.required = true;
@@ -745,17 +751,17 @@ export class CalendarEventModal extends Modal {
 		this.allDayToggle.checked = isAllDayInit;
 		allDayRow.createEl('label', { text: t('gcal.allDayLabel'), attr: { for: 'sbm-cal-all-day' } });
 
-		const startRow = form.createDiv({ cls: 'sbm-form-row' });
-		const startDateGroup = startRow.createDiv({ cls: 'sbm-form-group' });
-		startDateGroup.createEl('label', { text: t('gcal.startDate') });
+		const startRow = form.createDiv({ cls: 'sbm-entry-row' });
+		const startDateGroup = startRow.createDiv({ cls: 'sbm-entry-field' });
+		startDateGroup.createEl('label', { text: t('gcal.day') });
 		this.startDateInput = startDateGroup.createEl('input', { type: 'date', value: defaultStartDate });
 
-		const startTimeGroup = startRow.createDiv({ cls: 'sbm-form-group' });
-		startTimeGroup.createEl('label', { text: t('gcal.startTime') });
+		const startTimeGroup = startRow.createDiv({ cls: 'sbm-entry-field' });
+		startTimeGroup.createEl('label', { text: t('entry.start') });
 		this.startTimeInput = startTimeGroup.createEl('input', { type: 'time', value: defaultStartTime });
 
-		const endTimeGroup = startRow.createDiv({ cls: 'sbm-form-group' });
-		endTimeGroup.createEl('label', { text: t('gcal.endTime') });
+		const endTimeGroup = startRow.createDiv({ cls: 'sbm-entry-field' });
+		endTimeGroup.createEl('label', { text: t('entry.end').trim() });
 		this.endTimeInput = endTimeGroup.createEl('input', { type: 'time', value: this.defaultEndTime(defaultStartTime) });
 		const endHint = endTimeGroup.createDiv({ cls: 'sbm-form-hint' });
 
@@ -786,8 +792,8 @@ export class CalendarEventModal extends Modal {
 		});
 
 		const toggleTimeFields = (allDay: boolean) => {
-			startTimeGroup.style.display = allDay ? 'none' : 'block';
-			endTimeGroup.style.display = allDay ? 'none' : 'block';
+			startTimeGroup.toggle(!allDay);
+			endTimeGroup.toggle(!allDay);
 		};
 		toggleTimeFields(isAllDayInit);
 
@@ -796,22 +802,26 @@ export class CalendarEventModal extends Modal {
 		});
 
 		// Lieu
-		const locGroup = form.createDiv({ cls: 'sbm-form-group' });
+		const locGroup = form.createDiv({ cls: 'sbm-entry-field' });
 		locGroup.createEl('label', { text: t('gcal.location') });
 		this.locationInput = locGroup.createEl('input', { type: 'text', placeholder: t('gcal.locationPlaceholder'), value: this.existingEvent?.location || '' });
 
 		// Description
-		const descGroup = form.createDiv({ cls: 'sbm-form-group' });
+		const descGroup = form.createDiv({ cls: 'sbm-entry-field' });
 		descGroup.createEl('label', { text: t('gcal.description') });
 		this.descInput = descGroup.createEl('textarea', { attr: { rows: 3, placeholder: t('gcal.notesPlaceholder') } });
 		this.descInput.value = this.existingEvent?.description || '';
 
 		// Boutons
-		const actionsRow = form.createDiv({ cls: 'sbm-modal-actions-row' });
-		const cancelBtn = actionsRow.createEl('button', { type: 'button', text: t('common.cancel') });
-		cancelBtn.addEventListener('click', () => this.close());
-
-		const saveBtn = actionsRow.createEl('button', { type: 'submit', cls: 'mod-cta', text: isEdit ? t('gcal.saveChanges') : t('gcal.create') });
+		const submitLabel = isEdit ? t('common.save') : t('common.create');
+		const saveBtn = addFormFooter(form, {
+			submit: submitLabel,
+			onCancel: () => this.close(),
+			onDelete: isEdit && this.onDelete ? () => {
+				this.close();
+				this.onDelete?.();
+			} : undefined
+		});
 
 		form.addEventListener('submit', asyncHandler(async (e) => {
 			e.preventDefault();
@@ -837,7 +847,7 @@ export class CalendarEventModal extends Modal {
 					const resolved = resolveEventEnd(startDate, startTime, this.endTimeInput.value);
 					if (!resolved) {
 						saveBtn.disabled = false;
-						saveBtn.setText(isEdit ? t('common.save') : t('common.create'));
+						saveBtn.setText(submitLabel);
 						new Notice(t('gcal.badTime'));
 						return;
 					}
@@ -872,7 +882,7 @@ export class CalendarEventModal extends Modal {
 				await this.onSaved();
 			} catch (err: unknown) {
 				saveBtn.disabled = false;
-				saveBtn.setText(isEdit ? t('common.save') : t('common.create'));
+				saveBtn.setText(submitLabel);
 				const msg = err instanceof Error ? err.message : String(err);
 				new Notice(t('common.errorMsg', { message: msg }));
 			}

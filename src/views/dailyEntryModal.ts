@@ -2,6 +2,7 @@ import { t } from '../i18n';
 import { App, Modal, Notice } from 'obsidian';
 import { formatStart, parseClock } from '../services/dailyEntriesService';
 import { LinkTagSuggest } from '../suggesters/linkTagSuggest';
+import { addFormFooter, addFormSource } from './formParts';
 
 export interface DailyEntryDraft {
 	date: string;
@@ -15,8 +16,10 @@ export interface DailyEntryDraft {
 export interface DailyEntryModalOptions {
 	title: string;
 	draft: DailyEntryDraft;
-	/** Libellé du fichier (affiché sous le titre) */
+	/** Note de l'entrée (affichée sous le titre) */
 	fileLabel?: string;
+	/** Chemin et ligne exacts, en infobulle */
+	fileTitle?: string;
 	/** Chemin de la note quotidienne : liens [[…]] proposés au plus court depuis cette note */
 	sourcePath?: string;
 	onSubmit: (draft: DailyEntryDraft) => unknown;
@@ -30,7 +33,7 @@ export class DailyEntryModal extends Modal {
 
 	constructor(app: App, private opts: DailyEntryModalOptions) {
 		super(app);
-		this.modalEl.addClass('sbm-modal');
+		this.modalEl.addClass('sbm-modal', 'sbm-form-modal');
 	}
 
 	onOpen(): void {
@@ -38,7 +41,20 @@ export class DailyEntryModal extends Modal {
 		contentEl.empty();
 		contentEl.addClass('sbm-entry-modal');
 		this.titleEl.setText(opts.title);
-		if (opts.fileLabel) contentEl.createDiv({ cls: 'sbm-entry-modal-file', text: `📄 ${opts.fileLabel}` });
+		if (opts.fileLabel) {
+			addFormSource(contentEl, {
+				icon: 'file-text',
+				text: opts.fileLabel,
+				title: opts.fileTitle,
+				action: opts.onOpenNote && {
+					text: t('entry.openNote'),
+					onClick: () => {
+						this.close();
+						opts.onOpenNote?.();
+					}
+				}
+			});
+		}
 
 		const form = contentEl.createEl('form', { cls: 'sbm-entry-form' });
 
@@ -71,25 +87,14 @@ export class DailyEntryModal extends Modal {
 			if (hasEnd.checked) end.focus();
 		});
 
-		const actions = form.createDiv({ cls: 'modal-button-container' });
-		if (opts.onOpenNote) {
-			const openBtn = actions.createEl('button', { type: 'button', text: t('entry.openNote') });
-			openBtn.addClass('sbm-entry-open');
-			openBtn.addEventListener('click', () => {
-				this.close();
-				opts.onOpenNote?.();
-			});
-		}
-		if (opts.onDelete) {
-			const del = actions.createEl('button', { type: 'button', text: t('common.delete'), cls: 'mod-warning' });
-			del.addEventListener('click', () => {
+		const saveBtn = addFormFooter(form, {
+			submit: t('common.save'),
+			onCancel: () => this.close(),
+			onDelete: opts.onDelete && (() => {
 				this.close();
 				void opts.onDelete?.();
-			});
-		}
-		const cancel = actions.createEl('button', { type: 'button', text: t('common.cancel') });
-		cancel.addEventListener('click', () => this.close());
-		const saveBtn = actions.createEl('button', { type: 'submit', text: t('common.save'), cls: 'mod-cta' });
+			})
+		});
 		saveBtn.title = t('entry.saveKey');
 
 		let saved = false;

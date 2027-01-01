@@ -2,6 +2,7 @@ import { t } from '../i18n';
 import { App, Modal, Notice } from 'obsidian';
 import { TaskPriority } from '../models/task';
 import { LinkTagSuggest } from '../suggesters/linkTagSuggest';
+import { addFormFooter, addFormSource } from './formParts';
 
 export type NewTaskDateField = 'due' | 'scheduled';
 
@@ -53,7 +54,7 @@ export class NewTaskModal extends Modal {
 
 	constructor(app: App, private opts: NewTaskModalOptions) {
 		super(app);
-		this.modalEl.addClass('sbm-modal');
+		this.modalEl.addClass('sbm-modal', 'sbm-form-modal');
 	}
 
 	onOpen(): void {
@@ -62,7 +63,7 @@ export class NewTaskModal extends Modal {
 		this.modalEl.addClass('sbm-new-task-modal');
 		contentEl.addClass('sbm-entry-modal');
 		this.titleEl.setText(t('newTask.title'));
-		if (opts.destination) contentEl.createDiv({ cls: 'sbm-entry-modal-file', text: `📄 ${opts.destination}` });
+		if (opts.destination) addFormSource(contentEl, { icon: 'file-text', text: opts.destination });
 
 		const form = contentEl.createEl('form', { cls: 'sbm-entry-form' });
 
@@ -116,10 +117,7 @@ export class NewTaskModal extends Modal {
 		date.addEventListener('change', syncQuick);
 		syncQuick();
 
-		const actions = form.createDiv({ cls: 'modal-button-container' });
-		const cancel = actions.createEl('button', { type: 'button', text: t('common.cancel') });
-		cancel.addEventListener('click', () => this.close());
-		const saveBtn = actions.createEl('button', { type: 'submit', text: t('newTask.create'), cls: 'mod-cta' });
+		const saveBtn = addFormFooter(form, { submit: t('newTask.create'), onCancel: () => this.close() });
 		saveBtn.title = t('newTask.createKey');
 
 		let saved = false;

@@ -4997,65 +4997,6 @@ body.is-mobile .sbm-model-picker-row {
 	border-color: var(--text-error);
 }
 
-/* Modal Formulaire Événement */
-.sbm-cal-event-modal {
-	padding: calc(16px * var(--sbm-density, 1)) calc(20px * var(--sbm-density, 1));
-}
-
-.sbm-cal-event-form {
-	display: flex;
-	flex-direction: column;
-	gap: calc(14px * var(--sbm-density, 1));
-	margin-top: calc(14px * var(--sbm-density, 1));
-}
-
-.sbm-form-group {
-	display: flex;
-	flex-direction: column;
-	gap: calc(4px * var(--sbm-density, 1));
-}
-
-.sbm-form-group label {
-	font-size: 0.85em;
-	font-weight: 600;
-	color: var(--text-normal);
-}
-
-/* Indication sous un champ (ex. « Se termine le lendemain ») : n'occupe la place que si besoin */
-.sbm-form-hint {
-	display: none;
-	font-size: var(--font-ui-smaller);
-	color: var(--text-muted);
-}
-
-.sbm-form-hint.is-visible {
-	display: block;
-}
-
-.sbm-form-group input,
-.sbm-form-group textarea {
-	width: 100%;
-	padding: calc(7px * var(--sbm-density, 1)) calc(10px * var(--sbm-density, 1));
-	border-radius: 6px;
-	border: 1px solid var(--background-modifier-border);
-	background-color: var(--background-primary);
-	color: var(--text-normal);
-	font-family: inherit;
-	box-sizing: border-box;
-}
-
-.sbm-form-group-inline {
-	display: flex;
-	align-items: center;
-	gap: calc(8px * var(--sbm-density, 1));
-}
-
-.sbm-form-row {
-	display: grid;
-	grid-template-columns: 1fr 1fr;
-	gap: calc(12px * var(--sbm-density, 1));
-}
-
 /* ==========================================================================
    Vue Agenda pour Sidebar : Mini-Calendrier à points + Liste d'événements
    ========================================================================== */
@@ -10545,12 +10486,54 @@ body:is(.sbm-density-compact, .sbm-density-dense) .sbm-tcal {
 	display: none;
 }
 
-/* ----- Fenêtre d'entrée de note quotidienne ----- */
+/* ----- Fenêtres de saisie du calendrier : entrée, événement, tâche ----- */
 
-.sbm-entry-modal-file {
-	margin: -4px 0 12px;
+.modal.sbm-form-modal {
+	width: min(440px, 94vw);
+}
+
+.modal.sbm-form-modal .modal-title {
+	font-size: 1.15em;
+	font-weight: 650;
+}
+
+.sbm-form-source {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-height: 26px;
+	margin-bottom: 10px;
 	font-size: var(--font-ui-smaller);
 	color: var(--text-muted);
+}
+
+.sbm-form-source-icon {
+	flex: 0 0 auto;
+	display: inline-flex;
+}
+
+.sbm-form-source-icon .svg-icon {
+	width: 14px;
+	height: 14px;
+}
+
+.sbm-form-source-text {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.modal.sbm-form-modal button.sbm-form-source-btn {
+	flex: 0 0 auto;
+	width: auto;
+	height: 26px;
+	padding: 0 12px;
+	border-radius: 999px;
+	font-size: var(--font-ui-smaller);
+	background: var(--background-modifier-hover);
+	box-shadow: none;
 }
 
 .sbm-entry-form {
@@ -10559,85 +10542,190 @@ body:is(.sbm-density-compact, .sbm-density-dense) .sbm-tcal {
 	gap: 12px;
 }
 
+/* Jour plus large que les heures ; en trop étroit, il passe seul sur sa ligne */
 .sbm-entry-row {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+	display: flex;
+	flex-wrap: wrap;
 	gap: 10px;
+}
+
+.sbm-entry-row > .sbm-entry-field {
+	flex: 1 1 88px;
+}
+
+.sbm-entry-row > .sbm-entry-field:first-child {
+	flex: 1.5 1 130px;
 }
 
 .sbm-entry-field {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	gap: 5px;
+	min-width: 0;
 }
 
-.sbm-entry-field label {
+.sbm-entry-field label,
+.sbm-form-group-inline label {
 	display: flex;
 	align-items: center;
-	gap: 4px;
+	gap: 5px;
+	min-height: 16px;
 	font-size: var(--font-ui-smaller);
-	font-weight: 600;
 	color: var(--text-muted);
 }
 
-.sbm-entry-field input[type="text"],
-.sbm-entry-field input[type="date"],
-.sbm-entry-field input[type="time"] {
+.sbm-form-group-inline {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.sbm-form-group-inline label {
+	color: var(--text-normal);
+}
+
+.sbm-form-group-inline input[type="checkbox"],
+.sbm-entry-field label input[type="checkbox"] {
+	width: 14px;
+	height: 14px;
+	margin: 0;
+}
+
+.modal.sbm-form-modal .sbm-entry-field input:not([type="checkbox"]),
+.modal.sbm-form-modal .sbm-entry-field textarea,
+.modal.sbm-form-modal .sbm-entry-field select {
 	width: 100%;
+	min-width: 0;
+	min-height: 34px;
+	padding: 6px 10px;
+	border: none;
+	border-radius: 8px;
+	font-size: var(--font-ui-small);
+	background-color: var(--background-modifier-form-field, var(--background-modifier-hover));
+	box-shadow: inset 0 0 0 1px var(--background-modifier-border);
+	font-family: inherit;
+	font-weight: 400;
+}
+
+/* Au téléphone, une police sous 16 px fait zoomer le champ touché */
+body.is-mobile .modal.sbm-form-modal .sbm-entry-field input:not([type="checkbox"]),
+body.is-mobile .modal.sbm-form-modal .sbm-entry-field textarea,
+body.is-mobile .modal.sbm-form-modal .sbm-entry-field select {
+	min-height: 42px;
+	font-size: 16px;
+}
+
+.modal.sbm-form-modal .sbm-entry-field input:not([type="checkbox"]):focus,
+.modal.sbm-form-modal .sbm-entry-field textarea:focus,
+.modal.sbm-form-modal .sbm-entry-field select:focus {
+	box-shadow: inset 0 0 0 1.5px var(--interactive-accent);
+}
+
+.modal.sbm-form-modal .sbm-entry-field textarea {
+	min-height: 64px;
+	resize: vertical;
 }
 
 .sbm-entry-field input:disabled {
 	opacity: 0.5;
 }
 
-.sbm-entry-form .modal-button-container .sbm-entry-open {
+/* Indication sous un champ (ex. « Se termine le lendemain ») : n'occupe la place que si besoin */
+.sbm-form-hint {
+	display: none;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.sbm-form-hint.is-visible {
+	display: block;
+}
+
+.sbm-form-footer {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 4px;
+}
+
+.modal.sbm-form-modal .sbm-form-footer button {
+	width: auto;
+	height: 32px;
+	margin: 0;
+	padding: 0 16px;
+	border-radius: 999px;
+	font-size: var(--font-ui-small);
+	box-shadow: none;
+}
+
+body.is-mobile .modal.sbm-form-modal .sbm-form-footer button {
+	height: 40px;
+}
+
+.modal.sbm-form-modal .sbm-form-footer button.mod-cta {
+	font-weight: 600;
+}
+
+.modal.sbm-form-modal .sbm-form-footer button.sbm-form-cancel {
+	background: var(--background-modifier-hover);
+}
+
+.modal.sbm-form-modal .sbm-form-footer button.sbm-form-delete {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
 	margin-right: auto;
+	padding: 0 10px 0 0;
+	background: transparent;
+	color: var(--text-error);
 }
 
-/* ----- Fenêtre de création de tâche (calendrier) ----- */
-
-.sbm-new-task-modal {
-	width: min(560px, 94vw);
+.modal.sbm-form-modal .sbm-form-footer button.sbm-form-delete:hover {
+	text-decoration: underline;
 }
 
-.sbm-new-task-modal .sbm-new-task-text {
-	width: 100%;
-	font-size: var(--font-ui-medium);
-	padding: 8px 10px;
+.sbm-form-delete-icon {
+	display: inline-flex;
 }
 
-.sbm-entry-field select {
-	width: 100%;
+.sbm-form-delete-icon .svg-icon {
+	width: 14px;
+	height: 14px;
 }
 
 .sbm-new-task-quick {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 6px;
-	margin-top: -4px;
 }
 
-.sbm-new-task-chip {
-	padding: 2px 10px;
-	height: auto;
-	font-size: var(--font-ui-smaller);
+.modal.sbm-form-modal button.sbm-new-task-chip {
+	width: auto;
+	height: 26px;
+	padding: 0 11px;
+	border: none;
 	border-radius: 999px;
-	border: 1px solid var(--background-modifier-border);
-	background: var(--background-secondary);
-	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	background: var(--background-modifier-hover);
 	box-shadow: none;
+	color: var(--text-muted);
 	cursor: pointer;
 }
 
-.sbm-new-task-chip:hover {
-	color: var(--text-normal);
-	border-color: var(--interactive-accent);
+body.is-mobile .modal.sbm-form-modal button.sbm-new-task-chip {
+	height: 34px;
+	padding: 0 14px;
 }
 
-.sbm-new-task-chip.is-active {
-	background: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
-	border-color: var(--interactive-accent);
+.modal.sbm-form-modal button.sbm-new-task-chip:hover {
 	color: var(--text-normal);
+}
+
+.modal.sbm-form-modal button.sbm-new-task-chip.is-active {
+	font-weight: 600;
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
 }
 
 /* Aperçu dans les réglages des entrées */
