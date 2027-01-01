@@ -295,7 +295,8 @@ export class LLMService {
 				}),
 				signal: config.signal,
 				onChunk,
-				onFinish: reason => reportStop(config, 'Unsloth', reason)
+				onFinish: reason => reportStop(config, 'Unsloth', reason),
+				direct: true
 			});
 		} catch (err: unknown) {
 			if (config.signal?.aborted || !(err instanceof Error) || err.name === 'AbortError' || err.name === 'StreamError') throw err;
@@ -304,7 +305,7 @@ export class LLMService {
 			if (status !== undefined) throw err;
 			// Une erreur de connexion Node n'a parfois qu'un code (ECONNREFUSED) et pas de message
 			const detail = err.message || (err as Error & { code?: string }).code || '';
-			throw new Error(t('llm.unslothUnreachable', { url: unslothUrl(config.endpoint, ''), detail }));
+			throw new Error(t('llm.unslothUnreachable', { url: unslothUrl(config.endpoint, '').replace(/\/v1\/$/, ''), detail }));
 		}
 	}
 

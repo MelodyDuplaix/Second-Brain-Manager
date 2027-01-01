@@ -5,7 +5,7 @@ import type { LLMProvider } from '../models/llm';
 import { ModelDiscoveryService, ModelOption } from '../services/modelDiscoveryService';
 import {
 	ModelCatalog, ModelChoice, PROVIDERS, PickerRow, PickerSection, ProviderInfo,
-	applyModelChoice, canonicalProvider, endpointFor, modelLabel, pickerSections, providerInfo, rememberModels, sameChoice
+	applyModelChoice, canonicalProvider, endpointFor, modelLabel, pickerSections, providerInfo, rememberModels, sameChoice, setEndpoint
 } from '../services/modelChoice';
 import { SecretsManagementModal } from './secretsManagementModal';
 
@@ -38,6 +38,7 @@ export class ModelPickerModal extends Modal {
 	private rows: Array<{ row: PickerRow; el: HTMLElement }> = [];
 	private cursor = 0;
 	private closed = false;
+	private editingAddress = false;
 
 	private inputEl!: HTMLInputElement;
 	private providersEl!: HTMLElement;
@@ -113,25 +114,29 @@ export class ModelPickerModal extends Modal {
 		if (this.loading.has(provider) || this.missingKey(providerInfo(provider))) return;
 		this.loading.add(provider);
 		if (!catalogs.has(provider)) catalogs.set(provider, { status: 'loading', models: [] });
+		const endpoint = endpointFor(this.plugin.settings, provider);
 		const found = await Promise.race([
 			ModelDiscoveryService.fetchLiveModels(
 				provider,
 				this.keys.get(provider),
-				endpointFor(this.plugin.settings, provider),
+				endpoint,
 				this.plugin.settings.infomaniakProductId
 			),
 			new Promise<ModelOption[]>(resolve => window.setTimeout(() => resolve(ModelDiscoveryService.getFallbackForProvider(provider)), LOAD_TIMEOUT_MS))
 		]);
+		if (endpoint !== endpointFor(this.plugin.settings, provider)) return;
 		this.loading.delete(provider);
 		// Sans réponse, fetchLiveModels rend des modèles courants : utiles en ligne, trompeurs pour un serveur local
 		const live = found.some(m => m.isLive);
 		catalogs.set(provider, { status: live ? 'live' : 'offline', models: live || !providerInfo(provider).local ? found : [] });
-		if (!this.closed) this.renderList();
+		// Une adresse en cours de saisie ne doit pas être effacée par une liste qui arrive
+		if (!this.closed && !this.editingAddress) this.renderList();
 	}
 
 	private selectProvider(provider: LLMProvider): void {
 		this.provider = provider;
 		this.showRecent = false;
+		this.editingAddress = false;
 		this.cursor = 0;
 		this.render();
 		this.listEl.scrollTop = 0;
@@ -236,11 +241,53 @@ export class ModelPickerModal extends Modal {
 				});
 			}
 		}
+		if (info?.local && selected && !this.query) this.renderAddress(info);
 		for (const row of section.rows) this.renderRow(row, section.kind);
 		if (section.hidden > 0) {
 			this.listEl.createDiv({ cls: 'sbm-model-picker-note', text: t('model.more', { count: section.hidden }) });
 		}
 		if (info && selected) this.renderProviderNote(info, section.rows.length);
+	}
+
+	/** Adresse du serveur local, modifiable sur place : cet ordinateur ou un autre appareil du réseau. */
+	private renderAddress(info: ProviderInfo): void {
+		const url = endpointFor(this.plugin.settings, info.id);
+		const line = this.listEl.createDiv({ cls: 'sbm-model-picker-address' });
+		if (!this.editingAddress) {
+			const btn = line.createEl('button', { cls: 'sbm-model-picker-link', text: url, attr: { type: 'button', 'aria-label': t('model.address', { provider: info.name }) } });
+			setIcon(btn.createSpan({ cls: 'sbm-model-provider-icon' }), 'pencil');
+			btn.addEventListener('click', () => {
+				this.editingAddress = true;
+				this.renderList();
+			});
+			return;
+		}
+		const input = line.createEl('input', { type: 'text', value: url, attr: { 'aria-label': t('model.address', { provider: info.name }), placeholder: url, spellcheck: 'false' } });
+		line.createDiv({ cls: 'sbm-model-picker-row-desc', text: t('model.addressHint') });
+		const finish = (save: boolean) => {
+			if (!this.editingAddress) return;
+			this.editingAddress = false;
+			if (save && input.value.trim() !== url) {
+				setEndpoint(this.plugin.settings, info.id, input.value);
+				void this.plugin.saveSettings();
+				catalogs.delete(info.id);
+				// Une demande encore en cours vise l'ancienne adresse : sa réponse ne compte plus
+				this.loading.delete(info.id);
+				void this.load(info.id);
+			}
+			this.renderList();
+			if (!Platform.isMobile) this.inputEl.focus();
+		};
+		input.addEventListener('keydown', e => {
+			if (e.key !== 'Enter' && e.key !== 'Escape') return;
+			e.preventDefault();
+			// Échap annule la saisie sans fermer la fenêtre
+			e.stopPropagation();
+			finish(e.key === 'Enter');
+		});
+		input.addEventListener('blur', () => finish(true));
+		input.focus();
+		input.select();
 	}
 
 	private renderRow(row: PickerRow, kind: PickerSection['kind']): void {

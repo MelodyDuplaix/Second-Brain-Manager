@@ -62,6 +62,34 @@ export function endpointFor(settings: ModelSettings, provider: LLMProvider): str
 	return settings.llmEndpoints?.[id] || PROVIDER_ENDPOINTS[id];
 }
 
+/**
+ * Met en forme l'adresse d'un serveur local telle qu'on la tape : « 192.168.1.20 » reçoit http:// et le port
+ * habituel du fournisseur ; la fin recopiée d'une documentation (/v1, /v1/chat/completions) est retirée.
+ */
+export function normalizeEndpoint(provider: LLMProvider, input: string): string {
+	const fallback = PROVIDER_ENDPOINTS[canonicalProvider(provider)];
+	const text = input.trim();
+	if (!text) return fallback;
+	const full = /^https?:\/\//i.test(text) ? text : `http://${text}`;
+	try {
+		const url = new URL(full);
+		// Une adresse https (tunnel, nom de domaine) garde le port par défaut du web
+		if (!url.port && url.protocol === 'http:' && !/^http:\/\/[^/]*:\d+(?:\/|$)/i.test(full)) url.port = new URL(fallback).port;
+		const path = url.pathname.replace(/\/+$/, '').replace(/\/v1(?:\/.*)?$/, '');
+		return `${url.protocol}//${url.host}${path}`;
+	} catch {
+		return text;
+	}
+}
+
+/** Enregistre l'adresse d'un serveur local, qu'il soit actif ou non. */
+export function setEndpoint(settings: ModelSettings, provider: LLMProvider, input: string): void {
+	const id = canonicalProvider(provider);
+	const endpoint = normalizeEndpoint(id, input);
+	if (id === canonicalProvider(settings.llmProvider)) settings.llmEndpoint = endpoint;
+	settings.llmEndpoints = { ...settings.llmEndpoints, [id]: endpoint };
+}
+
 /** Rend un fournisseur actif avec son adresse, en retenant celle du serveur local que l'on quitte. */
 export function switchProvider(settings: ModelSettings, provider: LLMProvider): void {
 	const endpoint = endpointFor(settings, provider);

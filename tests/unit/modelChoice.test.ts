@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-	ModelCatalog, ModelSettings, PickerState, applyModelChoice, endpointFor, filterModels, modelLabel, pickerSections, rememberModels, switchProvider
+	ModelCatalog, ModelSettings, PickerState, applyModelChoice, endpointFor, filterModels, modelLabel, normalizeEndpoint, pickerSections, rememberModels, setEndpoint, switchProvider
 } from '../../src/services/modelChoice';
 import type { ModelOption } from '../../src/services/modelDiscoveryService';
 import { NoteActionsService } from '../../src/services/noteActionsService';
@@ -41,6 +41,34 @@ describe('switching provider', () => {
 		const config = await NoteActionsService.getLLMConfig(plugin as never, 'default', 'unsloth');
 		expect(config).toMatchObject({ provider: 'unsloth', endpoint: 'http://lan:1', contextWindow: 16384 });
 		expect(config.maxOutputTokens).toBeUndefined();
+	});
+});
+
+describe('address of a local server', () => {
+	it('accepts what people type for another device', () => {
+		const cases: Array<[string, string]> = [
+			['192.168.1.20', 'http://192.168.1.20:8888'],
+			[' 192.168.1.20:9000/ ', 'http://192.168.1.20:9000'],
+			['192.168.1.20:80', 'http://192.168.1.20'],
+			['pc-bureau', 'http://pc-bureau:8888'],
+			['localhost:8888', 'http://localhost:8888'],
+			['http://192.168.1.20:8888/v1/chat/completions', 'http://192.168.1.20:8888'],
+			['https://ia.example.test/v1', 'https://ia.example.test'],
+			['https://example.test/unsloth/', 'https://example.test/unsloth'],
+			['', 'http://localhost:8888']
+		];
+		for (const [typed, expected] of cases) expect(normalizeEndpoint('unsloth', typed), typed).toBe(expected);
+		expect(normalizeEndpoint('ollama', '192.168.1.20')).toBe('http://192.168.1.20:11434');
+		expect(normalizeEndpoint('unsloth', 'pas une adresse')).toBe('pas une adresse');
+	});
+
+	it('changes the address of a provider, active or not', () => {
+		const s = settings();
+		setEndpoint(s, 'ollama', '10.0.0.2');
+		expect(s.llmEndpoint).toBe('http://192.168.1.20:9000');
+		expect(endpointFor(s, 'ollama')).toBe('http://10.0.0.2:11434');
+		setEndpoint(s, 'unsloth', '10.0.0.3');
+		expect(s.llmEndpoint).toBe('http://10.0.0.3:8888');
 	});
 });
 

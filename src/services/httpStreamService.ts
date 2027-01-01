@@ -4,6 +4,9 @@ import { desktopRequire } from '../utils/desktopRequire';
 import { Platform, requestUrl } from 'obsidian';
 import { LineSplitter, parseOpenAIPayload, readLines, sseData } from './streamParsing';
 
+/** Temps laissé à un serveur local pour accepter la connexion ; la réponse, elle, peut prendre son temps. */
+const CONNECT_TIMEOUT_MS = 6000;
+
 export interface HttpStreamOptions {
 	url: string;
 	method?: 'POST' | 'GET';
@@ -13,6 +16,8 @@ export interface HttpStreamOptions {
 	onChunk: (chunk: string, fullText: string) => void;
 	/** Raison de fin de génération signalée par le serveur (stop, length…). */
 	onFinish?: (reason?: string) => void;
+	/** Serveur local : sur ordinateur, un échec de connexion est définitif (les replis passeraient par la même adresse) */
+	direct?: boolean;
 }
 
 /**
@@ -97,7 +102,7 @@ export class HttpStreamService {
 				if (isAbort(nodeErr, signal) || (nodeErr instanceof Error && nodeErr.name === 'StreamError')) throw nodeErr;
 				const isHttpError = nodeErr && typeof nodeErr === 'object' && 'isHttpError' in nodeErr;
 				// Si le serveur distant a retourné un code d'erreur HTTP explicite (ex: 400 validation, 401 auth), propager directement
-				if (isHttpError) {
+				if (isHttpError || options.direct) {
 					throw nodeErr;
 				}
 				console.warn('[HttpStreamService] streamViaNode a échoué (module/réseau), repli sur fetch/requestUrl :', nodeErr);
@@ -145,7 +150,7 @@ export class HttpStreamService {
 					on: (event: string, cb: (data?: unknown) => void) => void;
 					write: (chunk: string) => void;
 					end: () => void;
-					destroy: () => void;
+					destroy: (err?: Error) => void;
 				};
 			} = desktopRequire(isHttps ? 'https' : 'http');
 
@@ -225,6 +230,7 @@ export class HttpStreamService {
 					if (typeof s.setNoDelay === 'function') s.setNoDelay(true);
 					if (typeof s.setKeepAlive === 'function') s.setKeepAlive(true, 60000);
 				}
+				if (options.direct) this.limitConnectTime(socket, req);
 			});
 
 			req.on('error', (err: unknown) => {
@@ -245,6 +251,16 @@ export class HttpStreamService {
 			}
 			req.end();
 		});
+	}
+
+	/** Appareil éteint ou mauvaise adresse : sans limite, le système attend plus de 20 secondes avant d'abandonner. */
+	private static limitConnectTime(socket: unknown, req: { destroy: (err?: Error) => void }): void {
+		const s = socket as { connecting?: boolean; once?: (event: string, cb: () => void) => void } | null;
+		if (!s?.connecting || !s.once) return;
+		const timer = window.setTimeout(() => req.destroy(new Error('timeout')), CONNECT_TIMEOUT_MS);
+		const clear = () => window.clearTimeout(timer);
+		s.once('connect', clear);
+		s.once('close', clear);
 	}
 
 	private static async fallbackViaRequestUrl(options: HttpStreamOptions & { method: string }): Promise<string> {

@@ -46,7 +46,15 @@ describe('chat through Unsloth', () => {
 		await expect(ask({ ...config, apiKey: undefined })).rejects.toThrow('Clé API Unsloth manquante');
 		await expect(ask(config)).rejects.toThrow('Clé API Unsloth refusée');
 		stream.mockRejectedValue(new Error('ECONNREFUSED'));
-		await expect(ask(config)).rejects.toThrow('Unsloth ne répond pas');
+		await expect(ask(config)).rejects.toThrow('Unsloth ne répond pas à http://localhost:8888. ');
+	});
+
+	it('gives up at once when the other device is off, instead of retrying the same address', async () => {
+		window.fetch = vi.fn();
+		const node = vi.spyOn(HttpStreamService as never, 'streamViaNode').mockRejectedValue(Object.assign(new Error(''), { code: 'EHOSTUNREACH' }));
+		await expect(ask({ ...config, endpoint: 'http://192.168.1.20:8888' })).rejects.toThrow(/192\.168\.1\.20:8888.*EHOSTUNREACH/);
+		expect(node).toHaveBeenCalledTimes(1);
+		expect(window.fetch).not.toHaveBeenCalled();
 	});
 
 	it('keeps the message Unsloth sends and lets a cancellation through', async () => {

@@ -9,7 +9,7 @@ import { ModelDiscoveryService, ModelOption } from '../../services/modelDiscover
 import { GoogleCalendarService } from '../../services/googleCalendarService';
 import { GoogleCalendarListEntry, CalendarRole } from '../../models/googleCalendar';
 import { LLMProvider, UNSLOTH_LOADED_MODEL } from '../../models/llm';
-import { switchProvider } from '../../services/modelChoice';
+import { setEndpoint, switchProvider } from '../../services/modelChoice';
 import { STARTUP_SIDEBAR_VIEWS, UiDensity } from '../../main';
 import type { SecondBrainSettings } from '../../main';
 import { TaskStatusRegistry, TasksStatusType } from '../../models/taskStatusRegistry';
@@ -1150,6 +1150,12 @@ export class MainPage extends BaseSettingsPage {
 								this.plugin.settings.llmEndpoint = value.trim();
 								await this.plugin.saveSettings();
 							});
+						// « 192.168.1.20 » devient « http://192.168.1.20:8888 » une fois la saisie finie
+						text.inputEl.addEventListener('blur', asyncHandler(async () => {
+							setEndpoint(this.plugin.settings, this.plugin.settings.llmProvider, text.getValue());
+							text.setValue(this.plugin.settings.llmEndpoint);
+							await this.plugin.saveSettings();
+						}));
 					});
 			});
 		}

@@ -2480,6 +2480,24 @@ textarea.sbm-chat-textarea.sbm-chat-textarea:focus {
 	display: none;
 }
 
+.sbm-model-picker-address {
+	padding: 0 8px 4px;
+}
+
+.sbm-model-picker-address input {
+	width: 100%;
+	margin-bottom: 4px;
+}
+
+.sbm-model-picker .sbm-model-picker-address button.sbm-model-picker-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+	padding: 2px 0;
+	font-size: var(--font-ui-smaller);
+}
+
 .sbm-model-picker-footer {
 	flex: none;
 	display: flex;
