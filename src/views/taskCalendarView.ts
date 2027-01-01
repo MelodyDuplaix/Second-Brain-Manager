@@ -2173,6 +2173,8 @@ export class TaskCalendarView extends ItemView {
 	/** Sous le titre d'un jour : sa jauge d'énergie, ou sa distance à aujourd'hui quand il est passé ou vide. */
 	private renderDaySummary(container: HTMLElement, day: string): void {
 		const line = container.createDiv({ cls: 'sbm-tcal-day-summary' });
+		// Sans jauge, il ne reste qu'un court texte : il suit le titre au lieu de prendre une ligne
+		container.toggleClass('is-one-line', this.plugin.settings.calendarEnergyMeter === false);
 		if (day >= this.today) this.renderLoadMeter(line, day, this.taskBuckets.get(day) || [], 'labeled');
 		if (!line.childElementCount && day !== this.today) line.setText(distanceLabel(day, this.today));
 	}

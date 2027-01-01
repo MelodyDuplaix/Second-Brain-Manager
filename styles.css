@@ -7381,6 +7381,21 @@ textarea.sbm-prompt-input-field {
 	padding: 12px var(--tcal-pad) 8px;
 }
 
+/* En barre latérale, la hauteur va à la journée : haut resserré */
+.sbm-tcal.is-compact .sbm-tcal-top {
+	gap: 5px;
+	padding-top: 8px;
+	padding-bottom: 5px;
+}
+
+.sbm-tcal.is-compact .sbm-tcal-title {
+	font-size: 1.25em;
+}
+
+.sbm-tcal.is-compact .sbm-tcal-day-summary {
+	margin-top: 0;
+}
+
 .sbm-tcal-header {
 	display: flex;
 	align-items: flex-start;
@@ -7444,6 +7459,28 @@ textarea.sbm-prompt-input-field {
 	margin-top: 2px;
 	font-size: 0.82em;
 	color: var(--text-muted);
+}
+
+/* Jauge désactivée : titre et distance partagent la ligne, le titre passe en premier */
+.sbm-tcal-title-box.is-one-line {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+}
+
+.is-one-line > .sbm-tcal-title {
+	flex: 0 0 auto;
+}
+
+.is-one-line > .sbm-tcal-day-summary {
+	display: block;
+	flex: 0 1 auto;
+	min-width: 0;
+	min-height: 0;
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 /* Le titre donne un mois parcouru : le résumé du jour choisi n'y correspond plus */
@@ -7966,10 +8003,15 @@ textarea.sbm-prompt-input-field {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: 1px;
-	padding: 6px 0 7px;
-	border-radius: 10px;
+	padding: 3px 0 5px;
+	border-radius: 9px;
+	line-height: 1.2;
 	cursor: pointer;
+}
+
+/* Au doigt, un jour reste facile à viser */
+.sbm-tcal.is-touch-ui .sbm-tcal-pill {
+	padding: 5px 0 7px;
 }
 
 .sbm-tcal-pill:hover {
@@ -7977,15 +8019,13 @@ textarea.sbm-prompt-input-field {
 }
 
 .sbm-tcal-pill-name {
-	font-size: 0.78em;
-	line-height: 1.3;
+	font-size: 0.75em;
 	color: var(--text-muted);
 }
 
 .sbm-tcal-pill-num {
-	font-size: 1.08em;
+	font-size: 1.05em;
 	font-weight: 650;
-	line-height: 1.3;
 	font-variant-numeric: tabular-nums;
 }
 
@@ -8018,7 +8058,7 @@ textarea.sbm-prompt-input-field {
 	justify-content: center;
 	gap: 3px;
 	height: 4px;
-	margin-top: 2px;
+	margin-top: 1px;
 }
 
 .sbm-tcal-dot {
@@ -8136,7 +8176,7 @@ textarea.sbm-prompt-input-field {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 2px 14px;
-	padding: 2px 0 8px;
+	padding: 0 0 5px;
 	background: var(--tcal-bg);
 }
 
