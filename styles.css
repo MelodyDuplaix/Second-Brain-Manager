@@ -9300,13 +9300,8 @@ body.sbm-tasks-by-priority .sbm-tcal-chip.prio-lowest { --chip-accent: var(--tca
 
 .sbm-tcal-tg-hours {
 	position: relative;
-	border-radius: 6px;
+	/* La marge sert aussi à créer un créneau, même quand la journée est pleine */
 	cursor: cell;
-}
-
-/* La marge sert aussi à créer un créneau, même quand la journée est pleine */
-.sbm-tcal:not(.is-touch-ui) .sbm-tcal-tg-hours:hover {
-	background: var(--background-modifier-hover);
 }
 
 .sbm-tcal-tg-hour {
