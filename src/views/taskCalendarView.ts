@@ -300,7 +300,7 @@ interface GridDrag {
 	/** Décalages à appliquer aux voisins (modes « pousser » uniquement) */
 	shifts: PushShift[];
 	/** Styles d'origine des voisins déplacés à l'écran, pour les remettre en place à l'annulation */
-	shiftedEls: Map<HTMLElement, { top: string; height: string }>;
+	shiftedEls: Map<HTMLElement, { top: string; height: string; time: string; short: boolean }>;
 	scrollRaf?: number;
 	/** Position du panneau au début du geste : s'il glisse, la barre latérale se referme */
 	viewLeft: number;
@@ -3060,6 +3060,8 @@ export class TaskCalendarView extends ItemView {
 		const time = body.createSpan({ cls: 'sbm-tcal-tg-item-time', text: label });
 		if (item.day !== this.gridNow().day) return;
 		this.trackMoment(() => {
+			// Bloc poussé par un glisser en cours : il montre l'heure qu'il prendrait
+			if (el.hasClass('is-pushed')) return;
 			const now = this.minutesSince(item.day);
 			const state = momentState(item.start, item.point ? null : item.end, now);
 			el.toggleClass('is-past-moment', state === 'past');
@@ -3428,30 +3430,48 @@ export class TaskCalendarView extends ItemView {
 		for (const shift of d.shifts) {
 			const target = col?.querySelector<HTMLElement>(`.sbm-tcal-tg-item[data-key="${CSS.escape(shift.key)}"]`);
 			if (!target) continue;
+			const time = target.querySelector<HTMLElement>('.sbm-tcal-tg-item-time');
 			if (!d.shiftedEls.has(target)) {
-				d.shiftedEls.set(target, { top: target.style.top, height: target.style.height });
+				d.shiftedEls.set(target, {
+					top: target.style.top,
+					height: target.style.height,
+					time: time?.textContent ?? '',
+					short: target.hasClass('is-short')
+				});
 			}
 			target.addClass('is-pushed');
 			this.placeGridItemEl(target, shift.start, shift.end);
+			// Un voisin rétréci passe sur une ligne, sinon son heure sortirait du bloc
+			target.toggleClass('is-short', parseFloat(target.style.height) < GRID_TWO_LINES_PX);
+			const item = d.dayItems.find(i => i.key === shift.key);
+			if (item) time?.setText(gridTimeLabel(shift.start, this.shiftedEnd(item, shift)));
 			shifted.add(target);
 		}
 
 		// Voisins qui ne sont plus poussés : retour à leur place d'origine
 		for (const [el, style] of d.shiftedEls) {
-			if (shifted.has(el)) continue;
-			el.style.top = style.top;
-			el.style.height = style.height;
-			el.removeClass('is-pushed');
+			if (!shifted.has(el)) this.restoreShiftedEl(el, style);
 		}
+	}
+
+	/** Fin d'un voisin poussé, telle qu'elle sera enregistrée : une entrée sans durée le reste. */
+	private shiftedEnd(item: TimedItem, shift: PushShift): number | null {
+		if (!item.entry) return shift.end;
+		if (item.entry.end === null) return null;
+		return item.point ? shift.start : Math.min(this.gridHorizon(), shift.end);
+	}
+
+	private restoreShiftedEl(el: HTMLElement, style: { top: string; height: string; time: string; short: boolean }): void {
+		el.style.top = style.top;
+		el.style.height = style.height;
+		el.toggleClass('is-short', style.short);
+		el.querySelector<HTMLElement>('.sbm-tcal-tg-item-time')?.setText(style.time);
+		el.removeClass('is-pushed');
 	}
 
 	/** Remet les voisins poussés à leur place (fin ou annulation du glisser). */
 	private resetPushPreview(d: GridDrag): void {
-		for (const [el, style] of d.shiftedEls) {
-			el.style.top = style.top;
-			el.style.height = style.height;
-			el.removeClass('is-pushed');
-		}
+		for (const [el, style] of d.shiftedEls) this.restoreShiftedEl(el, style);
 		d.shiftedEls.clear();
 	}
 
@@ -3636,9 +3656,7 @@ export class TaskCalendarView extends ItemView {
 			for (const shift of shifts) {
 				const target = dayItems.find(i => i.key === shift.key);
 				if (target?.entry) {
-					// Une entrée sans durée le reste : seul son début se décale
-					const end = target.entry.end === null ? null : target.point ? shift.start : Math.min(this.gridHorizon(), shift.end);
-					entries.push({ entry: target.entry, day: targetDay, start: shift.start, end });
+					entries.push({ entry: target.entry, day: targetDay, start: shift.start, end: this.shiftedEnd(target, shift) });
 				} else if (target?.event) {
 					saves.push(this.moveEventTo(target.event, targetDay, shift.start, shift.end));
 				}
