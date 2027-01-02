@@ -78,6 +78,11 @@ describe('selectionRange', () => {
 	it('en remontant, inclut le créneau touché', () => {
 		expect(selectionRange(600, 540, 15)).toEqual({ start: 540, end: 615 });
 	});
+	it('depuis un trait d’heure, l’ancre borne le créneau dans les deux sens', () => {
+		expect(selectionRange(600, 540, 15, true)).toEqual({ start: 540, end: 600 });
+		expect(selectionRange(600, 690, 15, true)).toEqual({ start: 600, end: 690 });
+		expect(selectionRange(600, 600, 15, true)).toEqual({ start: 600, end: 615 });
+	});
 });
 
 describe('asTaskLine', () => {

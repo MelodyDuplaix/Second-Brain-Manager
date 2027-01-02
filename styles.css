@@ -9300,6 +9300,13 @@ body.sbm-tasks-by-priority .sbm-tcal-chip.prio-lowest { --chip-accent: var(--tca
 
 .sbm-tcal-tg-hours {
 	position: relative;
+	border-radius: 6px;
+	cursor: cell;
+}
+
+/* La marge sert aussi à créer un créneau, même quand la journée est pleine */
+.sbm-tcal:not(.is-touch-ui) .sbm-tcal-tg-hours:hover {
+	background: var(--background-modifier-hover);
 }
 
 .sbm-tcal-tg-hour {
@@ -9738,6 +9745,7 @@ body.sbm-tasks-by-priority .sbm-tcal-chip.prio-lowest { --chip-accent: var(--tca
 }
 
 /* Pas de bulle native (copier, rechercher…) pendant l'appui long dans la grille */
+.sbm-tcal.is-touch-ui .sbm-tcal-tg-hours,
 .sbm-tcal.is-touch-ui .sbm-tcal-tg-col {
 	-webkit-touch-callout: none;
 }

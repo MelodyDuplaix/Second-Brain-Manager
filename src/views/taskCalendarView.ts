@@ -345,8 +345,10 @@ interface GridSelection {
 	 * l'appui long, le glisser étire alors le créneau au lieu de faire défiler la grille.
 	 */
 	moved: boolean;
-	/** Au doigt : le créneau a été étiré après l'appui long (sinon, durée par défaut) */
+	/** Le créneau a été étiré (au doigt ou depuis la marge, sinon : durée par défaut) */
 	extended: boolean;
+	/** Partie de la marge des heures : le créneau peut passer sur des blocs et changer de jour */
+	fromGutter: boolean;
 	holdTimer?: number;
 	scrollRaf?: number;
 	viewLeft: number;
@@ -2714,6 +2716,9 @@ export class TaskCalendarView extends ItemView {
 			label.style.top = `${(h - startH) * hh}px`;
 		}
 		gutter.createDiv({ cls: 'sbm-tcal-tg-now-badge is-hidden' });
+		// La marge n'a jamais de bloc : on peut toujours y créer, même quand la journée est pleine
+		gutter.addEventListener('pointerdown', (e) => this.onGutterPointerDown(e, grid));
+		gutter.addEventListener('contextmenu', (e) => this.onSelectContextMenu(e));
 		// Journée prolongée après minuit : un trait marque le passage au lendemain
 		if (endH > 24) {
 			const midnight = grid.createDiv({ cls: 'sbm-tcal-tg-midnight' });
@@ -2735,9 +2740,7 @@ export class TaskCalendarView extends ItemView {
 			}
 			col.addEventListener('pointerdown', (e) => this.onGridPointerDown(e, col, day));
 			// Appui long au doigt sur un créneau vide : il sélectionne, pas de menu natif
-			col.addEventListener('contextmenu', (e) => {
-				if (this.gridSelection && this.gridSelection.pointerType !== 'mouse') e.preventDefault();
-			});
+			col.addEventListener('contextmenu', (e) => this.onSelectContextMenu(e));
 		});
 		this.updateNowLine(wrap);
 
@@ -3762,12 +3765,35 @@ export class TaskCalendarView extends ItemView {
 
 	/* ----- Sélection d'un créneau vide pour créer ----- */
 
+	private onSelectContextMenu(e: MouseEvent): void {
+		if (this.gridSelection && this.gridSelection.pointerType !== 'mouse') e.preventDefault();
+	}
+
 	private onGridPointerDown(e: PointerEvent, col: HTMLElement, day: string): void {
 		if (e.button !== 0 || this.drag || this.gridDrag) return;
 		if ((e.target as HTMLElement).closest('.sbm-tcal-tg-item, .sbm-tcal-chip, .sbm-tcal-tg-plan-more')) return;
+		this.startGridSelection(e, col, day, this.minuteAt(col, e.clientY, this.gridSnap(), 'floor'), false);
+	}
+
+	/**
+	 * Marge des heures : même geste que sur un créneau vide. En semaine, le créneau commence sur
+	 * aujourd'hui (sinon le jour choisi, sinon le premier) puis suit la colonne sous le pointeur.
+	 */
+	private onGutterPointerDown(e: PointerEvent, grid: HTMLElement): void {
+		if (e.button !== 0 || this.drag || this.gridDrag) return;
+		const cols = Array.from(grid.querySelectorAll<HTMLElement>('.sbm-tcal-tg-col'));
+		const colOf = (day: string) => cols.find(c => c.dataset.gridDay === day);
+		const col = colOf(this.gridNow().day) ?? colOf(this.state.anchor) ?? cols[0];
+		if (!col?.dataset.gridDay) return;
+		// Arrondi, pas plancher : le libellé est centré sur son trait, le toucher donne cette heure
+		const snap = this.gridSnap();
+		const anchor = Math.min(this.minuteAt(col, e.clientY, snap), this.gridHours().endH * 60 - snap);
+		this.startGridSelection(e, col, col.dataset.gridDay, anchor, true);
+	}
+
+	private startGridSelection(e: PointerEvent, col: HTMLElement, day: string, anchor: number, fromGutter: boolean): void {
 		this.clearGridSelection();
 		this.clearGridItemSelection();
-		const anchor = this.minuteAt(col, e.clientY, this.gridSnap(), 'floor');
 		const sel: GridSelection = {
 			day, col,
 			pointerId: e.pointerId,
@@ -3779,6 +3805,7 @@ export class TaskCalendarView extends ItemView {
 			lastY: e.clientY,
 			moved: false,
 			extended: false,
+			fromGutter,
 			viewLeft: this.viewLeft(),
 			doc: col.doc
 		};
@@ -3830,7 +3857,9 @@ export class TaskCalendarView extends ItemView {
 				if (Math.hypot(e.clientX - sel.startX, e.clientY - sel.startY) > TOUCH_SLOP_PX) this.clearGridSelection();
 				return;
 			}
-			if (Math.abs(e.clientY - sel.startY) < 6) return;
+			// Depuis la marge, aller de côté choisit le jour : ce mouvement compte aussi
+			const dist = sel.fromGutter ? Math.hypot(e.clientX - sel.startX, e.clientY - sel.startY) : Math.abs(e.clientY - sel.startY);
+			if (dist < 6) return;
 			sel.moved = true;
 			this.beginSelecting();
 		}
@@ -3839,10 +3868,24 @@ export class TaskCalendarView extends ItemView {
 			this.clearGridSelection();
 			return;
 		}
+		if (sel.fromGutter) this.followSelectionColumn(sel, e.clientX);
 		this.updateSelectionFromPointer(sel);
 		this.autoScrollGridFor(sel, () => this.gridSelection === sel && !sel.box?.dataset.locked,
 			() => this.updateSelectionFromPointer(sel));
 	};
+
+	/** Créneau parti de la marge : il passe dans la colonne du jour sous le pointeur. */
+	private followSelectionColumn(sel: GridSelection, clientX: number): void {
+		const cols = Array.from(sel.col.parentElement?.querySelectorAll<HTMLElement>('.sbm-tcal-tg-col') ?? []);
+		const col = cols.find(c => {
+			const rect = c.getBoundingClientRect();
+			return clientX >= rect.left && clientX < rect.right;
+		});
+		if (!col?.dataset.gridDay || col === sel.col) return;
+		sel.col = col;
+		sel.day = col.dataset.gridDay;
+		if (sel.box) col.appendChild(sel.box);
+	}
 
 	private updateSelectionFromPointer(sel: GridSelection): void {
 		sel.current = this.minuteAt(sel.col, sel.lastY);
@@ -3865,12 +3908,12 @@ export class TaskCalendarView extends ItemView {
 		this.rootEl.removeClass('is-selecting');
 		if (sel.scrollRaf) (sel.doc.defaultView ?? window).cancelAnimationFrame(sel.scrollRaf);
 		sel.scrollRaf = undefined;
-		// Souris : tout glisser trace un créneau. Doigt : seulement s'il a été étiré après l'appui long.
-		const ranged = sel.pointerType === 'mouse' ? sel.moved : sel.extended;
+		// Souris : tout glisser trace un créneau. Doigt ou marge : seulement si le créneau a été étiré.
+		const ranged = sel.pointerType === 'mouse' && !sel.fromGutter ? sel.moved : sel.extended;
 		let start: number;
 		let end: number;
 		if (ranged) {
-			({ start, end } = selectionRange(sel.anchor, sel.current, this.gridSnap()));
+			({ start, end } = selectionRange(sel.anchor, sel.current, this.gridSnap(), sel.fromGutter));
 			end = Math.min(this.gridHorizon(), end);
 		} else {
 			start = sel.anchor;
@@ -3901,7 +3944,7 @@ export class TaskCalendarView extends ItemView {
 		if (!sel) return;
 		const { startH } = this.gridHours();
 		const hh = this.state.hourHeight || DEFAULT_HOUR_HEIGHT;
-		const { start, end: rawEnd } = selectionRange(sel.anchor, sel.current, this.gridSnap());
+		const { start, end: rawEnd } = selectionRange(sel.anchor, sel.current, this.gridSnap(), sel.fromGutter);
 		const end = Math.min(this.gridHorizon(), rawEnd);
 		if (!sel.box) sel.box = sel.col.createDiv({ cls: 'sbm-tcal-tg-selection' });
 		sel.box.style.top = `${(start - startH * 60) / 60 * hh}px`;

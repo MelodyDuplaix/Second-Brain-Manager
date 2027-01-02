@@ -67,8 +67,11 @@ export function viewShifted(originLeft: number, currentLeft: number): boolean {
  *
  * L'ancre est le début du créneau touché : en remontant, ce créneau reste compris dans la
  * sélection au lieu d'en devenir la borne exclue.
+ *
+ * `fromLine` : l'ancre est un trait d'heure (marge des heures), elle borne alors la sélection dans
+ * les deux sens.
  */
-export function selectionRange(anchor: number, current: number, snap: number): { start: number; end: number } {
+export function selectionRange(anchor: number, current: number, snap: number, fromLine = false): { start: number; end: number } {
 	if (current >= anchor) return { start: anchor, end: Math.max(current, anchor + snap) };
-	return { start: current, end: anchor + snap };
+	return { start: current, end: fromLine ? anchor : anchor + snap };
 }

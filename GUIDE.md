@@ -179,6 +179,7 @@ Today's grid shows the current time in the margin, and how long the current item
 ### Creating
 
 - **Drag on an empty slot** of the day or week grid to pick a time range, then choose what to create: a daily-note entry, a timed task or a Google event.
+- **No empty slot left?** Click or drag in the **hours margin** on the left: it works the same way, even over existing items. In the week grid, the slot starts on today (or the selected day when today isn't shown); move sideways while dragging to pick another day.
 - **Double-click a day** (month view) to open the **New task** window.
 - The **+** button on each day header does the same.
 - In the **New task** window: the text field autocompletes `[[notes]]` (and their aliases) and `#tags`. Pick the day with the shortcuts (*Today*, *Tomorrow*, *In 2 days*… *In 1 month*), choose between a due date and a scheduled date, and set a priority. The task gets its creation date `➕` and goes into the "new tasks" section of today's daily note.
@@ -347,6 +348,6 @@ The interface follows Obsidian's language (English or French). Built-in names yo
 ## On mobile
 
 - Everything works on phones and tablets. The calendar uses the compact layout, and the AI action preview opens as a bottom sheet.
-- In the calendar, **tap** an item for its menu and **long-press** (finger still) to move it. **Long-press an empty slot, then drag** to select a time range. Swiping to close the sidebar never moves anything by accident. Once tapped, an item also shows its handles: drag its edges to resize it, or its small arrow buttons to push the items around it (tap the up or down arrow to switch between **pushing** and **shrinking**).
+- In the calendar, **tap** an item for its menu and **long-press** (finger still) to move it. **Long-press an empty slot, then drag** to select a time range. When the day is full, do the same on the **hours** on the left. Swiping to close the sidebar never moves anything by accident. Once tapped, an item also shows its handles: drag its edges to resize it, or its small arrow buttons to push the items around it (tap the up or down arrow to switch between **pushing** and **shrinking**).
 - Add **Run an AI action…** to the mobile toolbar (*Settings → Mobile*) to reach your actions in one tap.
 - Google Calendar sign-in is done on desktop; events then show up on mobile too.
