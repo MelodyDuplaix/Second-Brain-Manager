@@ -3986,7 +3986,10 @@ export class TaskCalendarView extends ItemView {
 			menu.addItem(i => i.setTitle(t('cal.slotEvent', { label })).setIcon('calendar-plus').onClick(() =>
 				this.openEventModalAt(day, start, end)));
 		}
-		menu.addItem(i => i.setTitle(t('cal.slotTaskDay')).setIcon('check-square').onClick(() => this.promptNewTask(day)));
+		// Une tâche sans heure se crée avec le « + » du jour ; ici, seulement si rien d'autre n'est possible
+		if (!entriesOn && !this.googleReady()) {
+			menu.addItem(i => i.setTitle(t('cal.slotTaskDay')).setIcon('check-square').onClick(() => this.promptNewTask(day)));
+		}
 		menu.onHide(() => window.setTimeout(() => this.clearGridSelection(), 0));
 		menu.showAtPosition({ x: e.clientX, y: e.clientY });
 	}
